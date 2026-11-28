@@ -87,6 +87,8 @@ The PC client's window (Limbus Company on Steam, title `LimbusCompany`) logs in 
 
 The other tools on the PC window: `pc_shots.py` takes the shots of #941 (`info`, `compare`, `watch`), and `device.py --device pc shot` one shot. `device.py`'s `tap`, `press` and `key` are refused until the controller takes input (#946), and so are `giveup.py run`, `ego_card.py open` and `give_way.py watch`; `start` and `restart` until #948; `freeze` for now, since its ticket would wait behind the bot's. Each says why.
 
+`pc_input_probe.py` sends the background-input test inputs of #943 (`click`, `drag`, `esc`, each with `--method`, `--condition A|B|C` and `--out <session folder>`), one per call under its own ticket, with the 23-input cap of the whole session kept in that folder's `probe-state.json`. Its first call of a session is a `--dry-run`; `status` shows the inputs left and the methods stopped, and `halt` stops the session (a click on an unexpected page, a dialog). Its docstring says how it sets up each condition and what it records.
+
 ## Asks the user first
 
 Give Up on a battle, Claim (a reward) and the weekly bonus follow the brief's "Machine-local rules" (`tools/live/brief.py` appends them); without such a rule each asks the user first, as does starlight beyond the configured graces. The answer covers that one action.
