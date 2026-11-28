@@ -15,8 +15,9 @@ def test_the_program_knows_format_4_and_template_9():
     # lacks.
     # format 2 (#849): map_weights.yaml weighs Hidden Battle (hidden), a field format 1's data lacks. Nothing reads it
     # since #868 (Hidden Battle is no map node), and the field stays.
-    # template 9 (#937): GoHome's HomeBackArrow gives StaysUnknown an "on" node whose box it taps; an agent for
-    # template 8 ignores it and taps the screen's first pixel.
+    # template 9 (#937): GoHome's HomeBackArrow, a second StaysUnknown node after HomeBack. An agent for template 8 counts
+    # each as a screen GoHome knows (its hub_knows leaves out only the node itself), so HomeBack's wait looks at
+    # HomeBackArrow, whose own wait looks at HomeBack, and so on into a RecursionError before any key or tap.
     # template 8 (#958): GoHome's HomeMirror runs the custom action of that name, which an agent for template 7 lacks.
     # template 7 (#648): the root warning's Halt (DeviceRooted) sits inside RecoverL3, after which an agent for
     # template 6 would run RecoverL3 again, its stop procedure too: it does not read STUCK["halted"] there.

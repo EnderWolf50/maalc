@@ -16,6 +16,13 @@ def load_nodes(pattern="*.json", folder=PIPELINE):
     return nodes
 
 
+def config_cases() -> dict[str, list[str]]:
+    """image -> the nodes maatools.config.mts expects to hit on it."""
+    lines = (PIPELINE.parents[3] / "maatools.config.mts").read_text(encoding="utf-8").splitlines()
+    text = "\n".join(ln for ln in lines if not ln.strip().startswith("//"))
+    return {m[1]: re.findall(r"'(\w+)'", m[2]) for m in re.finditer(r"\['([\w.]+\.png)', \[(.*?)\]\]", text)}
+
+
 def hub_entries(nodes, name):
     """A HubText node's entries, its base's first (hub_text.entries)."""
     return hub_text.entries(name, lambda n: nodes[n]["custom_recognition_param"])

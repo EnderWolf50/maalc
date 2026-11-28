@@ -1,22 +1,15 @@
 """tools/live/preflight.py: the screen verdicts on the pipeline's own fixtures, the recording and run-plan checks on fake files."""
 import json
-import re
 from pathlib import Path
 
 import pytest
 
-from test_pipeline import load_nodes
+from test_pipeline import config_cases, load_nodes
 
 from live import preflight as pf
 
 
 REPO = Path(__file__).resolve().parent.parent
-
-
-def config_cases() -> dict[str, list[str]]:
-    """image -> the nodes maatools.config.mts expects to hit on it."""
-    text = "\n".join(l for l in (REPO / "maatools.config.mts").read_text(encoding="utf-8").splitlines() if not l.strip().startswith("//"))
-    return {m[1]: re.findall(r"'(\w+)'", m[2]) for m in re.finditer(r"\['([\w.]+\.png)', \[(.*?)\]\]", text)}
 
 
 def test_every_screen_node_is_a_pipeline_node():

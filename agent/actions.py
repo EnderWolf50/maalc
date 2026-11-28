@@ -731,10 +731,18 @@ class StopTask(CustomAction):
         return stop(context, of_node(argv.node_name, f"{argv.node_name}: {param(argv.custom_action_param, '')}"))
 
 
+# GoHome's nodes with a max_hit: MaaFramework counts their hits for the whole task, so each go_home() and each L3
+# (restart_game) clears them (#937 review: a task runs GoHome two or three times, and the back arrow brings it home
+# without an L3, so the 5 back keys of its first GoHome were gone in the next).
+GO_HOME_LIMITED = ("HomeBack", "HomeBackArrow", "HomeGameAway", "HomeWindowTab", "HomeMirror")
+
+
 def go_home(context):
-    """Run the GoHome task here (spec 01): True once it ended on the main window (HomeReached), False when it did not
-    (GoHome has run the stop procedure itself). Not the task's status: a sub-task that stopped the tasker (Halt in a
-    battle) ends succeeded too (#514)."""
+    """Run the GoHome task here (spec 01), its limited nodes counted afresh: True once it ended on the main window
+    (HomeReached), False when it did not (GoHome has run the stop procedure itself). Not the task's status: a sub-task
+    that stopped the tasker (Halt in a battle) ends succeeded too (#514)."""
+    for node in GO_HOME_LIMITED:
+        context.clear_hit_count(node)
     detail = context.run_task("GoHome")
     last = detail and detail.node_id_list and context.tasker.get_node_detail(detail.node_id_list[-1])
     return bool(last and last.name == "HomeReached")
@@ -760,7 +768,7 @@ def restart_game(context, reason, kind=None):
         TASK["l3"] = TASK.get("l3", 0) + 1
     else:
         log("L3 did not go through")
-    for node in ("HomeBack", "HomeBackArrow", "HomeGameAway", "HomeWindowTab", "HomeMirror"):
+    for node in GO_HOME_LIMITED:
         context.clear_hit_count(node)
     forget_game_state()
     return True

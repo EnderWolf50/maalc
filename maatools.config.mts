@@ -71,7 +71,8 @@ const screens: [image: string, hits: string[]][] = [
   // images (the notices, the Mailbox, the popups over them) must miss. The settings menu leaves the Window tab lit:
   // GoHome reads its popups before HomeReached. BackArrow (#937) is the top-left back arrow GoHome taps once its back
   // keys are used up: the entry page's, the help pager's, Gift Search's, Luxcavation's, the team pages' and the Battle
-  // Pass's.
+  // Pass's. The starting gift and starlight pages have an arrow it does not read (0.62-0.70, threshold 0.8): it misses
+  // there (tests/test_go_home.py UNREAD_ARROW_SCREENS).
   ['EventNotices.png', ['Notices', 'EnkephalinBar']],
   ['SystemNotices.png', ['Notices', 'EnkephalinBar']],
   // Live 2026-11-12 (#85, 1.118.1): the expired-run dialog over the Mirror Dungeon entry page, titled Notifs as the notices
@@ -143,6 +144,20 @@ const screens: [image: string, hits: string[]][] = [
   ['LuxThreadLevelsNoBox.synthetic.png', ['LuxPanel', 'MirrorFromLux', 'LuxThreadLevel', 'ModuleIcon', 'ThreadBonuses', 'BackArrow']],
   ['LuxThreadScrolled.png', ['LuxPanel', 'MirrorFromLux', 'LuxExpTab', 'LuxThreadLit', 'LuxThreadSwipe', 'ModuleIcon', 'ThreadBonuses', 'BackArrow']],
   ['LuxThreadLevels.png', ['LuxPanel', 'MirrorFromLux', 'LuxThreadLevel', 'ModuleIcon', 'ThreadBonuses', 'LuxConsecLabel', 'BackArrow']],  // the Daily Bonuses read through the dimming
+  // Live 2026-10-27 (#886, tests/test_consecutive_ocr.py): the Consecutive Battle box closed and open, on EXP and Thread
+  // cards and the Level Select (#937: listed for BackArrow).
+  ['LuxConsecExp1.png', ['LuxPanel', 'MirrorFromLux', 'LuxExpLit', 'LuxExpEnter', 'LuxThreadTab', 'ModuleIcon', 'LuxConsecLabel', 'BackArrow']],
+  ['LuxConsecExp1Open.png', ['LuxPanel', 'MirrorFromLux', 'LuxExpLit', 'LuxExpEnter', 'LuxThreadTab', 'ModuleIcon', 'LuxConsecLabel', 'BackArrow']],
+  ['LuxConsecExp2Open.png', ['LuxPanel', 'MirrorFromLux', 'LuxExpLit', 'LuxExpEnter', 'LuxThreadTab', 'ModuleIcon', 'LuxConsecLabel', 'BackArrow']],
+  ['LuxConsecExp9Open.png', ['LuxPanel', 'MirrorFromLux', 'LuxExpLit', 'LuxExpEnter', 'LuxThreadTab', 'ModuleIcon', 'LuxConsecLabel', 'BackArrow']],
+  ['LuxConsecExp10Open.png', ['LuxPanel', 'MirrorFromLux', 'LuxExpLit', 'LuxExpEnter', 'LuxThreadTab', 'ModuleIcon', 'LuxConsecLabel', 'BackArrow']],
+  ['LuxConsecThread1.png', ['LuxPanel', 'MirrorFromLux', 'LuxExpTab', 'LuxThreadLit', 'LuxThreadEnter', 'LuxThreadSwipe', 'ModuleIcon', 'ThreadBonuses', 'LuxConsecLabel', 'BackArrow']],
+  ['LuxConsecThread2Open.png', ['LuxPanel', 'MirrorFromLux', 'LuxExpTab', 'LuxThreadLit', 'LuxThreadEnter', 'LuxThreadSwipe', 'ModuleIcon', 'ThreadBonuses', 'LuxConsecLabel', 'BackArrow']],
+  ['LuxConsecThread3Open.png', ['LuxPanel', 'MirrorFromLux', 'LuxExpTab', 'LuxThreadLit', 'LuxThreadEnter', 'LuxThreadSwipe', 'ModuleIcon', 'ThreadBonuses', 'LuxConsecLabel', 'BackArrow']],
+  ['LuxConsecThread10Open.png', ['LuxPanel', 'MirrorFromLux', 'LuxExpTab', 'LuxThreadLit', 'LuxThreadEnter', 'LuxThreadSwipe', 'ModuleIcon', 'ThreadBonuses', 'LuxConsecLabel', 'BackArrow']],
+  ['LuxConsecLevel3.png', ['LuxPanel', 'MirrorFromLux', 'LuxThreadLevel', 'ModuleIcon', 'LuxConsecLabel', 'BackArrow']],
+  ['LuxConsecLevel4.png', ['LuxPanel', 'MirrorFromLux', 'LuxThreadLevel', 'ModuleIcon', 'LuxConsecLabel', 'BackArrow']],
+  ['LuxConsecLevel4Open.png', ['LuxPanel', 'MirrorFromLux', 'LuxThreadLevel', 'ModuleIcon', 'LuxConsecLabel', 'BackArrow']],
   // Live 2026-10-26 (#371): the Limbus Pass page on its Battle Pass tab (the Pass Missions tab unlit), then Pass Missions
   // on the Daily tab (every row claimed) and the Weekly tab (one row under way, 3/5). The tab lit is the one on.
   // The rows to claim are read by the agent (PassClaimable, tests/test_pass_missions.py), which this test cannot run.
@@ -153,6 +168,7 @@ const screens: [image: string, hits: string[]][] = [
   ['PassMissionsWeekly.png', ['PassWeeklyLit', 'PassWeeklyDone', 'ExpPassDaily', 'PassExpRow', 'BackArrow']],  // #429: its Clear EXP Luxcavation 5 time(s) reads; ExpPassRead needs the Daily tab
   // Live 2026-10-27 (live-1 F7): rows 2-5 to claim, each framed orange with a red ! and a full bar.
   ['PassMissionsDailyClaimable.png', ['PassDailyLit', 'PassDailyDone', 'ExpPassRead', 'PassExpRow', 'BackArrow']],
+  ['PassMissionsDailyClaiming.png', ['PassDailyLit', 'PassDailyDone', 'ExpPassRead', 'PassExpRow', 'BackArrow']],
   // Live 2026-10-27 (#362 D9): the Seasonal tab at its top and at its end after one swipe, every row claimed.
   ['PassMissionsSeasonal.png', ['PassSeasonalLit', 'PassSeasonalSwipe', 'PassFinish', 'ExpPassDaily', 'PassExpRow', 'BackArrow']],  // its Clear EXP Luxcavation 30 time(s)
   ['PassMissionsSeasonalEnd.png', ['PassSeasonalLit', 'PassSeasonalSwipe', 'PassFinish', 'ExpPassDaily', 'BackArrow']],
@@ -168,6 +184,7 @@ const screens: [image: string, hits: string[]][] = [
   ['TeamSelect.png', ['TeamSelect', 'BackArrow']],
   // Live 2026-10-26 (#366): Enter on the EXP tab opens the same page, To Battle! for Confirm (LuxTeamSelect needs both).
   ['LuxTeamSelect.png', ['TeamSelect', 'LuxTeamSelect', 'Formation', 'BackArrow']],  // its Clear Selection button is the formation page's (ExpText has no Formation)
+  ['LuxTeamSelectChain.png', ['TeamSelect', 'LuxTeamSelect', 'Formation', 'BackArrow']],
   // Live 2026-10-27 (live-1 F2): a Luxcavation battle's results page, won (EXP stage 9; Thread's Faelantern with its
   // rewards) and lost (Give Up). LuxResult reads Clear Rewards and Module Cost; LuxWon / LuxLost the result. The mirror's
   // RunVictory and DefeatScreen read them too; the Luxcavation hubs do not list those.
@@ -227,6 +244,7 @@ const screens: [image: string, hits: string[]][] = [
   // not by the hub, and the map icons still show through them.
   ['Formation.png', ['Formation', 'BackArrow']],
   ['FormationDetails.png', ['Formation', 'BackArrow']],
+  ['FormationSkills.png', ['Formation', 'BackArrow']],
   // "You haven't Deployed any Sinners." on light parchment (live, #157): PopupButton's parchment gate; Formation reads
   // through it
   ['FormationNoSinners.png', ['PopupButton', 'Formation', 'BackArrow']],
