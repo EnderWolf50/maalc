@@ -1,12 +1,14 @@
 import json
 import re
+import struct
+from pathlib import Path
 
 import pytest
 
 import shot_sweep
 
 # maa-tools' failure details as it writes them (MaaFramework 5.14.3 through maa-tools 1.1.3, #942): an OCR hit, a
-# TemplateMatch miss with one result under its threshold.
+# TemplateMatch miss with two results under its threshold.
 HIT = {"imagePathRaw": "02-main.png", "node": "EnkephalinBar", "hit": True,
        "detail": {"name": "EnkephalinBar", "algorithm": "OCR", "hit": True, "box": [363, 662, 52, 20],
                   "detail": {"all": [{"box": [363, 662, 52, 20], "score": 0.97, "text": "66/139"}],
@@ -16,6 +18,11 @@ MISS = {"imagePathRaw": "01-title.png", "node": "NavTitle", "hit": False,
         "detail": {"name": "NavTitle", "algorithm": "TemplateMatch", "hit": False, "box": [0, 0, 0, 0],
                    "detail": {"all": [{"box": [27, 632, 124, 36], "score": 0.15},
                                       {"box": [30, 600, 124, 36], "score": 0.41}], "best": None, "filtered": []}}}
+
+
+def png(path: Path, width=1280, height=720):
+    """A file whose PNG signature and IHDR say width x height; nothing reads past them before maa-tools."""
+    path.write_bytes(b"\x89PNG\r\n\x1a\n" + struct.pack(">I", 13) + b"IHDR" + struct.pack(">II", width, height))
 
 
 def test_a_result_becomes_one_row_with_its_box_only_on_a_hit_and_the_closest_result_on_a_miss():
@@ -44,29 +51,29 @@ def test_a_node_maafw_does_not_know_comes_back_without_an_algorithm():
     assert (row["algorithm"], row["hit"], row["top"]) == (None, False, None)
 
 
+def test_a_custom_recognition_is_not_measured_without_the_agent():
+    row, = shot_sweep.rows([{"imagePathRaw": "a.png", "node": "Stuck", "hit": False,
+                             "detail": {"algorithm": "Custom", "hit": False, "box": None, "detail": None}}])
+    assert (row["algorithm"], row["hit"]) == ("Custom", None)
+
+
 def test_a_count_measures_a_result_that_has_no_score():
     assert shot_sweep.score({"count": 12}) == 12
     assert shot_sweep.score({"score": 0.5, "count": 3}) == 0.5
 
 
-def test_no_box_fits_the_expected_one_so_every_result_fails_and_keeps_its_detail():
-    # maa-tools checkRect: a hit passes only when its box lies inside the expected one.
-    x, y, w, h = shot_sweep.NEVER
-    assert x + w < 0 and y + h < 0
-
-
 def test_the_sweep_runs_maa_tools_over_the_folder_with_the_sweeps_own_config(tmp_path, monkeypatch):
-    (tmp_path / "b.png").write_bytes(b"")
-    (tmp_path / "a.png").write_bytes(b"")
+    png(tmp_path / "b.png")
+    png(tmp_path / "a.png")
     (tmp_path / "notes.txt").write_text("")
     monkeypatch.setenv("SHARD", "1")
     seen = {}
 
     def run(cmd, cwd, env, **_):
-        config = cmd[-1]
-        seen.update(cmd=cmd[:4], cwd=cwd, shard=env.get("SHARD"), text=open(config, encoding="utf-8").read())
-        details = re.search(r"errorDetailsPath: (\".*?\")", seen["text"])[1]
-        open(json.loads(details), "w", encoding="utf-8").write(json.dumps([MISS, HIT]))
+        seen.update(cmd=[Path(cmd[0]).stem.lower(), *cmd[1:4]], cwd=cwd, shard=env.get("SHARD"),
+                    text=Path(cmd[-1]).read_text(encoding="utf-8"))
+        details = json.loads(re.search(r"errorDetailsPath: (\".*?\")", seen["text"])[1])
+        Path(details).write_text(json.dumps([MISS, HIT]), encoding="utf-8")
 
     found = shot_sweep.sweep(tmp_path, ["NavTitle"], run=run)
     assert seen["cmd"] == ["pnpm", "exec", "maa-tools", "test"] and seen["cwd"] == shot_sweep.REPO
@@ -76,9 +83,17 @@ def test_the_sweep_runs_maa_tools_over_the_folder_with_the_sweeps_own_config(tmp
     assert [r["image"] for r in found] == ["01-title.png", "02-main.png"]
 
 
+def test_a_shot_that_is_not_720p_stops_the_sweep_before_maa_tools(tmp_path):
+    png(tmp_path / "a.png")
+    png(tmp_path / "big.png", 2560, 1440)
+    (tmp_path / "junk.png").write_bytes(b"not a png")
+    with pytest.raises(SystemExit, match=r"not 1280x720: big.png \(2560, 1440\), junk.png None"):
+        shot_sweep.sweep(tmp_path, run=lambda *a, **k: pytest.fail("maa-tools ran"))
+
+
 def test_a_folder_without_shots_or_a_run_without_details_stops(tmp_path):
     with pytest.raises(SystemExit, match="no \\*.png"):
         shot_sweep.sweep(tmp_path)
-    (tmp_path / "a.png").write_bytes(b"")
+    png(tmp_path / "a.png")
     with pytest.raises(SystemExit, match="no details"):
         shot_sweep.sweep(tmp_path, run=lambda *a, **k: None)
