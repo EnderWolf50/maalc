@@ -174,11 +174,11 @@ export interface Scheduled { id: string; opened: boolean; update_unfinished: boo
 /** The scheduled runs' starts the window got since the last call, in order: its own start's, then each second start's. */
 export const takeScheduled = (): Promise<Scheduled[]> => (tauri ? invoke("take_scheduled") : Promise.resolve([]));
 
-/** Call `more` each time a second start brings a scheduled run (takeScheduled has it). Returns the function that stops. */
-export function onScheduled(more: () => void): () => void {
-  if (!tauri) return () => {};
-  const listening = listen("scheduled", () => more());
-  return () => { listening.then((stop) => stop()); };
+/** Call `more` each time a second start brings a scheduled run (takeScheduled has it). Resolves to the function that stops
+ * once the listener is registered. */
+export function onScheduled(more: () => void): Promise<() => void> {
+  if (!tauri) return Promise.resolve(() => {});
+  return listen("scheduled", () => more());
 }
 
 /** Append a line to logs/schedule.log (lib.rs log_schedule): what came of a scheduled run's start. */

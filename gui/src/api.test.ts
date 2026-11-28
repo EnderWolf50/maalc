@@ -2,7 +2,7 @@
 // under Tauri what the Rust side reads from <root>/resource/base/data.
 import { afterEach, expect, test, vi } from "vitest";
 
-afterEach(() => { vi.resetModules(); vi.doUnmock("@tauri-apps/api/core"); });
+afterEach(() => { vi.resetModules(); vi.doUnmock("@tauri-apps/api/core"); vi.doUnmock("@tauri-apps/api/event"); });
 
 test("without Tauri the repo's data folder answers: text files, folder listings and the URL of an image", async () => {
   const { loadGameFiles } = await import("./api");
@@ -33,4 +33,37 @@ test("a read that fails under Tauri reaches the caller with the reason", async (
   vi.doMock("@tauri-apps/api/core", () => ({ invoke: vi.fn().mockRejectedValue("no resource folder under <root>"), isTauri: () => true, convertFileSrc: String }));
   const { loadGameFiles } = await import("./api");
   await expect(loadGameFiles()).rejects.toBe("no resource folder under <root>");
+});
+
+test("onScheduled registers the Tauri scheduled event listener and resolves to its unlisten function (#933)", async () => {
+  const stop = vi.fn();
+  let emit!: () => void;
+  let finishListen!: (fn: () => void) => void;
+  const listen = vi.fn((_event: string, handler: () => void) => {
+    emit = handler;
+    return new Promise<() => void>((resolve) => { finishListen = resolve; });
+  });
+  vi.doMock("@tauri-apps/api/core", () => ({ isTauri: () => true, invoke: vi.fn(), convertFileSrc: String }));
+  vi.doMock("@tauri-apps/api/event", () => ({ listen }));
+  const { onScheduled } = await import("./api");
+  const more = vi.fn();
+  const ready = onScheduled(more);
+  expect(listen).toHaveBeenCalledWith("scheduled", expect.any(Function));
+  finishListen(stop);
+  const unlisten = await ready;
+  expect(unlisten).toBe(stop);
+  emit();
+  expect(more).toHaveBeenCalledTimes(1);
+});
+
+test("onScheduled outside Tauri resolves to a no-op without registering an event listener (#933)", async () => {
+  const listen = vi.fn();
+  vi.doMock("@tauri-apps/api/event", () => ({ listen }));
+  const { onScheduled } = await import("./api");
+  const ready = onScheduled(vi.fn());
+  expect(ready).toBeInstanceOf(Promise);
+  const unlisten = await ready;
+  expect(listen).not.toHaveBeenCalled();
+  expect(typeof unlisten).toBe("function");
+  unlisten();
 });

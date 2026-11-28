@@ -349,7 +349,20 @@ export default function App({ start = "run" }: { start?: TabId } = {}) {
       }).catch(() => {}).then(() => setStartsBegun(true));
     };
     take();
-    return api.onScheduled(take);
+    // take once more after the listener finishes registering so a start queued in between is not missed (#933);
+    // the backend's take_scheduled hands each start out once, so both the event and this take still run it once
+    let stopped = false;
+    let unlisten: (() => void) | undefined;
+    api.onScheduled(() => { if (!stopped) take(); }).then((stop) => {
+      if (stopped) { stop(); return; }
+      unlisten = stop;
+      take();
+    }, () => {});
+    return () => {
+      stopped = true;
+      unlisten?.();
+      unlisten = undefined;
+    };
   }, [ready]);
   // the window a schedule opened closes when its run ends, unless it has edits that closing would drop, or the runner crashed:
   // the exit code and its last lines are only in this window (spec #811 「執行器」: the window stays and says why)
