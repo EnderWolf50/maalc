@@ -359,9 +359,10 @@ class Card(NamedTuple):
     """One gift card of the choice page, what the pick and its log need (#418).
 
     kind: main, other, owned or avoid, the page's own reading; category: what the card scores as, kind or the want class
-    (pack-want, want, material, #416; owned: a wanted gift the run holds, #623), None meaning kind; tier: from
-    the numeral over the icon (boss page only, else None); burden: its trial's cost in pt, None without trials; label: the
-    gift's name, or the title as read when no gift matches; gift_id: None then; trial: the log's words for its trial.
+    (pack-want, want, material, #416; owned: a wanted gift the run holds, #623), None meaning kind; tier: on a boss
+    page, from the matched gift's data or the numeral over the icon if unmatched, otherwise None; burden: its trial's
+    cost in pt, None without trials; label: the gift's name, or the title as read when no gift matches; gift_id: None
+    then; trial: the log's words for its trial.
     """
     kind: str
     tier: int | None

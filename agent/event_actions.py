@@ -15,7 +15,7 @@ import recovery
 import rewards
 import run_start
 import shop
-from actions import (ENDS_ON, GET_TITLE, GIFT_IDS, GIFT_NAMES, POPUPS, RUN, PageEnded, avoided_gifts, columns,
+from actions import (ENDS_ON, GET_TITLE, GIFT_IDS, GIFT_NAMES, GIFT_TIERS, POPUPS, RUN, PageEnded, avoided_gifts, columns,
                      current_run, data, get_window, gone, hands_back, hold, log, moved, note_got, ocr, on_page, page_guard, screen, scroll, shows,
                      still, stuck, STUCK, tap, text, until, want_of)
 from ocrtext import compact, has
@@ -427,11 +427,10 @@ def gift_count(context, image=None):
 def gift_tier(image, x):
     """The tier (1-5) of the gift card centred at x, from the yellow numeral over its icon (shop.numeral), or None (#381).
 
-    The numeral is 17 px tall, its top at y 212 on a boss page (220 on a fight's), left of the centre, I-III centred
-    at x - 13 to x - 9; the icon's own yellow sits right of the window. Its strokes are counted as shop.tier counts a
-    cell's: 2 px under the top and 3 over the foot. Every gift card of tests/screens (11 on 4 captures, tiers I-II)
-    reads its gift data's tier (test_trial_screens.py), as do 6 more on two 2026-10-28 frames (a III among them); a IV or
-    V is on no capture yet.
+    Fallback for a card whose name did not resolve to a gift id (#985). The numeral is 17 px tall, its top at y 212
+    on a boss page (220 on a fight's), left of the centre, I-III centred at x - 13 to x - 9; the icon's own yellow
+    sits right of the window. Its strokes are counted as shop.tier counts a
+    cell's: 2 px under the top and 3 over the foot.
     """
     mask = shop.yellow(image[203:250, x - 26:x + 2])
     rows = np.flatnonzero(mask.any(axis=1))
@@ -509,7 +508,7 @@ class PickGift(CustomAction):
             want = wanting(gift_id) if gift_id else None
             name, tier, cost, trial_note = None, None, None, None
             if trials:  # the tier counts on the boss page only (#381); a fight's page stays main > other > owned
-                tier = gift_tier(image, x)
+                tier = GIFT_TIERS[gift_id] if gift_id is not None else gift_tier(image, x)
                 level, read, line = trial_card(context, image, x)
                 name, how = rewards.read_trial(read, line, pool)
                 score = scores[name] if name else max(scores.values())  # unread: the pool's worst

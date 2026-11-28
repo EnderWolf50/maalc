@@ -1250,17 +1250,21 @@ GET_NAME = [320, 405, 180, 80]  # the red plate under the gift's icon
 GIFTS = []  # every gift a cell may show (#297)
 GIFT_NAMES = {}
 GIFT_IDS = {}  # an English name plate's gift (#329)
+GIFT_TIERS = {}
 
 
 def reload_gifts():
-    """Fill the three above from data/, at import and again after an update of data/ (resource_update.clear_data_caches).
-    In place, not as an accessor behind a cache: shop_actions and event_actions imported the three by name, in many
-    places that read them as plain tables, and each holds the same objects."""
+    """Fill the gift tables in place, at import and after an update of data/ (resource_update.clear_data_caches).
+
+    The shop and gift choice actions import these tables by name and keep references to the same objects.
+    """
     GIFTS[:] = gift_cells.load()
     GIFT_NAMES.clear()
     GIFT_NAMES.update({e["id"]: e["en"] for e in GIFTS})
     GIFT_IDS.clear()
     GIFT_IDS.update({e["en"]: e["id"] for e in GIFTS})
+    GIFT_TIERS.clear()
+    GIFT_TIERS.update({e["id"]: e["tier"] for e in GIFTS})
 
 
 reload_gifts()

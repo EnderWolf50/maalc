@@ -12,7 +12,7 @@ import battle
 import gift_cells
 import rewards
 import shop
-from actions import (DIALOG_CANCEL, DIALOG_CONFIRM, DIALOG_TEXT, GET_CONFIRM, GET_TITLE, GIFTS, GIFT_IDS, GIFT_NAMES,
+from actions import (DIALOG_CANCEL, DIALOG_CONFIRM, DIALOG_TEXT, GET_CONFIRM, GET_TITLE, GIFTS, GIFT_IDS, GIFT_NAMES, GIFT_TIERS,
                      RUN, PageGone, avoided_gifts, current_run, data, hands_back, leave_shop, log, number, ocr, on_map,
                      owned_now, page_guard, run_packs, saturation, screen, scroll, seen, shows, still, stuck, tap,
                      tap_moved, tap_settled, tap_shown, tap_then, text, until)
@@ -72,16 +72,12 @@ BADGES = tuple(k for k in GIFT_KEYWORDS if k != "Keywordless")
 # cell's best 0.41; 160 cells of 60 live captures.
 BADGE_MIN = 0.5
 FUSION_IDS = set()
-GIFT_TIERS = {}
 
 
 def reload_gifts():
-    """Fill the two above from data/, at import and again after an update of data/ (once actions.reload_gifts ran); in
-    place, as actions.reload_gifts."""
+    """Fill FUSION_IDS from data/, at import and again after an update of data/."""
     FUSION_IDS.clear()
     FUSION_IDS.update(g["id"] for g in gift_tables()[1])
-    GIFT_TIERS.clear()
-    GIFT_TIERS.update({e["id"]: e["tier"] for e in GIFTS})
 
 
 reload_gifts()
