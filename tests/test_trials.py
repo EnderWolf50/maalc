@@ -282,38 +282,37 @@ FLOOR_3 = [("Ashes to Ashes", False, 2, "Resilient V", ["Defense Level +4, Max H
 
 @pytest.mark.parametrize("floor", [3, None])  # the floor unknown after a restart: every trial, the names are unique
 def test_a_boss_page_takes_the_card_whose_trial_and_level_ups_weigh_least(context, monkeypatch, floor):
-    # The 2026-10-28 floor-3 page; a black screen shows no tier numerals: tier I each
+    # The named gifts of the 2026-10-28 floor-3 page retain their tiers on a black screen without numerals.
     taps, logs = boss_page(context, monkeypatch, FLOOR_3, floor)
-    assert event_actions.PickGift().run(context, None)
-    assert [t for t in taps if t[1] == 300] == [(375, 300)]
-    assert logs[0] == ("gifts: Ashes to Ashes/other gift 2 trial Resilient V +2 score 0.105 total 1.175, "
-                       "Barbed Lasso/other gift 2 trial Final Power Boost +1 score 1.075 total 0.565, "
-                       "Nebulizer/owned gift 0 trial Keen III +1 score 1.045 total -1.405: order [0, 1, 2]")
-    assert "trial_coins" not in actions.RUN
-
-
-def test_a_boss_page_adds_the_tier_the_numeral_over_each_icon_shows(context, monkeypatch):
-    # The same page on its capture (BossGiftTrialsFloor3.png): Barbed Lasso is tier II, 2.5 - (1.075 + 0.36) = 1.065, still
-    # under Ashes to Ashes' 2 - (0.105 + 0.72) = 1.175; the owned Nebulizer's II adds nothing.
-    image = np.asarray(Image.open(ROOT / "tests/screens/BossGiftTrialsFloor3.png").convert("RGB"))[:, :, ::-1].copy()
-    context.tasker.controller.post_screencap.return_value.wait.return_value.get.return_value = image
-    taps, logs = boss_page(context, monkeypatch, FLOOR_3, 3)
     assert event_actions.PickGift().run(context, None)
     assert [t for t in taps if t[1] == 300] == [(375, 300)]
     assert logs[0] == ("gifts: Ashes to Ashes/other gift 2 tier I trial Resilient V +2 score 0.105 total 1.175, "
                        "Barbed Lasso/other gift 2.5 tier II trial Final Power Boost +1 score 1.075 total 1.065, "
+                       "Nebulizer/owned gift 0 tier II trial Keen III +1 score 1.045 total -1.405: order [0, 1, 2]")
+    assert "trial_coins" not in actions.RUN
+
+
+def test_an_unmatched_boss_gift_uses_the_numeral_over_its_icon(context, monkeypatch):
+    # Simulate an unreadable Barbed Lasso title on the floor-3 capture. The II on its icon still gives it 2.5 points.
+    image = np.asarray(Image.open(ROOT / "tests/screens/BossGiftTrialsFloor3.png").convert("RGB"))[:, :, ::-1].copy()
+    context.tasker.controller.post_screencap.return_value.wait.return_value.get.return_value = image
+    cards = [FLOOR_3[0], ("Zzqx Glorp", *FLOOR_3[1][1:]), FLOOR_3[2]]
+    taps, logs = boss_page(context, monkeypatch, cards, 3)
+    assert event_actions.PickGift().run(context, None)
+    assert [t for t in taps if t[1] == 300] == [(375, 300)]
+    assert logs[0] == ("gifts: Ashes to Ashes/other gift 2 tier I trial Resilient V +2 score 0.105 total 1.175, "
+                       "'Zzqx Glorp'/other gift 2.5 tier II trial Final Power Boost +1 score 1.075 total 1.065, "
                        "Nebulizer/owned gift 0 tier II trial Keen III +1 score 1.045 total -1.405: order [0, 1, 2]")
 
 
 def test_a_fight_s_gift_page_does_not_weigh_tiers(context, monkeypatch):
     # #381 adds the tier on the boss page only: a fight's page stays main > other > owned. A main tier I card on the left,
     # an other tier IV on the right (3.5 over 3, were tiers counted).
-    taps = test_actions.gift_page(context, monkeypatch, ["Ashes to Ashes", "Barbed Lasso"])  # "Inflict Bleed" on both
+    taps = test_actions.gift_page(context, monkeypatch, ["Ashes to Ashes", "Fragment of Hellfire"])  # "Inflict Bleed" on both
     actions.RUN["team"]["keyword"] = "Bleed"
     inner = actions.ocr
     patch_all(monkeypatch, "ocr", lambda context, image, roi, only_rec=False: [
         (t.replace("Bleed", "Burn") if b[0] > 400 else t, b) for t, b in inner(context, image, roi, only_rec)])
-    patch_all(monkeypatch, "gift_tier", lambda image, x: 1 if x < 400 else 4)
     event_actions.PickGift().run(context, None)
     assert [t for t in taps if t[1] == 300] == [(236, 300)]
 
@@ -345,8 +344,8 @@ def test_a_card_read_by_its_effects_or_not_at_all_says_what_was_read(context, mo
              ("Phlebotomy Pack", False, 1, "", [])]
     taps, logs = boss_page(context, monkeypatch, cards, 2)
     event_actions.PickGift().run(context, None)
-    assert logs[0] == ("gifts: Disk Fragment/other gift 2 trial Resilient II +2 score 0.0575 (by its effects, read 'Resilient Il' / "
-                       "'Defense Level +1, Max HP +7.5%') total 1.2225, Phlebotomy Pack/other gift 2 trial ? +1 score 12 "
+    assert logs[0] == ("gifts: Disk Fragment/other gift 3 tier III trial Resilient II +2 score 0.0575 (by its effects, read 'Resilient Il' / "
+                       "'Defense Level +1, Max HP +7.5%') total 2.2225, Phlebotomy Pack/other gift 2 tier I trial ? +1 score 12 "
                        "(unread: the pool worst, read '' / '') total -10.36: order [0, 1]")
 
 
@@ -402,9 +401,8 @@ HARD_PAGE_1 = [("Melted Spring", False, 1, "Defense Level Up", []), ("Talisman B
 
 
 def hard_page(context, monkeypatch, cards, wanted):
-    """The 2026-10-30 HARD boss page (its four gifts and trials, Select 0/2, tiers II I I II) whose team list wants `wanted`."""
+    """The 2026-10-30 HARD boss page (its four gifts and trials, Select 0/2) whose team list wants `wanted`."""
     taps, logs = boss_page(context, monkeypatch, cards, 1, slots=2, says="Inflict Sinking")
-    patch_all(monkeypatch, "gift_tier", lambda image, x: {375: 2, 639: 1, 903: 1, 1167: 2}[x])  # as on the capture
     actions.RUN["team"]["list"] = test_actions.wants(*wanted)
     actions.RUN["team"]["keyword"] = "Sinking"
     return taps, logs
@@ -432,6 +430,6 @@ def test_a_pack_want_on_a_boss_page_beats_a_main_card_through_a_heavy_trial(cont
     taps, logs = hard_page(context, monkeypatch, cards, [])
     actions.RUN["team"]["list"] = gifts.default_list()
     assert event_actions.PickGift().run(context, None)
-    assert "Regular Operational Gear/pack-want gift 9 tier I trial Take Less Damage +2 score 4 total 4.28" in logs[0]
+    assert "Regular Operational Gear/pack-want gift 9 tier III trial Take Less Damage +2 score 4 total 4.28" in logs[0]
     assert logs[0].endswith("order [2, 0, 3, 1]")
     assert [t[0] for t in taps if t[1] == 300] == [903, 375]

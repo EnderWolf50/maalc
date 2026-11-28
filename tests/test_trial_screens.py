@@ -13,6 +13,7 @@ import sys
 import traceback
 import types
 from pathlib import Path
+from unittest.mock import patch
 
 import numpy as np
 import pytest
@@ -32,9 +33,9 @@ CARDS = {
     # live 2026-10-28: Resilient V's and its neighbours' effect lines wrap to a second line
     "BossGiftTrialsFloor3.png": (3, [(375, 2, "Resilient V", 1), (638, 1, "Final Power Boost", 2), (904, 1, "Keen III", 2)]),
 }
-# A fight's gift page, whose tier PickGift does not score (main > other > owned there), but the last gift card of
-# tests/screens: its numeral 8 px lower than a boss page's.
-TIERS = {"GiftChoice.png": [(639, 2)]}
+# The floor-4 capture from #985 and a fight's gift page, whose numeral sits 8 px lower than a boss page's.
+FLOOR_4 = "BossGiftTrialsFloor4.png"
+TIERS = {"GiftChoice.png": [(639, 2)], FLOOR_4: [(375, 1), (639, 3), (903, 1)]}
 # every gift page capture PickGift runs on -> the Select n/m its button shows, None for "Select" alone
 COUNTS = {"BossGiftTrials.png": (0, 1), "BossGiftTrialsHard.png": (0, 2), "BossGiftTrialsFloor3.png": (0, 1),
           "GiftRefuseDialog.png": (0, 1), "GiftChoice.png": None, "GiftChoiceNoCount.png": None}
@@ -85,6 +86,7 @@ def child():
                 for name in COUNTS:
                     out[f"{name} count"] = actions.text(context, load(name), event_actions.GIFT_COUNT)
                     out[f"{name} cards"] = event_actions.gift_cards(context, load(name))
+                out[f"{FLOOR_4} log"] = pick_floor_4(context, actions, event_actions)
             except Exception:  # MaaFramework swallows it: hand it to the test
                 out["error"] = traceback.format_exc()
             return True
@@ -97,6 +99,31 @@ def child():
     tasker.bind(resource, controller)
     tasker.post_task("Probe", {"Probe": {"action": "Custom", "custom_action": "Probe"}}).wait()
     print(json.dumps(out))
+
+
+def pick_floor_4(context, actions, event_actions):
+    """Run the action on the issue's capture, simulating the game's response to taps."""
+    image = load(FLOOR_4)
+    logs, taps = [], []
+
+    def tap(context, x, y, wait):
+        taps.append((x, y))
+
+    def text(context, image, roi):
+        if roi == event_actions.GIFT_COUNT and taps:
+            return "Select 1/1"
+        if roi == event_actions.REFUSE_GIFT and event_actions.GIFT_SELECT in taps:
+            return ""
+        return actions.text(context, image, roi)
+
+    actions.RUN.update(settings={"trial_risk_overrides": []}, team={"keyword": "Sinking"})
+    # The attached frame reads I/III/I here. Replay the numeral reads reported in #985 with the real OCR of its names.
+    with patch.object(event_actions, "gift_tier", side_effect=[None, 2, 1]), patch.multiple(
+                        event_actions, screen=lambda context: image, page_guard=lambda context, page: image,
+                        until=lambda context, test, **kwargs: image if test(image) else None,
+                        text=text, tap=tap, log=logs.append):
+        assert event_actions.PickGift().run(context, None)
+    return logs[0]
 
 
 @pytest.fixture(scope="module")
@@ -124,8 +151,7 @@ def test_a_boss_card_reads_its_badge_and_its_trial_by_the_effect_line(read, name
 @pytest.mark.parametrize(("name", "x", "tier"), [(n, x, t) for n, (_, cards) in CARDS.items() for x, _, _, t in cards]
                          + [(n, x, t) for n, cards in TIERS.items() for x, t in cards])
 def test_the_tier_numeral_over_a_gift_card_reads_as_the_gift_data_s_tier(name, x, tier):
-    # The sweep: every gift card of tests/screens, 11 on 4 captures, tiers I and II, none misread. A III read right on a
-    # 2026-10-28 frame that is not committed (Disk Fragment, floor 2); IV and V are on no capture yet.
+    # Four boss pages and one fight page, 14 cards of tiers I-III.
     import event_actions
     assert event_actions.gift_tier(load(name), x) == tier
 
@@ -156,6 +182,13 @@ def test_a_page_whose_select_shows_no_count_has_its_best_card_tapped_alone(read)
     taps = []
     rewards.pick_gifts([0, 2, 1], lambda: read["GiftChoiceNoCount.png count"], taps.append)
     assert taps == [0]
+
+
+def test_boss_gift_choice_uses_the_tiers_of_the_gifts_named_on_the_capture(read):
+    log = read[f"{FLOOR_4} log"]
+    assert "Tomorrow's Fortune/other gift 2 tier I trial" in log
+    assert "Grand Welcome/other gift 3 tier III trial" in log
+    assert "Pendant of Nostalgia/owned gift 0 tier I trial" in log
 
 
 if __name__ == "__main__":
