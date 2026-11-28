@@ -25,8 +25,8 @@ mouse during stage 1, and the tool sends no input a move could disturb. A tool t
 on all four. Each shot and the stop go to DIR/events.jsonl, one JSON object a line. Exit 0 at a limit or Ctrl-C, 1 at
 a stop.
 
-Shots carry the account's identity (UID, e-mail, player name): they stay in the evidence archive. `mask` writes the
-copies to show or commit; it refuses until IDENTITY below is measured on PC shots (D15).
+Shots carry the account's identity and stay in the evidence archive. `mask` writes copies with the measured
+PC identity regions blacked out (D15).
 """
 from __future__ import annotations
 
@@ -61,12 +61,14 @@ PIXEL, CHANGED = 24, 0.01  # a screen changed: over 1% of its pixels (a 1/4-scal
 BLACK = 8  # a shot no pixel of which is brighter is black
 STEAM_APP = "1973530"  # Limbus Company on Steam
 
-# The account's identity on a PC shot (D15, AGENTS.md "Public repo"): the UID plate, the account e-mail and the player
-# name above the LV panel, each (x, y, width, height) in a 1920x1080 shot's pixels, scaled to a shot's own size. Not
-# measured yet: stage 1 measures them on the first PC shots (#941); the Android ones (tests/test_screens_privacy.py) do
-# not carry over. Until all three are, `mask` refuses, so no PC shot leaves the archive unmasked.
-IDENTITY: dict[str, tuple | None] = {"uid": None, "email": None, "name": None}
-IDENTITY_WIDTH = 1920
+# Measured on the PC client on 2026-11-29 (#941, D15), as (x, y, width, height) in 1280x720 game pixels.
+# No e-mail appeared on the collected PC pages. Never take a screenshot of Settings > Account.
+IDENTITY: dict[str, tuple | None] = {
+    "player_number_top_left": (124, 128, 124, 34),
+    "player_number_bottom_left": (34, 625, 82, 21),
+    "steam_id_title": (1056, 664, 124, 20),
+}
+IDENTITY_WIDTH = 1280
 
 
 def wide(width: int, height: int) -> bool:
@@ -344,12 +346,18 @@ def steam_build(root: Path | None = None) -> dict:
     return {}
 
 
+def identity_pixel_box(region: tuple, width: int) -> tuple:
+    """The region's PIL crop box at the width of a 16:9 shot, rounded outward from game pixels."""
+    x, y, w, h = region
+    k = width / IDENTITY_WIDTH
+    return math.floor(x * k), math.floor(y * k), math.ceil((x + w) * k), math.ceil((y + h) * k)
+
+
 def masked(img: Image.Image, regions: dict[str, tuple]) -> Image.Image:
-    """img with each region (in 1920x1080 pixels) blacked out at img's own size, rounded outward."""
-    img, k = img.convert("RGB"), img.width / IDENTITY_WIDTH
-    for x, y, w, h in regions.values():
-        box = (math.floor(x * k), math.floor(y * k), math.ceil((x + w) * k), math.ceil((y + h) * k))
-        img.paste((0, 0, 0), box)
+    """img with each region (in 1280x720 game pixels) blacked out at img's own size, rounded outward."""
+    img = img.convert("RGB")
+    for region in regions.values():
+        img.paste((0, 0, 0), identity_pixel_box(region, img.width))
     return img
 
 

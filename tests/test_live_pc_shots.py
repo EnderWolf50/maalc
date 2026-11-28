@@ -318,12 +318,22 @@ def test_a_command_on_the_window_without_the_lane_touches_no_window(tmp_path, mo
 
 
 # the identity masks (D15)
-def test_masking_is_refused_while_the_pc_identity_regions_are_not_measured(tmp_path, capsys):
-    # measured on the first PC shots of stage 1; nothing guesses them
-    assert ps.IDENTITY == {"uid": None, "email": None, "name": None}
-    Image.new("RGB", (1920, 1080), (200, 200, 200)).save(tmp_path / "shot-0001.png")
-    assert ps.main(["mask", str(tmp_path), str(tmp_path / "masked")]) == 1
-    assert "not measured" in capsys.readouterr().out and not (tmp_path / "masked").exists()
+def test_mask_blacks_out_the_three_measured_pc_regions(tmp_path):
+    src = tmp_path / "source"
+    src.mkdir()
+    Image.new("RGB", (1280, 720), "white").save(src / "shot-0001.png")
+
+    dest = tmp_path / "masked"
+    assert ps.main(["mask", str(src), str(dest)]) == 0
+
+    expected = np.full((720, 1280, 3), 255, dtype=np.uint8)
+    expected[128:162, 124:248] = 0  # profile plate
+    expected[625:646, 34:116] = 0  # above LV
+    expected[664:684, 1056:1180] = 0  # Steam ID
+    with Image.open(dest / "shot-0001.png") as shot:
+        np.testing.assert_array_equal(shot, expected)
+    with Image.open(src / "shot-0001.png") as original:
+        assert original.getextrema() == ((255, 255),) * 3
 
 
 def test_masking_is_refused_while_one_of_the_three_regions_is_not_measured(tmp_path, monkeypatch, capsys):
@@ -333,12 +343,13 @@ def test_masking_is_refused_while_one_of_the_three_regions_is_not_measured(tmp_p
     assert "not measured yet (name;" in capsys.readouterr().out and not (tmp_path / "masked").exists()
 
 
-def test_once_measured_every_region_is_blacked_out_at_the_shots_own_size(tmp_path, monkeypatch):
-    monkeypatch.setattr(ps, "IDENTITY", {"uid": (100, 200, 300, 40), "email": (0, 0, 3, 3), "name": (0, 0, 3, 3)})
-    Image.new("RGB", (1280, 720), (200, 200, 200)).save(tmp_path / "shot-0001.png")
-    assert ps.main(["mask", str(tmp_path), str(tmp_path / "masked")]) == 0
-    out = np.asarray(Image.open(tmp_path / "masked" / "shot-0001.png"))
-    assert out[134:160, 67:266].max() == 0 and out[132, 67].min() == 200 and out[134, 267].min() == 200
+def test_masked_rounds_each_scaled_edge_outward():
+    shot = Image.new("RGB", (1920, 1080), "white")
+    out = ps.masked(shot, {"synthetic": (1, 1, 2, 2)})
+
+    expected = Image.new("RGB", (1920, 1080), "white")
+    expected.paste((0, 0, 0), (1, 1, 5, 5))
+    assert out.tobytes() == expected.tobytes()
 
 
 def test_the_steam_build_is_read_from_the_app_manifest_in_any_library_folder(tmp_path):

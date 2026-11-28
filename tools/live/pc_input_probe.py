@@ -85,7 +85,7 @@ the shots, the states and the event, with the controller's mouse and keyboard Nu
 
 Exit 0 when the input went out, nothing differs and the screen changed (or the dry run ran and nothing differs), 1 at a
 stop, 違反條件 or 沒收到輸入, 2 when refused unsent, 3 (NO_EFFECT) at 沒有效果.
-Shots carry the account's identity (UID, e-mail, player name): they stay in the evidence archive (pc_shots.py mask).
+Shots stay in the evidence archive until `pc_shots.py mask` blacks out the player numbers and Steam ID.
 """
 from __future__ import annotations
 

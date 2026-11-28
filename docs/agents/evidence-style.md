@@ -11,7 +11,11 @@ How an evidence still or clip looks. A rule below is the user's own word, or the
 
 ## Privacy
 
-AGENTS.md "Public repo" is the rule: the UID plate, the account e-mail and the player name above the LV panel (36,626,98,20 in game pixels) are blacked out before a still or clip leaves `.local/`. `evidence.py` applies `.local/evidence/masks.json` to everything it writes; a device screenshot goes through `evidence.py mask`. A GUI screenshot of the settings app can show a webhook URL or a plan name: look at it before it is attached.
+On emulator evidence, black out the UID plate, the account e-mail and the player name above the LV panel (36,626,98,20 in game pixels) before a still or clip leaves `.local/`. `evidence.py` applies `.local/evidence/masks.json` to everything it writes. An emulator screenshot goes through `evidence.py mask`.
+
+On Steam PC screenshots, run `pc_shots.py mask SRC DEST` before sharing or committing any shots. It blacks out the player numbers on the top-left profile plate and above the bottom-left LV panel, and the Steam ID on the title screen. The collected PC pages showed no e-mail. Never capture Settings > Account. Name Steam PC fixtures `tests/screens/pc-*.png` so the privacy test checks all three PC regions.
+
+A GUI screenshot of the settings app can show a webhook URL or a plan name. Look at it before attaching it.
 
 ## The route picture (`evidence.py map`)
 
