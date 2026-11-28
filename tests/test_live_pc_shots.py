@@ -343,6 +343,15 @@ def test_masking_is_refused_while_one_of_the_three_regions_is_not_measured(tmp_p
     assert "not measured yet (name;" in capsys.readouterr().out and not (tmp_path / "masked").exists()
 
 
+def test_mask_refuses_to_overwrite_the_source_directory(tmp_path, capsys):
+    original = tmp_path / "shot-0001.png"
+    Image.new("RGB", (1280, 720), "white").save(original)
+    assert ps.main(["mask", str(tmp_path), str(tmp_path)]) == 1
+    assert "source directory" in capsys.readouterr().out
+    with Image.open(original) as shot:
+        assert shot.getextrema() == ((255, 255),) * 3
+
+
 def test_masked_rounds_each_scaled_edge_outward():
     shot = Image.new("RGB", (1920, 1080), "white")
     out = ps.masked(shot, {"synthetic": (1, 1, 2, 2)})

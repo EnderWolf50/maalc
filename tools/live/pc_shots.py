@@ -362,7 +362,10 @@ def masked(img: Image.Image, regions: dict[str, tuple]) -> Image.Image:
 
 
 def mask(src: Path, dest: Path, say=print) -> int:
-    """SRC's shots masked into DEST; refused (1) while a region of IDENTITY is not measured or a shot is not 16:9."""
+    """Write masked copies of SRC's 16:9 shots to a separate directory once all regions are measured."""
+    if src.resolve() == dest.resolve():
+        say("refused: choose a destination other than the source directory")
+        return 1
     if unmeasured := [k for k, box in IDENTITY.items() if box is None]:
         say(f"refused: the identity regions of a PC shot are not measured yet ({', '.join(unmeasured)}; IDENTITY in "
             f"tools/live/pc_shots.py, spec #922 D15): measure them on PC shots first; no PC shot is shown to anyone or "
