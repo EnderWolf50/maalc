@@ -200,9 +200,17 @@ GET_WINDOWS = {"GiftGet": 9005, "GiftGetOverMap": 9014, "GiftSearchGet": 9843}  
 STARTED = time.perf_counter()
 
 
+def cpu_name():
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"HARDWARE\DESCRIPTION\System\CentralProcessor\0") as key:
+            return winreg.QueryValueEx(key, "ProcessorNameString")[0].strip()
+    except (ImportError, OSError):
+        return "unknown"
+
+
 def stage(what):
-    """The child's progress on stderr, seconds since it started: the fixture shows its tail when the child fails or times
-    out (#964; run_script, whose name gives the file the child's timeout and a minute, tests/conftest.py)."""
+    """The child's progress on stderr, seconds since it started (#964)."""
     print(f"[child {time.perf_counter() - STARTED:6.1f} s] {what}", file=sys.stderr, flush=True)
 
 
@@ -243,6 +251,7 @@ def child():
 
     class Probe(CustomAction):
         def run(self, context, argv):
+            sweep_times = []
             try:
                 stage("probe started")
                 for case, (crop, cells, page) in CASES.items():
@@ -250,7 +259,12 @@ def child():
                     out["cases"][case] = [c["id"] for c in found]
                     out["ex"][case] = [shop_actions.cell_line(c, "keep") for c in found if c["ex"]]
                     stage(f"case {case}")
-                actions.ocr(context, screen_with("offers"), shop_actions.OFFER_GRID)  # the agent's order: a det+rec pass reads before any plate
+                # The agent's order: a det+rec pass reads before any plate. The offers case below repeats the same crop and ROI.
+                image = screen_with("offers")
+                stage("first det+rec OCR started (offers)")
+                started = time.perf_counter()
+                actions.ocr(context, image, shop_actions.OFFER_GRID)
+                stage(f"first det+rec OCR (offers): {time.perf_counter() - started:.3f} s")
                 first = shop_actions.Shop.read_offers(context, screen_with("offers_super"))  # a Super Shop at rest, then scrolled (#341)
                 more = shop_actions.Shop.read_offers(context, screen_with("offers_super_scrolled"), first)
                 out["super"] = [[[s["name"], s["price"], s["plate"]["id"], s["cell"]["id"] if "cell" in s else None] for s in page]
@@ -262,24 +276,30 @@ def child():
                     # Best of three, each pass of the page and of the plates back to back: a busy machine only adds time, so
                     # the fastest pass is the one it disturbed least (#908).
                     page_ms, plate_ms = [], []
+                    ocr_times = []
                     for _ in range(3):
                         started = time.perf_counter()
                         actions.ocr(context, image, shop_actions.OFFER_GRID)  # one det+rec pass over the page, for the bound of the plate time
-                        page_ms.append((time.perf_counter() - started) * 1000 / len(cells))
+                        elapsed = time.perf_counter() - started
+                        ocr_times.append(f"{elapsed:.3f} s")
+                        page_ms.append(elapsed * 1000 / len(cells))
                         started = time.perf_counter()
                         plates = shop_actions.read_plates(context, image, cells)
                         plate_ms.append((time.perf_counter() - started) * 1000 / len(cells))
                     out["page_ms"].append(min(page_ms))
                     out["plate_ms"].append(min(plate_ms))
                     out["plates"][case] = [[i, p["text"], p["id"]] for i, p in enumerate(plates)]
-                    stage(f"plates {case}")
+                    stage(f"plates {case}, repeat det+rec OCR: {', '.join(ocr_times)}")
                 for name in GET_WINDOWS:  # the GET! window's plate (#623)
                     image = np.ascontiguousarray(np.array(Image.open(ROOT / "tests" / "screens" / f"{name}.png").convert("RGB"))[:, :, ::-1])
                     plate = actions.get_plate(context, image)
                     out["got"][name] = [g.name_id(plate, actions.GIFT_IDS), plate]
                 stage("get windows")
-                for path in sorted((ROOT / "tests" / "screens").glob("*.png")):
+                screens = sorted((ROOT / "tests" / "screens").glob("*.png"))
+                stage(f"sweep screenshot count: {len(screens)}")
+                for path in screens:
                     stage(f"sweep {path.stem}")
+                    started = time.perf_counter()
                     image = np.ascontiguousarray(np.array(Image.open(path).convert("RGB"))[:, :, ::-1])
                     cells = [(x, y) for x, y in shop_actions.OFFER_CELLS if shop.filled(image, x, y)]
                     if actions.get_window(context, image):  # #623: Event asks it on every screenshot that moved
@@ -298,11 +318,15 @@ def child():
                         found = shop_actions.read_cells(context, image, cells, page)
                         if any(c["id"] for c in found):
                             out["sweep"][f"{path.stem} {page}"] = [[c["i"], c["id"]] for c in found if c["id"]]
+                    sweep_times.append((time.perf_counter() - started, path.stem))
             except Exception:  # MaaFramework swallows it: hand it to the test
                 out["error"] = traceback.format_exc()
+            for elapsed, name in sorted(sweep_times, reverse=True)[:5]:
+                stage(f"slow sweep screenshot {name}: {elapsed:.3f} s")
             stage("probe ended")
             return True
 
+    stage(f"CPU: {cpu_name()}, runner image: {os.environ.get('ImageVersion') or 'none'}")
     stage("loading the resource")
     resource.post_bundle(ROOT / "assets" / "resource" / "base").wait()
     stage("resource loaded")
@@ -321,9 +345,10 @@ def test_a_stage_line_says_the_seconds_since_the_child_started(capsys):
 
 
 @pytest.fixture(scope="module")
-def read():
+def read(record_testsuite_property):
     env = {**os.environ, "PYTHONPATH": os.pathsep.join([str(ROOT / "agent"), str(ROOT / "tests")])}
-    done = run_script([sys.executable, "-X", "faulthandler", __file__], cwd=ROOT, env=env)
+    done = run_script([sys.executable, "-X", "faulthandler", __file__], cwd=ROOT, env=env,
+                      on_stderr=lambda err: record_testsuite_property("gift_cells_child_stderr", err))
     assert done.returncode == 0, f"exit {done.returncode}\nstdout ends: {done.stdout[-1500:]}\nstderr ends: {done.stderr[-8000:]}"
     out = json.loads(done.stdout.strip().splitlines()[-1])
     assert "error" not in out, out["error"]

@@ -120,6 +120,13 @@ jobs:
         run: uv run ruff check
       - run: uv run python tools/fetch_ocr.py  # test_shop_cells reads the fuse page's labels by OCR (#205)
       - run: uv run pytest --junitxml=junit.xml
+      - name: Print gift cell timings  # the test_gift_cells child's stage lines, kept in the JUnit on a pass too (#964)
+        if: always()
+        run: |
+          if (Test-Path junit.xml) {
+            $timing = ([xml](Get-Content -Raw -Encoding utf8 junit.xml)).SelectSingleNode("//property[@name='gift_cells_child_stderr']/@value")
+            if ($timing) { Write-Host $timing.Value }
+          }
       - if: always()
         uses: actions/upload-artifact@v4
         with:
