@@ -2,6 +2,8 @@
 the game, the window at a screen point and the tool's own windows) and a fake MaaFramework Win32 controller that notes
 every call; no real window is looked at, opened or sent anything."""
 import json
+import sys
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -16,20 +18,24 @@ ORIGIN = (8, 31)  # the client area's top-left on the screen: the window rect (0
 
 
 class Desk(PcDesk):
-    """The windows of the screen: the game (client 1920x1080 at ORIGIN), `others` covering parts of it (rect, hwnd),
-    and the tool's own windows, opened above them all; `focus_ok` whether an own window gets the focus."""
+    """The windows of the screen: the game (client 1920x1080 at `origin`), `others` covering parts of it (rect, hwnd),
+    the game's own popups and owned windows (`popups`), and the tool's own windows, opened above them all; `focus_ok`
+    whether an own window gets the focus."""
 
-    def __init__(self, *windows, focus_ok=True, others=(), **kw):
+    def __init__(self, *windows, focus_ok=True, others=(), popups=(), **kw):
         super().__init__(*(windows or (game(),)), **kw)
-        self.focus_ok, self.others, self.above = focus_ok, list(others), 0
-        self.mine, self.opened, self.closed = {}, [], []
+        self.focus_ok, self.others, self.above, self.origin = focus_ok, list(others), 0, ORIGIN
+        self.mine, self.opened, self.closed, self.game_popups = {}, [], [], list(popups)
 
     def probe_state(self, hwnd):
         s = self.state(hwnd)
         return None if s is None else ip.State(s.foreground, s.cursor, s.rect, s.style, s.exstyle, self.above)
 
     def client_origin(self, hwnd):
-        return ORIGIN
+        return self.origin
+
+    def popups(self, hwnd):
+        return list(self.game_popups)
 
     def top_at(self, x, y):
         inside = lambda r: r[0] <= x < r[0] + r[2] and r[1] <= y < r[1] + r[3]
@@ -66,8 +72,8 @@ class Ctl(FakeCtl):
     """FakeCtl whose click can do something to the desk (`on_click`) and whose inactive can put it back
     (`on_inactive`); `calls` also gets the probe's sleeps, to show the order."""
 
-    def __init__(self, frames=None, on_click=None, on_inactive=None):
-        super().__init__(frames or [frame(100), frame(200)])
+    def __init__(self, frames=None, on_click=None, on_inactive=None, during=None):
+        super().__init__(frames or [frame(100), frame(200)], during=during)
         self.on_click, self.on_inactive = on_click, on_inactive
 
     def post_click(self, x, y):
@@ -111,6 +117,17 @@ def inputs(ctl):
     return [c for c in ctl.calls if c[0] in ("post_click", "post_swipe", "post_click_key", "post_touch_down")]
 
 
+SAME = [frame(100)]  # a screen the input left as it was
+TURNED = [frame(100), frame(200)]  # a screen the input changed
+
+
+def pick(tmp_path, method="AnchoredTouch"):
+    """The method's 6 clicks, each turning the screen: the session's selected method from then on."""
+    for condition in "ABCABC":
+        assert run(tmp_path, ctl=Ctl(list(TURNED)), condition=condition, method=method)[0] == 0
+    assert ip.Session(tmp_path).selected() == method
+
+
 # the cap
 class Refusing(Ctl):
     """A controller whose click the game's window did not take."""
@@ -121,14 +138,16 @@ class Refusing(Ctl):
 
 
 def test_the_24th_input_of_a_session_is_refused_before_anything_is_sent(tmp_path):
-    # The plan's worst case: the first two methods' clicks all go out and none lands, so neither is chosen and the
-    # third gets its 6; Esc twice, PostMessage's leaving the screen as it was; the chosen method's 3 drags.
+    # The plan's worst case: the first method's clicks all go out and the game takes none, the second's all go out and
+    # change nothing on the screen, so neither is chosen and the third gets its 6; Esc twice, PostMessage's leaving the
+    # screen as it was; the chosen method's 3 drags.
     clicks = [("click", m, c) for m in ip.METHODS for c in "ABCABC"]
     plan = clicks + [("esc", "post", "A"), ("esc", "send", "A")] + [("drag", "AnchoredTouch", "A")] * 3
     assert len(plan) == ip.CAP == 23
     for action, what, condition in plan:
         kw = {"keyboard": what, "method": None} if action == "esc" else {"method": what}
-        ctl = Refusing() if what in ip.WINDOW_POS else Ctl([frame(100)]) if action == "esc" else Ctl()
+        ctl = (Refusing() if what == "PostMessageWithWindowPos" else Ctl(list(SAME)) if what in ip.WINDOW_POS
+               or action == "esc" else Ctl(list(TURNED)))
         code, said, *_ = run(tmp_path, ctl=ctl, action=action, condition=condition, points=POINTS[action], **kw)
         assert code != 2, said
     assert ip.Session(tmp_path).left() == 0
@@ -148,15 +167,11 @@ def test_a_dry_run_sends_nothing_uses_none_of_the_cap_and_still_records(tmp_path
     code, said, evs, made, ctl = run(tmp_path, dry_run=True)
     assert code == 0 and inputs(ctl) == []
     assert made == [(HWND, pc.BACKGROUND, pc.NULL, pc.NULL)]  # the controller has no input unit
-    assert ip.Session(tmp_path).left() == ip.CAP
+    assert ip.Session(tmp_path).left() == ip.CAP and ip.Session(tmp_path).pending is None
     event = evs[-1]
-    assert event["dry_run"] and event["n"] is None and event["verdict"] == "ok"
+    assert event["dry_run"] and event["n"] is None and event["verdict"] == "dry run"
     assert all((tmp_path / f).exists() for f in event["shots"])
     assert ("sleep", ip.BACK_AFTER) not in ctl.calls
-
-
-SAME = [frame(100)]  # a screen the input left as it was
-TURNED = [frame(100), frame(200)]  # a screen the input changed
 
 
 @pytest.mark.parametrize("plan, refused", [
@@ -168,8 +183,9 @@ TURNED = [frame(100), frame(200)]  # a screen the input changed
      + [("drag", "AnchoredTouch", "A", TURNED)], "passed its 6 clicks"),
     ([("esc", "send", "A", SAME)], "only after Esc with PostMessage"),
     ([("esc", "post", "A", TURNED), ("esc", "send", "A", SAME)], "only after Esc with PostMessage"),
-    ([("esc", "post", "A", SAME), ("esc", "post", "A", SAME)], "went out once already"),
-    ([("drag", "AnchoredTouch", "A", TURNED)] * 4, "3 drags"),
+    ([("esc", "post", "A", TURNED), ("esc", "post", "A", SAME)], "went out once already"),
+    ([("click", "AnchoredTouch", c, TURNED) for c in "ABCABC"] + [("drag", "AnchoredTouch", "A", TURNED)] * 4,
+     "3 drags"),
 ])
 def test_each_kind_of_input_has_its_own_cap(tmp_path, plan, refused):
     codes, said = [], []
@@ -183,8 +199,33 @@ def test_each_kind_of_input_has_its_own_cap(tmp_path, plan, refused):
 
 
 def test_esc_with_send_message_goes_after_a_post_message_esc_that_changed_nothing(tmp_path):
-    assert run(tmp_path, ctl=Ctl(SAME), action="esc", method=None, points=())[0] == 0
-    assert run(tmp_path, ctl=Ctl(SAME), action="esc", method=None, points=(), keyboard="send")[0] == 0
+    assert run(tmp_path, ctl=Ctl(SAME), action="esc", method=None, points=())[0] == ip.NO_EFFECT
+    assert run(tmp_path, ctl=Ctl(TURNED), action="esc", method=None, points=(), keyboard="send")[0] == 0
+
+
+# success is the expected effect (#943 "比對畫面有沒有變成預期的分頁")
+def test_a_click_that_left_the_screen_as_it_was_had_no_effect_counts_and_is_no_violation(tmp_path):
+    code, said, evs, _, ctl = run(tmp_path, ctl=Ctl(SAME))
+    assert code == ip.NO_EFFECT and inputs(ctl) == [("post_click", 960, 540)]
+    assert evs[-1]["verdict"] == "沒有效果" and evs[-1]["reason"] is None and "沒有效果" in said[-1]
+    session = ip.Session(tmp_path)
+    assert session.left() == ip.CAP - 1 and session.violated == {} and session.inputs[0]["verdict"] == "沒有效果"
+
+
+def test_a_method_the_game_ignores_is_never_selected(tmp_path):
+    # Six clicks that go out without an error, leave every state as it was and change nothing on the screen: the game
+    # ignored them, so the method has not passed and the next method still gets its clicks.
+    for condition in "ABCABC":
+        assert run(tmp_path, ctl=Ctl(list(SAME)), condition=condition)[0] == ip.NO_EFFECT
+    assert ip.Session(tmp_path).selected() is None
+    code, said, *_ = run(tmp_path, ctl=Ctl(list(TURNED)), method="SendMessageWithWindowPos")
+    assert code == 0, said
+
+
+def test_a_drag_before_a_method_is_selected_is_refused_unsent(tmp_path):
+    code, said, _, made, ctl = run(tmp_path, action="drag", method="AnchoredTouch", points=POINTS["drag"])
+    assert code == 2 and "selected" in said[-1] and made == [] and inputs(ctl) == []
+    assert ip.Session(tmp_path).left() == ip.CAP
 
 
 def test_a_halted_session_takes_no_input(tmp_path, capsys):
@@ -294,13 +335,14 @@ def test_without_the_emulator_lane_nothing_is_looked_at(tmp_path, monkeypatch, c
 
 def test_esc_goes_through_the_keyboard_method_only(tmp_path):
     code, _, evs, made, ctl = run(tmp_path, ctl=Ctl(SAME), action="esc", method=None, points=())
-    assert code == 0 and made == [(HWND, pc.BACKGROUND, pc.NULL, ip.KEYBOARDS["post"][1])]
+    assert code == ip.NO_EFFECT and made == [(HWND, pc.BACKGROUND, pc.NULL, ip.KEYBOARDS["post"][1])]
     assert inputs(ctl) == [("post_click_key", 27)] and evs[-1]["method"] == "PostMessage"
     code, _, evs, made, ctl = run(tmp_path, action="esc", method=None, points=(), keyboard="send")
     assert code == 0 and made[0][3] == ip.KEYBOARDS["send"][1] and evs[-1]["method"] == "SendMessage"
 
 
 def test_a_drag_is_short_and_scaled_to_the_client_area(tmp_path):
+    pick(tmp_path)
     code, _, _, _, ctl = run(tmp_path, action="drag", method="AnchoredTouch", points=((640, 300), (640, 500)), ms=300)
     assert code == 0 and inputs(ctl) == [("post_swipe", 960, 450, 960, 750, 300)]
     code, said, *_ = run(tmp_path, action="drag", method="AnchoredTouch", points=((100, 100), (1100, 600)))
@@ -361,6 +403,7 @@ def test_anchored_touch_never_touches_a_point_another_window_covers(tmp_path):
 
 def test_a_drag_with_anchored_touch_checks_its_whole_path(tmp_path):
     cover = ((900, 580, 200, 40), 0x888)  # over the middle of the path only
+    pick(tmp_path)
     code, said, *_ = run(tmp_path, desk=Desk(others=[cover]), action="drag", method="AnchoredTouch",
                          points=((640, 300), (640, 500)))
     assert code == 2 and "covers" in said[-1]
@@ -400,3 +443,165 @@ def test_a_window_gone_after_the_input_is_a_stop(tmp_path):
     desk = Desk()
     code, said, evs, _, _ = run(tmp_path, desk=desk, ctl=Ctl(on_click=lambda: desk.gone(HWND)), method="AnchoredTouch")
     assert code == 1 and evs[-1]["event"] == "stop" and "gone" in said[-1]
+
+
+# a WindowPos window that is not back blocks the method at once
+def test_a_window_not_back_blocks_the_method_before_the_shot_after_it_can_fail(tmp_path):
+    desk = Desk()
+    rect = desk.look(HWND).rect
+    ctl = Ctl([frame(100), frame(0)], on_click=lambda: desk.set(HWND, rect=(300, 200, *rect[2:])))
+    code, said, evs, _, _ = run(tmp_path, desk=desk, ctl=ctl)  # the shot after the input is black: a stop
+    assert code == 1 and evs[-1]["event"] == "stop" and "black" in said[-1]
+    session = ip.Session(tmp_path)
+    assert "did not come back" in session.violated["PostMessageWithWindowPos"]["reason"]
+    assert session.inputs[0]["verdict"] == "違反條件"
+
+
+# an interrupted input blocks the session
+def interrupt():
+    raise KeyboardInterrupt  # Ctrl+C, or the ticket's timeout, while the input goes out
+
+
+def test_an_input_cut_short_after_it_went_out_blocks_the_session_until_resolved(tmp_path, capsys):
+    with pytest.raises(KeyboardInterrupt):
+        run(tmp_path, ctl=Ctl(on_click=interrupt))
+    pending = ip.Session(tmp_path).pending
+    assert pending["n"] == 1 and pending["action"] == "click" and pending["method"] == "PostMessageWithWindowPos"
+    for kw in ({}, {"method": "AnchoredTouch"}, {"dry_run": True}):
+        code, said, _, made, _ = run(tmp_path, **kw)
+        assert code == 2 and "pending" in said[-1] and made == []
+    assert ip.main(["status", "--out", str(tmp_path)]) == 0
+    assert json.loads(capsys.readouterr().out)["pending"]["n"] == 1
+    note = "the settings page shows its Window tab, no dialog"
+    assert ip.main(["resolve", "--out", str(tmp_path), "--note", note]) == 0
+    assert events(tmp_path)[-1]["event"] == "resolve" and events(tmp_path)[-1]["note"] == note
+    session = ip.Session(tmp_path)
+    assert session.pending is None and session.inputs[0]["verdict"] == "中斷" and session.left() == ip.CAP - 1
+    assert ip.main(["resolve", "--out", str(tmp_path), "--note", note]) == 2  # nothing pending any more
+    assert run(tmp_path)[0] == 0
+
+
+# one writer at a time
+def halt_from_elsewhere(out, reason="the user said stop"):
+    """A halt another invocation wrote while this one ran: straight to the state file."""
+    path = out / ip.STATE_FILE
+    path.write_text(json.dumps({**json.loads(path.read_text(encoding="utf-8")), "halted": reason}), encoding="utf-8")
+
+
+def test_a_halt_written_while_an_input_gets_ready_is_honoured_and_kept(tmp_path):
+    code, said, _, _, ctl = run(tmp_path, ctl=Ctl(during=lambda: halt_from_elsewhere(tmp_path)))
+    assert code == 2 and "halted" in said[-1] and inputs(ctl) == []
+    assert ip.Session(tmp_path).halted == "the user said stop" and ip.Session(tmp_path).left() == ip.CAP
+
+
+def test_a_halt_written_after_the_input_went_out_is_never_cleared(tmp_path):
+    run(tmp_path, ctl=Ctl(on_click=lambda: halt_from_elsewhere(tmp_path)))
+    assert ip.Session(tmp_path).halted == "the user said stop"
+    assert run(tmp_path)[0] == 2
+
+
+def lock_held(out) -> bool:
+    try:
+        with ip.SessionLock(out):
+            return False
+    except ip.Refused:
+        return True
+
+
+def test_an_input_while_another_invocation_holds_the_session_is_refused(tmp_path):
+    with ip.SessionLock(tmp_path):
+        code, said, _, made, _ = run(tmp_path)
+    assert code == 2 and "another invocation" in said[-1] and made == []
+    assert not lock_held(tmp_path) and run(tmp_path)[0] == 0
+
+
+def test_halt_writes_under_the_lock(tmp_path, monkeypatch):
+    held, save = [], ip.Session.save
+    monkeypatch.setattr(ip.Session, "save", lambda self: held.append(lock_held(tmp_path)) or save(self))
+    assert ip.main(["halt", "--out", str(tmp_path), "--reason", "a dialog"]) == 0
+    assert held == [True] and not lock_held(tmp_path)
+
+
+def test_halt_still_halts_when_the_lock_stays_held(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(ip, "HALT_WAIT", 0.2)
+    with ip.SessionLock(tmp_path):
+        assert ip.main(["halt", "--out", str(tmp_path), "--reason", "a dialog"]) == 0
+    assert ip.Session(tmp_path).halted == "a dialog" and "without the lock" in events(tmp_path)[-1]["lock"]
+
+
+# the message's target is the game window itself
+def test_a_window_of_the_game_s_own_would_take_the_message_so_nothing_is_sent(tmp_path):
+    desk = Desk()
+    ctl = Ctl(during=lambda: desk.game_popups.append(0x4242))  # a dialog of the game's, opened as the input gets ready
+    code, said, _, _, ctl = run(tmp_path, desk=desk, ctl=ctl)
+    assert code == 2 and "0x4242" in said[-1] and inputs(ctl) == []
+    assert ip.Session(tmp_path).left() == ip.CAP
+
+
+# re-checked right before sending
+@pytest.mark.parametrize("method, change, why", [
+    ("AnchoredTouch", lambda d: d.others.append(((900, 500, 200, 200), 0x888)), "covers"),
+    ("AnchoredTouch", lambda d: setattr(d, "origin", (40, 60)), "client area"),
+    ("PostMessageWithWindowPos", lambda d: setattr(d, "origin", (40, 60)), "client area"),
+    ("PostMessageWithWindowPos", lambda d: d.set(HWND, width=1600, height=900), "client area"),
+])
+def test_the_point_and_the_client_area_are_checked_again_right_before_sending(tmp_path, method, change, why):
+    desk = Desk()
+    code, said, _, _, ctl = run(tmp_path, desk=desk, ctl=Ctl(during=lambda: change(desk)), method=method)
+    assert code == 2 and why in said[-1] and inputs(ctl) == []
+    assert ip.Session(tmp_path).left() == ip.CAP
+
+
+def test_a_drag_checks_every_point_of_its_path_again_right_before_sending(tmp_path):
+    pick(tmp_path)
+    desk = Desk()
+    ctl = Ctl(during=lambda: desk.others.append(((900, 580, 200, 40), 0x888)))  # over the path's middle only
+    code, said, _, _, ctl = run(tmp_path, desk=desk, ctl=ctl, action="drag", method="AnchoredTouch",
+                                points=POINTS["drag"])
+    assert code == 2 and "covers" in said[-1] and inputs(ctl) == []
+
+
+# the tool's own windows
+def test_an_own_window_is_registered_before_it_is_made_and_closed_when_making_it_is_cut_short(monkeypatch):
+    made, seen = [], []
+
+    class Own:
+        def __init__(self, rect, topmost, title):
+            self.hwnd, self.closed = 0, False
+            made.append(self)
+
+        def start(self):
+            seen.append(list(desk.own))
+            interrupt()
+
+        def close(self):
+            self.closed = True
+
+    monkeypatch.setattr(ip, "OwnWindow", Own)
+    desk = ip.ProbeDesk()
+    with pytest.raises(KeyboardInterrupt):
+        desk.open_window((0, 0, 10, 10), topmost=True, focus=False)
+    (own,) = made
+    assert seen == [[own]] and own.closed and desk.own == []
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="user32")
+def test_an_own_window_closed_while_windows_makes_it_is_destroyed_once_it_exists():
+    own = ip.OwnWindow((0, 0, 10, 10), True, "maalc test")  # not started: no window yet
+    own.close()
+    assert own.adopt(0x4242) is False and own.hwnd == 0
+
+
+def test_a_save_outlasts_a_moment_another_process_holds_the_state_file(tmp_path, monkeypatch):
+    real, fails = Path.replace, [PermissionError(13, "Access is denied")] * 2  # a virus scan of the file just written
+
+    def replace(self, target):
+        if fails:
+            raise fails.pop()
+        return real(self, target)
+    monkeypatch.setattr(Path, "replace", replace)
+    monkeypatch.setattr(ip.time, "sleep", lambda s: None)
+    session = ip.Session(tmp_path)
+    session.attempts = 5
+    session.save()
+    assert fails == [] and ip.Session(tmp_path).attempts == 5

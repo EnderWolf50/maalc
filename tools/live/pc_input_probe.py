@@ -6,12 +6,22 @@ one candidate method, under the three conditions, each recorded.
   click --method M --condition A|B|C --at X,Y --out DIR [--dry-run]
   drag  --method M --condition A|B|C --from X,Y --to X,Y [--ms 400] --out DIR [--dry-run]
   esc   [--keyboard post|send] --condition A|B|C --out DIR [--dry-run]
-  status --out DIR                 the session's inputs used and left, the methods stopped, a halt
+  status --out DIR                 the session's inputs used and left, the methods stopped, a halt, a pending input
   halt --out DIR --reason TEXT     no input of the session goes out after this (an unexpected page, the user said stop)
+  resolve --out DIR --note TEXT    clear a pending input once you looked at the screen: TEXT says what it shows
 
 X,Y are game coordinates in the base pipeline's 1280x720 space; the tool scales them to the window's client area.
 DIR is the live session's folder: its probe-state.json holds the session's input count, so separate invocations share
-the cap, and its events.jsonl and shots gather every input of the session.
+the cap, and its events.jsonl and shots gather every input of the session. One invocation at a time writes it: each
+holds DIR/probe.lock (msvcrt.locking, freed by Windows when the process ends) from start to end, and an input whose
+lock another invocation holds is refused; `halt` and `resolve` wait for it up to HALT_WAIT, and `halt` then halts
+without it (a halt is never cleared by any write). The state is read again under the lock right before the input is
+counted and sent.
+
+An input is written to the state as `pending` before it goes out and cleared once its record is complete. An
+invocation cut short in between (Ctrl+C, the ticket's timeout, a stop after the send) leaves it there, and every input
+after it is refused until `status` shows it and `resolve` clears it: the game may have taken the input, and nobody
+looked at what it did.
 
 Methods (M, the mouse's MaaWin32InputMethodEnum name): PostMessageWithWindowPos, SendMessageWithWindowPos and
 AnchoredTouch, the candidates of D6 in their order. Every other method is refused by name, the forbidden ones of
@@ -29,6 +39,13 @@ What MaaFramework says of the methods (maa/define.py MaaWin32InputMethodEnum, ma
 - AnchoredTouch injects synthetic touch points (WM_POINTER) and never moves the cursor; the target window is briefly
   raised to topmost while the target point is occluded, and it is mouse only. So the tool never touches a point that
   another window covers (lc-helper device.py covering, uncovered): such an input is refused unsent.
+- The message methods send to the game's last active popup when it shows one (v5.14.3 MessageInput.cpp, around line
+  121), not to the game. So an input is refused unsent while the game has a last active popup other than itself or a
+  visible window it owns.
+
+Right before an input is counted and sent, the tool looks again: the client area's size and its origin on the screen
+the coordinates were worked out from, the game's popups, and for AnchoredTouch whether another window covers any of
+the input's points (a drag's every sampled point, its ends among them). Anything different and nothing is sent.
 
 The conditions (#943 "方法順序"), set up by the tool alone; it moves, resizes and minimizes no window it did not make:
 - A, the game in front: the game must be the foreground window already. If it is not, A is unavailable and the tool
@@ -46,18 +63,25 @@ Each input (#943 "每一次點擊做什麼"): a shot before (runner/pc.py contro
 read only: GetForegroundWindow, GetCursorPos, GetWindowRect, GetWindowLongPtrW, GetWindow GW_HWNDPREV); the input;
 for the WindowPos methods 50 ms, inactive and the rect compared; 1 s; the shot and the state after; one JSON line in
 DIR/events.jsonl with the time, the action, the coordinates, the method, the condition, the states, what differs and
-whether the screen changed (agent/recovery.py same_screen on thumb). Any state that differs after the input marks the
-method 違反條件 (broke the conditions) in probe-state.json: that method takes no more input in the session.
+whether the screen changed (agent/recovery.py same_screen on thumb). The verdict:
+- 違反條件 (broke the conditions): a state differs after the input, or a WindowPos window did not come back. It marks
+  the method in probe-state.json, a window not back at once, before the shot after it: that method takes no more
+  input in the session.
+- 沒收到輸入: the game's window did not take the input (the controller said so).
+- 沒有效果: the input went out, every state stayed as it was and the screen did not change: the game ignored it.
+- ok: every state stayed as it was and the screen changed. Only an ok input passes.
 
 The cap (#943 "總輸入上限"): 23 inputs a session; 6 clicks a method, 2 of them under each condition; Esc once with
 each keyboard method, SendMessage only when PostMessage's left the screen as it was; 3 drags. The first method whose 6
-clicks all came out ok is the session's (#943 "第一個 6/6 通過"): the other methods take no more clicks or drags.
+clicks all came out ok is the session's (#943 "第一個 6/6 通過"): the other methods take no more clicks or drags, and
+drags go only with it (#943 "拖曳：選定的方法做 3 次"), so none goes before a method is selected.
 The input that would pass one is refused before anything is sent; an input is counted before it is sent, so one that
-fails still counts. Two methods that both broke the conditions on their first click stop the session, and so does
-`halt`. `--dry-run` does everything but send: the lane, the cap, the window, the condition and its windows, the shots,
-the states and the event, with the controller's mouse and keyboard Null; it uses none of the cap.
+fails or has no effect still counts. Two methods that both broke the conditions on their first click stop the session,
+and so does `halt`. `--dry-run` does everything but send: the lane, the cap, the window, the condition and its windows,
+the shots, the states and the event, with the controller's mouse and keyboard Null; it uses none of the cap.
 
-Exit 0 when the input went out (or the dry run ran) and nothing differs, 1 at a stop or 違反條件, 2 when refused unsent.
+Exit 0 when the input went out, nothing differs and the screen changed (or the dry run ran and nothing differs), 1 at a
+stop, 違反條件 or 沒收到輸入, 2 when refused unsent, 3 (NO_EFFECT) at 沒有效果.
 Shots carry the account's identity (UID, e-mail, player name): they stay in the evidence archive (pc_shots.py mask).
 """
 from __future__ import annotations
@@ -65,6 +89,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
 import sys
 import threading
 import time
@@ -96,11 +121,59 @@ GAME_W, GAME_H = 1280, 720  # the base pipeline's coordinates
 DRAG_MAX = 300  # a drag's length at most, in game pixels: a short scroll of the settings list
 COVER_SHARE, COVER_MARGIN = 4, 40  # B's window: a quarter of the client area each way, 40 game px clear of each point
 FOCUS_SIZE, FOCUS_MARGIN = (360, 200), 16  # C's window, in screen pixels
-STATE_FILE = "probe-state.json"
+STATE_FILE, LOCK_FILE = "probe-state.json", "probe.lock"
+HALT_WAIT = 30.0  # s `halt` and `resolve` wait for the lock: an input invocation holds it a few seconds
+NO_EFFECT = 3  # the exit code of an input that went out and changed nothing (沒有效果)
+REPLACE_TRIES = 40  # probe-state.json's rename, 50 ms apart: 2 s for another process to let go of the file
 
 
 class Refused(Exception):
     """Nothing was sent and nothing counted: why."""
+
+
+class SessionLock:
+    """DIR/probe.lock, locked (msvcrt.locking, fcntl.flock off Windows) while one invocation writes the session:
+    Windows frees it when the process ends, so a dead holder leaves no stale lock. Entering waits up to `wait` seconds
+    for another holder, then raises Refused."""
+
+    def __init__(self, out: Path, wait: float = 0.0, sleep=time.sleep, clock=time.monotonic):
+        self.path, self.wait, self.sleep, self.clock, self.fd = out / LOCK_FILE, wait, sleep, clock, None
+
+    def _try(self, fd) -> bool:
+        try:
+            if sys.platform == "win32":
+                import msvcrt
+
+                os.lseek(fd, 0, os.SEEK_SET)
+                msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return True
+        except OSError:
+            return False
+
+    def __enter__(self):
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        fd, until = os.open(self.path, os.O_CREAT | os.O_RDWR), self.clock() + self.wait
+        while not self._try(fd):
+            if self.clock() >= until:
+                os.close(fd)
+                raise Refused(f"another invocation holds the session ({self.path.name}): one writer at a time; "
+                              f"wait for it to end")
+            self.sleep(0.1)
+        self.fd = fd
+        return self
+
+    def __exit__(self, *exc):
+        fd, self.fd = self.fd, None
+        if sys.platform == "win32":
+            import msvcrt
+
+            os.lseek(fd, 0, os.SEEK_SET)
+            msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+        os.close(fd)  # off Windows the close frees the flock
 
 
 class Violated(Exception):
@@ -135,23 +208,41 @@ def differs(before: State, after: State) -> list[str]:
 
 
 class Session:
-    """DIR/probe-state.json: the inputs sent in the session, the methods that broke the conditions, a halt, and the
-    attempt count that numbers the shots. Written whole after each change."""
+    """DIR/probe-state.json: the inputs sent in the session, the methods that broke the conditions, a halt, the input
+    pending (counted, its record not complete yet), the pending inputs resolved, and the attempt count that numbers
+    the shots. Written whole after each change, by the invocation that holds the SessionLock."""
 
     def __init__(self, out: Path):
         self.path = out / STATE_FILE
-        doc = json.loads(self.path.read_text(encoding="utf-8")) if self.path.exists() else {}
+        doc = self._read()
         self.inputs: list[dict] = doc.get("inputs", [])
         self.violated: dict[str, dict] = doc.get("violated", {})
         self.halted: str | None = doc.get("halted")
+        self.pending: dict | None = doc.get("pending")
+        self.resolved: list[dict] = doc.get("resolved", [])
         self.attempts: int = doc.get("attempts", 0)
 
+    def _read(self) -> dict:
+        return json.loads(self.path.read_text(encoding="utf-8")) if self.path.exists() else {}
+
     def save(self) -> None:
+        """The whole state; a halt on the file stays (a halt written without the lock is never cleared)."""
         self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.halted = self.halted or self._read().get("halted")
         tmp = self.path.with_suffix(".tmp")
         tmp.write_text(json.dumps({"cap": CAP, "inputs": self.inputs, "violated": self.violated,
-                                   "halted": self.halted, "attempts": self.attempts}, indent=1), encoding="utf-8")
-        tmp.replace(self.path)
+                                   "halted": self.halted, "pending": self.pending, "resolved": self.resolved,
+                                   "attempts": self.attempts}, indent=1, ensure_ascii=False), encoding="utf-8")
+        for tries in range(REPLACE_TRIES):
+            try:
+                tmp.replace(self.path)
+                return
+            except PermissionError:
+                # Windows refuses the rename while another process has the file open a moment (a virus scan of the
+                # file just written, seen in this file's tests); nothing here can keep that process off it
+                if tries == REPLACE_TRIES - 1:
+                    raise
+                time.sleep(0.05)
 
     def left(self) -> int:
         return CAP - len(self.inputs)
@@ -168,6 +259,10 @@ class Session:
         """Refused when this input would pass a cap or the session or method is stopped."""
         if self.halted:
             raise Refused(f"the session is halted: {self.halted}")
+        if (p := self.pending) is not None:
+            raise Refused(f"input {p['n']} ({p['action']} {p['method']} under {p['condition']}, {p['time']}) is pending: "
+                          f"its invocation ended before its record was complete and the game may have taken it; look "
+                          f"at the screen, then `resolve --out DIR --note <what it shows>`")
         if sum(v["first"] for v in self.violated.values()) >= 2:
             raise Refused("two methods broke the conditions on their first click: the session stops, the user decides "
                           "(#943)")
@@ -180,6 +275,9 @@ class Session:
         chosen = self.selected()
         if action in ("click", "drag") and chosen not in (None, method):
             raise Refused(f"{chosen} passed its {CLICKS_PER_METHOD} clicks: the session goes on with it alone (#943)")
+        if action == "drag" and chosen is None:
+            raise Refused(f"drags go only with the selected method, and none is yet: a method is selected once its "
+                          f"{CLICKS_PER_METHOD} clicks all came out ok (#943)")
         mine = [i for i in same if i["method"] == method]
         if action == "click" and len(mine) >= CLICKS_PER_METHOD:
             raise Refused(f"{method} has had its {CLICKS_PER_METHOD} clicks (#943)")
@@ -201,16 +299,32 @@ class Session:
         return self.attempts
 
     def take(self, action: str, method: str, condition: str, attempt: int) -> int:
-        """Count the input, before it is sent: its number in the session."""
-        self.inputs.append({"n": len(self.inputs) + 1, "action": action, "method": method, "condition": condition,
-                            "attempt": attempt, "time": pc_shots.stamp()})
+        """Count the input, before it is sent, and mark it pending: its number in the session."""
+        entry = {"n": len(self.inputs) + 1, "action": action, "method": method, "condition": condition,
+                 "attempt": attempt, "time": pc_shots.stamp()}
+        self.inputs.append(entry)
+        self.pending = dict(entry)
         self.save()
         return len(self.inputs)
 
-    def finish(self, n: int, verdict: str, changed: bool) -> None:
-        """The input's outcome on its entry: what selected() and the Esc rule read."""
-        self.inputs[n - 1].update(verdict=verdict, screen_changed=changed)
+    def mark(self, n: int, verdict: str) -> None:
+        self.inputs[n - 1]["verdict"] = verdict
         self.save()
+
+    def finish(self, n: int, verdict: str, changed: bool) -> None:
+        """The input's outcome on its entry, what selected() and the Esc rule read; its record is complete."""
+        self.inputs[n - 1].update(verdict=verdict, screen_changed=changed)
+        self.pending = None
+        self.save()
+
+    def resolve(self, note: str) -> dict:
+        """Clear the pending input once someone looked at the screen; its verdict stays as far as it got, else 中斷
+        (cut short: it never counts as passed)."""
+        p, self.pending = self.pending, None
+        self.inputs[p["n"] - 1].setdefault("verdict", "中斷")
+        self.resolved.append({**p, "note": note, "resolved": pc_shots.stamp()})
+        self.save()
+        return p
 
     def violate(self, action: str, method: str, reason: str) -> None:
         """Mark the method 違反條件; `first` when it was the method's first click (two such stop the session)."""
@@ -224,7 +338,7 @@ class Session:
             key = f"{i['action']} {i['method']}"
             count[key] = count.get(key, 0) + 1
         return {"used": len(self.inputs), "left": self.left(), "by_kind": count, "violated": self.violated,
-                "halted": self.halted}
+                "halted": self.halted, "pending": self.pending, "selected": self.selected()}
 
 
 def point(text: str) -> tuple[int, int]:
@@ -293,6 +407,11 @@ def covered(desk, hwnd, points: list[tuple]) -> int | None:
     return None
 
 
+def uncovered(top: int) -> str:
+    return (f"AnchoredTouch does not touch a point another window covers ({top:#x} is on top of the game there; "
+            f"lc-helper device.py uncovered); nothing sent")
+
+
 class Condition:
     """The condition set up for one input: with it, the tool's own windows are open; leaving it closes them. setup()
     raises Refused when the condition cannot be had."""
@@ -358,7 +477,8 @@ class Probe:
 
     def run(self, action: str, condition: str, method: str | None = None, keyboard: str = "post",
             points: tuple = (), ms: int = 400, dry_run: bool = False) -> int:
-        """click (points: one), drag (points: from, to) or esc; the exit code."""
+        """click (points: one), drag (points: from, to) or esc, holding the session's lock throughout; the exit
+        code."""
         name = KEYBOARDS[keyboard][0] if action == "esc" else method
         base = {"method": name, "condition": condition, "dry_run": dry_run,
                 "game": [list(p) for p in points]}
@@ -367,8 +487,10 @@ class Probe:
             key = KEYBOARDS[keyboard][1] if action == "esc" else pc.NULL
             if action == "drag" and math.dist(*points) > DRAG_MAX:
                 raise Refused(f"a drag goes at most {DRAG_MAX} game pixels, not {math.dist(*points):.0f}")
-            self.session.check(action, name, condition)
-            return self._run(action, condition, name, mouse, key, points, ms, dry_run, base)
+            with SessionLock(self.out):
+                self.session = Session(self.out)
+                self.session.check(action, name, condition)
+                return self._run(action, condition, name, mouse, key, points, ms, dry_run, base)
         except Refused as why:
             self.log(action, event="refused", **base, reason=str(why), left=self.session.left())
             self.say(f"refused: {why}")
@@ -391,10 +513,10 @@ class Probe:
                 raise pc_shots.Stop(pc_shots.explain(ctl.problem) if ctl.problem else "the connect failed")
             with Condition(desk, hwnd, condition, screen) as cond:
                 if name == "AnchoredTouch" and (top := cond.info.get("covered_by")) is not None:
-                    raise Refused(f"AnchoredTouch does not touch a point another window covers ({top:#x} is on top of "
-                                  f"the game there; lc-helper device.py uncovered)")
-                return self._input(ctl, hwnd, action, name, client, ms, dry_run, {**base, "client": client,
-                                                                                  "setup": cond.info})
+                    raise Refused(uncovered(top))
+                geometry = {"size": (look.width, look.height), "origin": (ox, oy), "screen": screen}
+                return self._input(ctl, hwnd, action, name, client, ms, dry_run, geometry,
+                                   {**base, "client": client, "setup": cond.info})
         except Refused:
             raise
         except pc_shots.StateStop as stop:
@@ -409,14 +531,18 @@ class Probe:
             if ctl is not None:
                 ctl.inactive()
 
-    def _input(self, ctl, hwnd, action, name, client, ms, dry_run, event) -> int:
+    def _input(self, ctl, hwnd, action, name, client, ms, dry_run, geometry, event) -> int:
         desk, attempt = self.desk, self.session.attempt()
         image, _, _, _ = pc_shots.shot(ctl, desk, hwnd)
         before_png = f"{attempt:03d}-before.png"
         pc_shots.save(image, self.out / before_png)
         before = self._state(hwnd)
+        # The last look before the send: the state as on the file (a halt written meanwhile), then the window.
+        self.session = Session(self.out)
+        self.session.check(action, name, event["condition"])
+        self._recheck(hwnd, name, geometry)
         n = None if dry_run else self.session.take(action, name, event["condition"], attempt)
-        back = None
+        back, reason = None, None
         if not dry_run:
             sent = self._send(ctl, action, client, ms)
             if name in WINDOW_POS:
@@ -424,6 +550,11 @@ class Probe:
                 ctl.inactive()
                 now = desk.look(hwnd)
                 back = now is not None and now.rect == before.rect
+                if not back:  # blocked at once: the shot or the state after it may yet fail
+                    reason = (f"the window did not come back after {name}: {list(before.rect)} -> "
+                              f"{now and list(now.rect)}")
+                    self.session.violate(action, name, reason)
+                    self.session.mark(n, "違反條件")
             if not sent and ctl.problem is not None and ctl.problem.code == "PcInputFailed":
                 # The game's window did not take the input: noted, and cleared so the shot and the state after it
                 # are still taken; a window gone or minimized stays held and stops the shot.
@@ -435,25 +566,39 @@ class Probe:
         after = self._state(hwnd)
         differ = differs(before, after)
         changed = not recovery.same_screen(recovery.thumb(image), recovery.thumb(after_image))
-        verdict = "違反條件" if differ or back is False else "沒收到輸入" if event.get("problem") else "ok"
-        reason = None
-        if back is False:
-            now = desk.look(hwnd)
-            reason = f"the window did not come back after {name}: {list(before.rect)} -> {now and list(now.rect)}"
-        elif differ:
+        if differ and reason is None:
             reason = f"the state changed after the input: {', '.join(differ)}"
+        verdict = ("違反條件" if reason else "沒收到輸入" if event.get("problem") else "dry run" if dry_run
+                   else "ok" if changed else "沒有效果")
         if not dry_run:
-            self.session.finish(n, verdict, changed)
-            if reason:
+            if reason and name not in self.session.violated:
                 self.session.violate(action, name, reason)
-        self.log(action, event="input", **event, n=n, attempt=attempt, before=asdict(before), after=asdict(after), differs=differ,
-                 back_in_place=back, screen_changed=changed, verdict=verdict, reason=reason,
+            self.session.finish(n, verdict, changed)
+        self.log(action, event="input", **event, n=n, attempt=attempt, before=asdict(before), after=asdict(after),
+                 differs=differ, back_in_place=back, screen_changed=changed, verdict=verdict, reason=reason,
                  shots=[before_png, after_png], left=self.session.left())
         word = "dry run" if dry_run else f"input {n}/{CAP}"
         self.say(f"{word}: {action} {name} under {event['condition']}: {verdict}"
                  f"{f' ({reason})' if reason else ''}, screen {'changed' if changed else 'unchanged'}; "
                  f"{self.session.left()} left")
-        return 1 if reason or event.get("problem") else 0
+        return 1 if reason or event.get("problem") else NO_EFFECT if verdict == "沒有效果" else 0
+
+    def _recheck(self, hwnd, name, geometry) -> None:
+        """Refused when the window is not as the input was worked out for: the client area's size or origin moved,
+        the game has a window of its own that the message would go to, or (AnchoredTouch) a point is covered."""
+        desk, look = self.desk, self.desk.look(hwnd)
+        if look is None:
+            raise pc_shots.Stop(pc_shots.explain(pc.trouble(None)))
+        now = {"size": (look.width, look.height), "origin": tuple(desk.client_origin(hwnd))}
+        if (was := {k: tuple(geometry[k]) for k in now}) != now:
+            raise Refused(f"the game's client area changed since the input's coordinates were worked out: {was} -> "
+                          f"{now}; nothing sent")
+        if popups := desk.popups(hwnd):
+            raise Refused(f"the game has a window of its own ({', '.join(f'{h:#x}' for h in popups)}) that "
+                          f"MaaFramework's message input would send to instead (the last active popup, v5.14.3 "
+                          f"MessageInput.cpp); nothing sent")
+        if name == "AnchoredTouch" and (top := covered(desk, hwnd, geometry["screen"])) is not None:
+            raise Refused(uncovered(top))
 
     def _state(self, hwnd) -> State:
         if (state := self.desk.probe_state(hwnd)) is None:
@@ -470,7 +615,9 @@ class Probe:
 
 
 class OwnWindow:
-    """A plain window of the tool's own, made and pumped on a thread of its own, closed by close()."""
+    """A plain window of the tool's own, made by start() and pumped on a thread of its own, closed by close(). A
+    close() before Windows has made it (Ctrl+C or a timeout while start() waits) has the thread destroy it as soon as
+    it exists (adopt)."""
 
     CLASS_NAME = "maalcPcInputProbe"
     _wndproc = None
@@ -482,10 +629,21 @@ class OwnWindow:
         self.ct, self.wt, self.u = ctypes, wintypes, ctypes.windll.user32
         self.rect, self.topmost, self.title = rect, topmost, title
         self.hwnd, self.thread_id, self.ready = 0, 0, threading.Event()
+        self.lock, self.closing = threading.Lock(), False
         self.thread = threading.Thread(target=self._pump, daemon=True)
+
+    def start(self) -> None:
         self.thread.start()
         if not self.ready.wait(5) or not self.hwnd:
             raise pc_shots.Stop("the tool could not open its own window")
+
+    def adopt(self, hwnd: int) -> bool:
+        """The window Windows made is this one's to show, or (False) closed already and to be destroyed."""
+        with self.lock:
+            if self.closing:
+                return False
+            self.hwnd = hwnd
+            return True
 
     def _register_class(self):
         ct, wt, u = self.ct, self.wt, self.u
@@ -531,10 +689,13 @@ class OwnWindow:
             x, y, w, h = self.rect
             hwnd = u.CreateWindowExW(ex, self.CLASS_NAME, self.title, style, x, y, w, h, None, None,
                                      ct.windll.kernel32.GetModuleHandleW(None), None)
+            if hwnd and not self.adopt(int(hwnd)):
+                u.DestroyWindow(hwnd)  # closed while Windows made it: never shown
+                return
             if hwnd:
+                self.thread_id = ct.windll.kernel32.GetCurrentThreadId()
                 u.ShowWindow(wt.HWND(hwnd), 4 if self.topmost else 5)  # SW_SHOWNOACTIVATE, SW_SHOW
                 u.UpdateWindow(wt.HWND(hwnd))
-                self.hwnd, self.thread_id = int(hwnd), ct.windll.kernel32.GetCurrentThreadId()
         finally:
             self.ready.set()
         if not self.hwnd:
@@ -545,8 +706,11 @@ class OwnWindow:
             u.DispatchMessageW(ct.byref(msg))
 
     def close(self):
-        if self.hwnd:
-            self.u.PostMessageW(self.wt.HWND(self.hwnd), 0x0010, 0, 0)  # WM_CLOSE: DefWindowProc destroys it
+        with self.lock:
+            self.closing, hwnd = True, self.hwnd
+        if hwnd:
+            self.u.PostMessageW(self.wt.HWND(hwnd), 0x0010, 0, 0)  # WM_CLOSE: DefWindowProc destroys it
+        if self.thread.is_alive():
             self.thread.join(5)
 
 
@@ -557,7 +721,7 @@ class ProbeDesk(pc_shots.Win32Desk):
 
     def __init__(self):
         super().__init__()
-        self.own: dict[int, OwnWindow] = {}
+        self.own: list[OwnWindow] = []  # each from before Windows makes it, so close_all() reaches one half made
 
     def probe_state(self, hwnd) -> State | None:
         base = self.state(hwnd)
@@ -601,9 +765,32 @@ class ProbeDesk(pc_shots.Win32Desk):
             u.EnumDisplayMonitors(None, None, proc, 0)
         return out
 
+    def popups(self, hwnd) -> list[int]:
+        """The game's windows a message to it would reach instead, MaaFramework's message input sending to the last
+        active popup (v5.14.3 MessageInput.cpp): GetLastActivePopup when it is not the game, and every visible
+        top-level window the game owns (GetWindow GW_OWNER)."""
+        u, wt, ct = self.user32, self.wintypes, self.ctypes
+        u.GetLastActivePopup.restype = u.GetWindow.restype = wt.HWND
+        last = int(u.GetLastActivePopup(wt.HWND(hwnd)) or 0)
+        out = [last] if last and last != hwnd else []
+
+        def each(h, _):
+            if u.IsWindowVisible(h) and int(u.GetWindow(h, 4) or 0) == hwnd and int(h) not in out:  # GW_OWNER
+                out.append(int(h))
+            return True
+
+        u.EnumWindows(ct.WINFUNCTYPE(wt.BOOL, wt.HWND, wt.LPARAM)(each), 0)
+        return out
+
     def open_window(self, rect: tuple, topmost: bool, focus: bool) -> int:
         own = OwnWindow(rect, topmost, "maalc probe B" if topmost else "maalc probe C")
-        self.own[own.hwnd] = own
+        self.own.append(own)  # before it exists: a Ctrl+C or a timeout while Windows makes it still closes it
+        try:
+            own.start()
+        except BaseException:
+            self.own.remove(own)
+            own.close()
+            raise
         return own.hwnd
 
     def take_focus(self, hwnd) -> str:
@@ -627,8 +814,50 @@ class ProbeDesk(pc_shots.Win32Desk):
         return "AttachThreadInput" if int(u.GetForegroundWindow() or 0) == hwnd else "failed"
 
     def close_window(self, hwnd) -> None:
-        if (own := self.own.pop(hwnd, None)) is not None:
+        for own in [o for o in self.own if o.hwnd == hwnd]:
+            self.own.remove(own)
             own.close()
+
+    def close_all(self) -> None:
+        while self.own:
+            self.own.pop().close()
+
+
+def halt(out: Path, reason: str) -> int:
+    """Halt the session under its lock; when another invocation keeps it past HALT_WAIT, halt without it (that
+    invocation reads the state again before it sends, and no write clears a halt)."""
+    log = pc_shots.Log(out)
+    try:
+        with SessionLock(out, wait=HALT_WAIT):
+            session = Session(out)
+            session.halted = reason
+            session.save()
+        lock = "held"
+    except Refused as why:
+        session = Session(out)
+        session.halted = reason
+        session.save()
+        lock = f"halted without the lock: {why}"
+    log("halt", event="halt", reason=reason, lock=lock)
+    print(f"halted: {reason}")
+    return 0
+
+
+def resolve(out: Path, note: str) -> int:
+    """Clear the pending input, logged with what the screen showed."""
+    try:
+        with SessionLock(out, wait=HALT_WAIT):
+            session = Session(out)
+            if session.pending is None:
+                print("nothing pending")
+                return 2
+            pending = session.resolve(note)
+    except Refused as why:
+        print(f"refused: {why}")
+        return 2
+    pc_shots.Log(out)("resolve", event="resolve", pending=pending, note=note)
+    print(f"resolved input {pending['n']}: {note}")
+    return 0
 
 
 def main(argv=None) -> int:
@@ -658,17 +887,17 @@ def main(argv=None) -> int:
     h = sub.add_parser("halt")
     h.add_argument("--out", type=Path, required=True)
     h.add_argument("--reason", required=True)
+    r = sub.add_parser("resolve")
+    r.add_argument("--out", type=Path, required=True)
+    r.add_argument("--note", required=True, help="what the screen shows now, as you looked at it")
     a = ap.parse_args(argv)
     if a.cmd == "status":
         print(json.dumps(Session(a.out).summary(), indent=1, ensure_ascii=False))
         return 0
     if a.cmd == "halt":
-        session = Session(a.out)
-        session.halted = a.reason
-        session.save()
-        pc_shots.Log(a.out)("halt", event="halt", reason=a.reason)
-        print(f"halted: {a.reason}")
-        return 0
+        return halt(a.out, a.reason)
+    if a.cmd == "resolve":
+        return resolve(a.out, a.note)
     if a.cmd != "esc":
         try:
             method_value(a.method)  # a forbidden method is refused by name before anything else
@@ -686,8 +915,7 @@ def main(argv=None) -> int:
             return probe.run("drag", a.condition, a.method, points=(a.start, a.end), ms=a.ms, dry_run=a.dry_run)
         return probe.run("esc", a.condition, keyboard=a.keyboard, dry_run=a.dry_run)
     finally:
-        for hwnd in list(probe.desk.own):
-            probe.desk.close_window(hwnd)
+        probe.desk.close_all()
 
 
 if __name__ == "__main__":
