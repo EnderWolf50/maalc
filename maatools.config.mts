@@ -71,8 +71,8 @@ const screens: [image: string, hits: string[]][] = [
   // images (the notices, the Mailbox, the popups over them) must miss. The settings menu leaves the Window tab lit:
   // GoHome reads its popups before HomeReached. BackArrow (#937) is the top-left back arrow GoHome taps once its back
   // keys are used up: the entry page's, the help pager's, Gift Search's, Luxcavation's, the team pages' and the Battle
-  // Pass's. The starting gift and starlight pages have an arrow it does not read (0.62-0.70, threshold 0.8): it misses
-  // there (tests/test_go_home.py UNREAD_ARROW_SCREENS).
+  // Pass's. The starting gift and starlight pages have an arrow it does not read: it misses there
+  // (tests/test_go_home.py UNREAD_ARROW_SCREENS).
   ['EventNotices.png', ['Notices', 'EnkephalinBar']],
   ['SystemNotices.png', ['Notices', 'EnkephalinBar']],
   // Live 2026-11-12 (#85, 1.118.1): the expired-run dialog over the Mirror Dungeon entry page, titled Notifs as the notices

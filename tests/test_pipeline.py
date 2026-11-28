@@ -5,7 +5,8 @@ from pathlib import Path
 
 import hub_text
 
-PIPELINE = Path(__file__).resolve().parent.parent / "assets/resource/base/pipeline"
+ROOT = Path(__file__).resolve().parent.parent
+PIPELINE = ROOT / "assets/resource/base/pipeline"
 
 
 def load_nodes(pattern="*.json", folder=PIPELINE):
@@ -18,7 +19,7 @@ def load_nodes(pattern="*.json", folder=PIPELINE):
 
 def config_cases() -> dict[str, list[str]]:
     """image -> the nodes maatools.config.mts expects to hit on it."""
-    lines = (PIPELINE.parents[3] / "maatools.config.mts").read_text(encoding="utf-8").splitlines()
+    lines = (ROOT / "maatools.config.mts").read_text(encoding="utf-8").splitlines()
     text = "\n".join(ln for ln in lines if not ln.strip().startswith("//"))
     return {m[1]: re.findall(r"'(\w+)'", m[2]) for m in re.finditer(r"\['([\w.]+\.png)', \[(.*?)\]\]", text)}
 

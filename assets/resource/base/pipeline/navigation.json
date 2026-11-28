@@ -267,10 +267,8 @@
     // The back arrow at the top left of a page: the entry page's, the help pager's and Gift Search's
     // (Screen/HelpPagerBack.png, 0.94-1.0 there), Luxcavation's and the team pages' (BackArrowLux.png, from
     // LuxThread.png: 0.95-1.0), the Battle Pass pages' (BackArrowPass.png, from PassMissionsDaily.png: 0.998-1.0;
-    // HelpPagerBack reads 0.815 there). On all 248 captures of tests/screens: 0.9416-1.0 on the 55 with one of these
-    // arrows, at most 0.3660 on the 186 with no top-left arrow; the middle, 0.654, is under spec 07's floor, so 0.8. The
-    // other 7 have an arrow these templates do not read (0.62-0.70: the mirror's starting gift page, the starlight page;
-    // tests/test_go_home.py). The roi is HelpPager's.
+    // HelpPagerBack reads 0.815 there). The threshold is spec 07's middle of the lowest hit and the highest miss on all
+    // the captures of tests/screens (measured in tests/test_go_home.py, ARROW_SCREENS). The roi is HelpPager's.
     "BackArrow": {
         "recognition": "TemplateMatch",
         "roi": [40, 10, 110, 75],
@@ -279,7 +277,7 @@
             "Navigation/BackArrowLux.png",
             "Navigation/BackArrowPass.png"
         ],
-        "threshold": 0.8
+        "threshold": 0.82
     },
     // The title: a tap, then until CONNECTING shows (TapUntil; after 3 s the hub taps again, as after the old 3 s
     // post_delay). Not until the title goes (#495): it stays under CONNECTING, and its glitch hides it for about 1 s.

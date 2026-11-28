@@ -32,15 +32,15 @@ PAUSE_CONFIRM = (652, 470, 218, 38)
 # entry page's (EntryNewRun.png).
 LUX_BACK = (61, 27, 70, 40)
 ENTRY_BACK = (57, 21, 78, 52)
-# The captures of tests/screens BackArrow reads: the ones maatools.config.mts lists it on (55). Its three templates score
-# 0.9416-1.0 on them (GiftSearchForgo.png lowest), at most 0.3660 on the 186 captures with no top-left arrow
-# (EventChoicesLitBottom.png highest), and 0.62-0.70 on 7 captures whose arrow they do not read (UNREAD_ARROW_SCREENS):
-# the threshold is the middle of 0.9416 and 0.3660, 0.654, raised to spec 07's floor of 0.8. Measured 2026-11-29 with
-# OpenCV's TM_CCOEFF_NORMED in BackArrow's roi on all 248 captures.
+# The captures of tests/screens BackArrow reads: the ones maatools.config.mts lists it on. On all 248 captures (2026-11-29,
+# OpenCV's TM_CCOEFF_NORMED, TemplateMatch's default method, in BackArrow's roi) its three templates score 0.9416-1.0 on
+# these 55 (GiftSearchForgo.png lowest); on the 193 others at most 0.7011 (StartingGift.png, UNREAD_ARROW_SCREENS below),
+# at most 0.3660 on the 186 with no top-left arrow (EventChoicesLitBottom.png). The threshold, 0.82, is the middle of
+# 0.9416 and 0.7011 (spec 07).
 ARROW_SCREENS = {image for image, hits in config_cases().items() if "BackArrow" in hits}
-# A top-left back arrow the templates do not read: the mirror's starting gift page (StartingGift*.png, 0.7011, and GiftGet.png
-# with it dimmed under the GET! window) and the starlight page (Starlight*.png, 0.6199-0.6203, its arrow a size smaller).
-# They score between the two groups above, so they set neither end of the threshold's middle.
+# A top-left back arrow the templates do not read, so BackArrow misses it: the mirror's starting gift page
+# (StartingGift*.png, 0.7011, and GiftGet.png with it dimmed under the GET! window) and the starlight page
+# (Starlight*.png, 0.6199-0.6203, its arrow a size smaller). GoHome's back key alone acts there, as before #937.
 UNREAD_ARROW_SCREENS = {"StartingGift.png", "StartingGiftSearchOff.png", "StartingGiftPicked.png", "GiftGet.png",
                         "StarlightPage.png", "StarlightConfirm.png", "StarlightConfirmConnecting.png"}
 # Every capture of tests/screens the map template reads (HomeMirror, #958): the map, and what opens over it with the
@@ -504,17 +504,17 @@ def test_go_home_clears_the_hit_count_of_every_limited_node_of_its_hub():
     import actions  # here, not at the top: the child imports the agent only after patching it (daily_child.load)
     nodes = load_nodes()
     limited = {n for n in strip(nodes["GoHome"]["next"]) if "max_hit" in nodes[n]}
-    assert set(actions.GO_HOME_LIMITED) == limited, limited
+    assert set(actions.GO_HOME_MAX_HIT) == limited, limited
 
 
 def test_the_back_arrow_reads_the_top_left_arrows_and_nothing_else():
     # #937: BackArrow through MaaFramework and the agent's seen(), on every capture of tests/screens: each one the config
-    # lists it on (Luxcavation, the Battle Pass, the entry page, the help pager, Gift Search, the team pages), and none
-    # with no top-left arrow (the main window's tabs, an event, a battle, the map ...).
+    # lists it on (Luxcavation, the Battle Pass, the entry page, the help pager, Gift Search, the team pages), and no
+    # other (the main window's tabs, an event, a battle, the map ...).
+    # The arrows it does not read miss too (UNREAD_ARROW_SCREENS), as maatools.config.mts says.
     hits = set(run_child(__file__)["arrow_sweep"]["returned"])
-    assert len(ARROW_SCREENS) == 55 and not ARROW_SCREENS & UNREAD_ARROW_SCREENS, sorted(ARROW_SCREENS)
-    assert ARROW_SCREENS <= hits, f"missed: {sorted(ARROW_SCREENS - hits)}"
-    assert hits <= ARROW_SCREENS | UNREAD_ARROW_SCREENS, f"read with no arrow: {sorted(hits - ARROW_SCREENS - UNREAD_ARROW_SCREENS)}"
+    assert not ARROW_SCREENS & UNREAD_ARROW_SCREENS, sorted(ARROW_SCREENS & UNREAD_ARROW_SCREENS)
+    assert hits == ARROW_SCREENS, f"missed: {sorted(ARROW_SCREENS - hits)}; read on: {sorted(hits - ARROW_SCREENS)}"
 
 
 def test_go_home_taps_a_window_tab_that_does_not_open_its_page_only_a_limited_number_of_times():
