@@ -8,7 +8,7 @@ import pytest
 import resource_package as rp
 
 
-def test_the_program_knows_format_4_and_template_8():
+def test_the_program_knows_format_4_and_template_9():
     # format 4 (#961): gift_effects.json's enhanced effects (plus, plus2) and their marked runs (up), gift_text.json's plus2_*,
     # fields format 3's data lacks.
     # format 3 (#899): theme_pack_names.json, the theme packs' Chinese names the settings GUI reads, a file format 2's data

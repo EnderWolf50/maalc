@@ -786,7 +786,7 @@ class HomeFrozen(CustomAction):
 
 
 def stays_unknown(context, node):
-    """Whether the node hits on the screens its hub knows nothing of (StaysUnknown): HomeBack, HomeBackArrow."""
+    """Whether the node hits on the screens its hub knows nothing of (its recognition is StaysUnknown)."""
     reco = context.get_node_data(node)["recognition"]
     return reco["type"] == "Custom" and reco["param"]["custom_recognition"] == "StaysUnknown"
 

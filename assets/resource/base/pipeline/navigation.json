@@ -245,7 +245,8 @@
     // EXP page had left on 1 key 8 min before. Live 2026-11-14, the same on the Battle Pass page. Not verified that the
     // arrow leaves such a page: no live run. Only after HomeBack's 5 keys (it comes first in GoHome's next and hits
     // the same unknown screens), so a page the key leaves never sees a tap. Twice at most (max_hit): a dropped tap is
-    // tried once more; GoHome then times out into GoHomeLost's L3, as before.
+    // tried once more; GoHome then times out into GoHomeLost's L3, as before. A way round the key, not a fix of it:
+    // the logs cannot tell whether MuMu dropped the key or the game ignored it (#937 lists what a live run must record).
     "HomeBackArrow": {
         "recognition": "Custom",
         "custom_recognition": "StaysUnknown",
@@ -265,8 +266,9 @@
     },
     // The back arrow at the top left of a page: the entry page's, the help pager's and Gift Search's
     // (Screen/HelpPagerBack.png, 0.94-1.0 there), Luxcavation's and the team pages' (BackArrowLux.png, from
-    // LuxThread.png: 0.95-1.0), the Battle Pass pages' (BackArrowPass.png, from PassMissionsDaily.png; HelpPagerBack
-    // reads 0.815 there). At most 0.70 on the other captures of tests/screens (StartingGift.png); the roi is HelpPager's.
+    // LuxThread.png: 0.95-1.0), the Battle Pass pages' (BackArrowPass.png, from PassMissionsDaily.png: 0.998-1.0;
+    // HelpPagerBack reads 0.815 there). At most 0.70 on the other captures of tests/screens (StartingGift.png): the
+    // threshold is the middle of 0.70 and the lowest hit, 0.94 (spec 07). The roi is HelpPager's.
     "BackArrow": {
         "recognition": "TemplateMatch",
         "roi": [40, 10, 110, 75],
@@ -275,7 +277,7 @@
             "Navigation/BackArrowLux.png",
             "Navigation/BackArrowPass.png"
         ],
-        "threshold": 0.8
+        "threshold": 0.82
     },
     // The title: a tap, then until CONNECTING shows (TapUntil; after 3 s the hub taps again, as after the old 3 s
     // post_delay). Not until the title goes (#495): it stays under CONNECTING, and its glitch hides it for about 1 s.
