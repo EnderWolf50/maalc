@@ -228,26 +228,43 @@ def test_giving_up_on_the_pc_window_without_the_emulator_lane_looks_at_no_window
     assert "refused" in (out := capsys.readouterr().out) and "emulator lane" in out
 
 
-def test_giving_up_on_the_pc_window_taps_through_the_pc_window_controller(tmp_path, monkeypatch):
-    # #946: the PC window controller takes input, so `run` gives up on the PC window as on the emulator
-    from test_live_pc_shots import hold_lane
+def give_up_on_pc(tmp_path, monkeypatch, problem=None):
+    """gu.main's run on the PC window, one tap its only step (the PC window controller holding problem after it): its
+    exit code and the taps the controller got."""
+    from test_live_pc_shots import Job, hold_lane
 
     from live import device
 
     hold_lane(tmp_path, monkeypatch)
-    taps, ctl = [], type("Ctl", (), {"post_click": lambda self, x, y: taps.append((x, y)) or Job()})()
+    taps = []
+
+    class Ctl:
+        problem = None
+
+        def post_click(self, x, y):
+            taps.append((x, y))
+            self.problem = problem
+            return Job()
     monkeypatch.setattr(device, "connect", lambda port: pytest.fail("the emulator was connected to"))
-    monkeypatch.setattr(device, "connect_pc", lambda: ctl)
+    monkeypatch.setattr(device, "connect_pc", lambda takes_input=False: takes_input and Ctl())
     monkeypatch.setattr(gu, "tasker", lambda controller, resource: controller)
 
     def give_up(look, tap, shot, key, timeout, say):
         tap(640, 360)
         return 0
     monkeypatch.setattr(gu, "give_up", give_up)
-    assert gu.main(["--device", "pc", "run", "--out", str(tmp_path / "out")]) == 0
-    assert taps == [(640, 360)]
+    return gu.main(["--device", "pc", "run", "--out", str(tmp_path / "out")]), taps
 
 
-class Job:
-    def wait(self):
-        return self
+def test_giving_up_on_the_pc_window_taps_through_the_pc_window_controller(tmp_path, monkeypatch):
+    # #946: the PC window controller takes input, so `run` gives up on the PC window as on the emulator
+    assert give_up_on_pc(tmp_path, monkeypatch) == (0, [(640, 360)])
+
+
+def test_a_tap_the_pc_window_did_not_take_stops_the_give_up_with_why(tmp_path, monkeypatch):
+    from runner import pc
+
+    problem = pc.Problem("PcInputFailed", {}, "the game's window did not come back after an input: 0,0 1x1 -> 9,9 1x1")
+    with pytest.raises(SystemExit, match="stop: the game's window did not come back"):
+        give_up_on_pc(tmp_path, monkeypatch, problem)
+

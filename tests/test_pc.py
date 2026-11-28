@@ -396,6 +396,17 @@ def test_a_window_not_back_after_the_release_holds_the_input_problem(gesture):
                                                          "0,0 1936x1119 -> 300,200 1936x1119")
 
 
+def test_once_a_problem_is_held_nothing_more_goes_to_the_window():
+    # a window not back is still 16:9 and there: the held problem alone keeps the next tap from going out
+    desk = Desk(game())
+    inner = Moving(desk, stays=True)
+    ctl = connected(desk, inner)
+    assert not ctl.click(960, 540) and ctl.problem.code == "PcInputFailed"
+    sent = list(inner.calls)
+    assert not ctl.touch_down(0, 10, 10, 1) and not ctl.click_key(4) and ctl.screencap().max() == 0
+    assert inner.calls == sent
+
+
 def test_a_window_gone_by_the_release_holds_that_problem():
     desk = Desk(game())
     inner = Inner()

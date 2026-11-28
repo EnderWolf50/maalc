@@ -102,7 +102,7 @@ def press_on_pc(tmp_path, monkeypatch, problem=None):
         def wait(self):
             return self
     monkeypatch.setattr(device, "connect", lambda port: pytest.fail("the emulator was connected to"))
-    monkeypatch.setattr(device, "connect_pc", lambda: Ctl())
+    monkeypatch.setattr(device, "connect_pc", lambda takes_input=False: takes_input and Ctl())
 
     def open_card(screencap, press, say, slot, hold, attempts, timeout, shot):
         press(100, 200, 2.5)

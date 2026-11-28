@@ -488,7 +488,7 @@ def test_giving_way_on_the_pc_window_connects_the_pc_window_controller(tmp_path,
     monkeypatch.setattr(maa.toolkit.Toolkit, "init_option", staticmethod(lambda *a, **k: True))
     monkeypatch.setattr(gw.queue, "detached_doc", lambda log: {"pid": os.getpid()})
     monkeypatch.setattr(device, "connect", lambda port: pytest.fail("the emulator was connected to"))
-    monkeypatch.setattr(device, "connect_pc", lambda: sys.exit("stop: no LimbusCompany window is open"))
+    monkeypatch.setattr(device, "connect_pc", lambda takes_input=False: sys.exit("stop: no LimbusCompany window is open"))
     monkeypatch.setattr(gw, "watch", lambda *a: pytest.fail("the watch started without a controller"))
     assert gw.main(["watch", "--device", "pc", "--task", "t", "--install", str(tmp_path), "--now",
                     "--out", str(tmp_path / "out"), "--bot-log", str(tmp_path / "bot.log")]) == 2

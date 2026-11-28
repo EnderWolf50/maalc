@@ -101,13 +101,21 @@ def connect_pc_on(windows, controller):
     return ctl
 
 
-def connect_pc():
-    """The PC window controller (runner/pc_controller.py) of the game's window, as a run has it: background screencap,
-    #943's input (runner/pc.py MOUSE, KEYBOARD)."""
+def connect_pc(takes_input: bool = False):
+    """The PC window controller (runner/pc_controller.py) of the game's window: background screencap, and with
+    takes_input a run's input (#943's methods, runner/pc.py input_controller); without it mouse and keyboard Null, so a
+    command that only reads the window has no input unit (spec #922 D6)."""
     from live import pc_shots  # puts the repo, runner/'s, on the path
+    from runner import pc
     from runner.pc_controller import PcController
 
-    return connect_pc_on(pc_shots.Win32Desk(), PcController)
+    inner = pc.input_controller if takes_input else pc.win32_controller
+    return connect_pc_on(pc_shots.Win32Desk(), lambda hwnd, windows: PcController(hwnd, windows, inner=inner))
+
+
+def connect_device(a):
+    """The controller of a tool's --device that sends input: the PC window's (takes_input) or the emulator's at --port."""
+    return connect_pc(takes_input=True) if a.device == "pc" else connect(a.port)
 
 
 def pick(devices, port: int):
@@ -127,13 +135,20 @@ def connect(port: int):
     return ctl
 
 
-def stopped(ctl) -> None:
-    """After an input: SystemExit with why when the PC window controller holds a problem (the window did not take it,
-    is not back in place, is gone or minimized); nothing on the emulator's controller."""
-    if getattr(ctl, "problem", None) is not None:
-        from live import pc_shots
+def input_problem(ctl) -> str | None:
+    """Why the PC window controller holds a problem after an input (the window did not take it, is not back in place,
+    is gone or minimized), or None; always None on the emulator's controller."""
+    if getattr(ctl, "problem", None) is None:
+        return None
+    from live import pc_shots
 
-        sys.exit(f"stop: {pc_shots.explain(ctl.problem)}")
+    return pc_shots.explain(ctl.problem)
+
+
+def exit_on_problem(ctl) -> None:
+    """After an input: SystemExit `stop: <why>` when the PC window controller holds a problem."""
+    if (why := input_problem(ctl)) is not None:
+        sys.exit(f"stop: {why}")
 
 
 def shot(ctl, out) -> np.ndarray:
@@ -362,7 +377,7 @@ def main(argv=None) -> None:
     if a.device == "pc":
         if pc_refused(PC_REFUSED.get(command)):
             sys.exit(1)
-        ctl = connect_pc()
+        ctl = connect_pc(takes_input=command in ("tap", "press", "key"))
     else:
         ctl = connect(a.port)
     if command == "shot":
@@ -374,7 +389,7 @@ def main(argv=None) -> None:
             press(ctl, a.x, a.y, a.hold)
         else:
             ctl.post_click_key(a.code).wait()
-        stopped(ctl)
+        exit_on_problem(ctl)
         if a.shot:
             time.sleep(a.wait)
             shot(ctl, a.shot)

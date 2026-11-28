@@ -410,11 +410,17 @@ def run(a) -> int:
     out.mkdir(parents=True, exist_ok=True)
     Toolkit.init_option(str(out / "maa"))
     try:
-        ctl = device.connect_pc() if a.device == "pc" else device.connect(a.port)
+        ctl = device.connect_device(a)
     except SystemExit as e:  # no device on the port, no game window
         say(f"stop: {str(e).removeprefix('stop: ')}")
         return 2
     t = giveup.tasker(ctl, a.install.resolve() / "resource/base")
+
+    def sent(job):
+        job.wait()
+        if (why := device.input_problem(ctl)) is not None:  # the PC window did not take it or is not back in place
+            raise Failed(why)
+
     return watch(World(
         holders=lambda: queue.holders(queue.queue_dir("emulator")),
         bot_runs=lambda: queue.detached_running(bot_log),
@@ -424,8 +430,8 @@ def run(a) -> int:
         look_home=lambda: look_home(t),
         suspend=lambda: suspend(bot_processes(doc["pid"])),
         end_bot=lambda: end(bot_processes(doc["pid"])),
-        lift_finger=lambda: ctl.post_touch_up().wait(),
-        back=lambda: ctl.post_click_key(giveup.BACK.code).wait(),
+        lift_finger=lambda: sent(ctl.post_touch_up()),
+        back=lambda: sent(ctl.post_click_key(giveup.BACK.code)),
         to_window=lambda: to_window(t),
         shot=lambda name: device.shot(ctl, out / f"{device.stamp()}-{name}.png"),
         pause=lambda minutes: say(hold.pause(folder, minutes)),

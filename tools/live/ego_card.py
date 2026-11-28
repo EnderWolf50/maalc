@@ -183,15 +183,15 @@ def main(argv=None) -> int:
         return 0
     if a.device == "pc" and device.pc_refused():
         return 1
-    from live.device import connect, connect_pc, press, stamp, stopped
+    from live.device import connect_device, exit_on_problem, press, stamp
 
-    ctl = connect_pc() if a.device == "pc" else connect(a.port)
+    ctl = connect_device(a)
     a.out.mkdir(parents=True, exist_ok=True)
 
     def shot(name, image):
         cv2.imwrite(str(a.out / f"{stamp()}-{name}.png"), image)
 
-    return open_card(lambda: ctl.post_screencap().wait().get(), lambda x, y, s: (press(ctl, x, y, s), stopped(ctl)),
+    return open_card(lambda: ctl.post_screencap().wait().get(), lambda x, y, s: (press(ctl, x, y, s), exit_on_problem(ctl)),
                      lambda line: print(stamp(), line, flush=True), a.slot, a.hold, a.attempts, a.timeout, shot)
 
 

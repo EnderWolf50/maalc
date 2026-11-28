@@ -247,17 +247,21 @@ def look_files(files: list[str], resource: Path, look=look) -> dict:
 
 
 def run(a) -> int:
-    from live.device import connect, connect_pc, shot, stamp
+    from live.device import connect_device, exit_on_problem, shot, stamp
 
-    ctl = connect_pc() if a.device == "pc" else connect(a.port)
+    ctl = connect_device(a)
     t = tasker(ctl, a.resource)
     a.out.mkdir(parents=True, exist_ok=True)
 
     def say(line):
         print(stamp(), line, flush=True)
 
-    return give_up(lambda: look(t), lambda x, y: ctl.post_click(x, y).wait(),
-                   lambda name: shot(ctl, a.out / f"{stamp()}-{name}.png"), lambda code: ctl.post_click_key(code).wait(),
+    def sent(job):
+        job.wait()
+        exit_on_problem(ctl)  # the PC window did not take it or is not back in place
+
+    return give_up(lambda: look(t), lambda x, y: sent(ctl.post_click(x, y)),
+                   lambda name: shot(ctl, a.out / f"{stamp()}-{name}.png"), lambda code: sent(ctl.post_click_key(code)),
                    timeout=a.timeout, say=say)
 
 

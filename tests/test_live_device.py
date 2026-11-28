@@ -360,8 +360,9 @@ def test_a_pc_shot_goes_through_the_pc_window_controller(tmp_path, monkeypatch):
 
     hold_lane(tmp_path, monkeypatch)
     made = []
-    monkeypatch.setattr(dv, "connect_pc", lambda: made.append(dv.connect_pc_on(pc_desk(), PcCtl)) or made[0])
-    dv.main(["--device", "pc", "shot", str(tmp_path / "s.png")])
+    monkeypatch.setattr(dv, "connect_pc", lambda takes_input=False: takes_input is False and (
+        made.append(dv.connect_pc_on(pc_desk(), PcCtl)) or made[0]))
+    dv.main(["--device", "pc", "shot", str(tmp_path / "s.png")])  # a shot only reads the window: no input unit
     assert Image.open(tmp_path / "s.png").size == (1920, 1080)  # the fake inner's frame; MaaFramework scales a real one
     assert [c[0] for c in made[0].inner_ctl.calls] == ["raw", "connection", "screencap"]
 
@@ -372,9 +373,11 @@ def pc_input(tmp_path, monkeypatch, argv, desk=None):
 
     hold_lane(tmp_path, monkeypatch)
     made = []
-    monkeypatch.setattr(dv, "connect_pc", lambda: made.append(dv.connect_pc_on(desk or pc_desk(), PcCtl)) or made[0])
+    monkeypatch.setattr(dv, "connect_pc", lambda takes_input=False: made.append(
+        (takes_input, dv.connect_pc_on(desk or pc_desk(), PcCtl))) or made[0][1])
     dv.main(["--device", "pc", *argv])
-    return made[0]
+    assert made[0][0] is True  # the command sends input: the controller has #943's methods
+    return made[0][1]
 
 
 def test_a_pc_tap_goes_through_the_pc_window_controller_and_the_window_goes_back(tmp_path, monkeypatch):
