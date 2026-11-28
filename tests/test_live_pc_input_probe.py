@@ -481,11 +481,38 @@ def test_an_input_cut_short_after_it_went_out_blocks_the_session_until_resolved(
     assert run(tmp_path)[0] == 0
 
 
+@pytest.mark.parametrize("verdict, changed", [("ok", True), ("沒有效果", False), ("違反條件", None)])
+def test_resolve_records_what_the_screen_showed(tmp_path, verdict, changed):
+    with pytest.raises(KeyboardInterrupt):
+        run(tmp_path, ctl=Ctl(on_click=interrupt))
+    assert ip.Session(tmp_path).pending["rect"] == list(Desk().look(HWND).rect)  # where the window must be
+    assert ip.main(["resolve", "--out", str(tmp_path), "--note", "seen", "--verdict", verdict]) == 0
+    session = ip.Session(tmp_path)
+    assert session.inputs[0]["verdict"] == verdict and session.inputs[0].get("screen_changed") is changed
+    assert ("PostMessageWithWindowPos" in session.violated) is (verdict == "違反條件")
+
+
+def test_resolve_does_not_undo_a_window_that_did_not_come_back(tmp_path):
+    desk = Desk()
+    rect = desk.look(HWND).rect
+
+    shots = []
+
+    def cut_short_at_the_shot_after():
+        shots.append(1)
+        if len(shots) == 2:
+            interrupt()
+    ctl = Ctl(on_click=lambda: desk.set(HWND, rect=(300, 200, *rect[2:])), during=cut_short_at_the_shot_after)
+    with pytest.raises(KeyboardInterrupt):
+        run(tmp_path, desk=desk, ctl=ctl)
+    assert ip.main(["resolve", "--out", str(tmp_path), "--note", "seen", "--verdict", "ok"]) == 0
+    assert ip.Session(tmp_path).inputs[0]["verdict"] == "違反條件"  # the window not back stays, whatever the word
+
+
 # one writer at a time
 def halt_from_elsewhere(out, reason="the user said stop"):
-    """A halt another invocation wrote while this one ran: straight to the state file."""
-    path = out / ip.STATE_FILE
-    path.write_text(json.dumps({**json.loads(path.read_text(encoding="utf-8")), "halted": reason}), encoding="utf-8")
+    """A halt another invocation wrote while this one ran, as `halt` does before it asks for the lock."""
+    (out / ip.HALT_FILE).write_text(reason, encoding="utf-8")
 
 
 def test_a_halt_written_while_an_input_gets_ready_is_honoured_and_kept(tmp_path):
@@ -498,6 +525,14 @@ def test_a_halt_written_after_the_input_went_out_is_never_cleared(tmp_path):
     run(tmp_path, ctl=Ctl(on_click=lambda: halt_from_elsewhere(tmp_path)))
     assert ip.Session(tmp_path).halted == "the user said stop"
     assert run(tmp_path)[0] == 2
+
+
+def test_a_halt_written_after_the_last_read_of_the_state_still_stops_the_send(tmp_path, monkeypatch):
+    take = ip.Session.take
+    monkeypatch.setattr(ip.Session, "take", lambda self, *a: (take(self, *a), halt_from_elsewhere(tmp_path))[0])
+    code, said, _, _, ctl = run(tmp_path)
+    assert code == 2 and "halted" in said[-1] and inputs(ctl) == []
+    assert ip.Session(tmp_path).left() == ip.CAP and ip.Session(tmp_path).pending is None
 
 
 def lock_held(out) -> bool:
@@ -534,8 +569,8 @@ def test_a_window_of_the_game_s_own_would_take_the_message_so_nothing_is_sent(tm
     desk = Desk()
     ctl = Ctl(during=lambda: desk.game_popups.append(0x4242))  # a dialog of the game's, opened as the input gets ready
     code, said, _, _, ctl = run(tmp_path, desk=desk, ctl=ctl)
-    assert code == 2 and "0x4242" in said[-1] and inputs(ctl) == []
-    assert ip.Session(tmp_path).left() == ip.CAP
+    assert code == 1 and said[-1].startswith("stop:") and "0x4242" in said[-1] and inputs(ctl) == []
+    assert ip.Session(tmp_path).left() == ip.CAP and ip.Session(tmp_path).pending is None
 
 
 # re-checked right before sending
@@ -548,8 +583,8 @@ def test_a_window_of_the_game_s_own_would_take_the_message_so_nothing_is_sent(tm
 def test_the_point_and_the_client_area_are_checked_again_right_before_sending(tmp_path, method, change, why):
     desk = Desk()
     code, said, _, _, ctl = run(tmp_path, desk=desk, ctl=Ctl(during=lambda: change(desk)), method=method)
-    assert code == 2 and why in said[-1] and inputs(ctl) == []
-    assert ip.Session(tmp_path).left() == ip.CAP
+    assert code == 1 and said[-1].startswith("stop:") and why in said[-1] and inputs(ctl) == []
+    assert ip.Session(tmp_path).left() == ip.CAP and ip.Session(tmp_path).pending is None
 
 
 def test_a_drag_checks_every_point_of_its_path_again_right_before_sending(tmp_path):
@@ -558,7 +593,7 @@ def test_a_drag_checks_every_point_of_its_path_again_right_before_sending(tmp_pa
     ctl = Ctl(during=lambda: desk.others.append(((900, 580, 200, 40), 0x888)))  # over the path's middle only
     code, said, _, _, ctl = run(tmp_path, desk=desk, ctl=ctl, action="drag", method="AnchoredTouch",
                                 points=POINTS["drag"])
-    assert code == 2 and "covers" in said[-1] and inputs(ctl) == []
+    assert code == 1 and "covers" in said[-1] and inputs(ctl) == []
 
 
 # the tool's own windows
