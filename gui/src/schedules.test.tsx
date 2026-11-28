@@ -20,7 +20,8 @@ const back = vi.hoisted(() => ({
   text: "", saved: [] as string[], starts: [] as string[][], send: undefined as ((m: Message) => void) | undefined,
   scheduled: [] as { id: string; opened: boolean; update_unfinished?: boolean }[], more: undefined as (() => void) | undefined,
   logged: [] as string[], syncs: [] as unknown[], syncFail: "", syncErrors: [] as string[], closed: 0,
-  update: null as UpdateOutcome | null, scans: 0,
+  update: null as UpdateOutcome | null, scans: 0, takeCount: 0,
+  listen: undefined as ((more: () => void) => Promise<() => void>) | undefined,
 }));
 vi.mock("./api", async (original) => ({
   ...(await original<typeof import("./api")>()),
@@ -35,8 +36,8 @@ vi.mock("./api", async (original) => ({
   attachRun: () => Promise.resolve(false),
   scanDevices: () => { back.scans++; return Promise.resolve({ devices: [], windows: [] }); },
   onCloseRequested: () => () => {},
-  takeScheduled: () => { const all = back.scheduled; back.scheduled = []; return Promise.resolve(all); },
-  onScheduled: (more: () => void) => { back.more = more; return () => {}; },
+  takeScheduled: () => { back.takeCount++; const all = back.scheduled; back.scheduled = []; return Promise.resolve(all); },
+  onScheduled: (more: () => void) => { back.more = more; return back.listen ? back.listen(more) : Promise.resolve(() => {}); },
   logSchedule: (line: string) => { back.logged.push(line); return Promise.resolve(); },
   syncSchedules: (list: Settings["schedules"]) => {
     back.syncs.push(structuredClone(list));
@@ -77,6 +78,8 @@ beforeEach(() => {
   back.closed = 0;
   back.update = null;
   back.scans = 0;
+  back.takeCount = 0;
+  back.listen = undefined;
 });
 
 /** The window, on the Run tab it opens on, once the settings are read. */
@@ -389,6 +392,68 @@ describe("a scheduled run's start (--run <id>)", () => {
     back.scheduled = [{ id: "s1", opened: true }];
     render(<App />);
     await waitFor(() => expect(logged("[schedule] s1: not run: the settings did not load")).toBe(true));
+    expect(back.starts).toEqual([]);
+  });
+
+  test("a start queued before the scheduled listener finishes registering is taken once registered and runs once (#933)", async () => {
+    let finishListen!: (stop: () => void) => void;
+    const stop = vi.fn();
+    back.listen = () => new Promise<() => void>((resolve) => { finishListen = resolve; });
+    await open();
+    await waitFor(() => expect(back.takeCount).toBe(1));
+    // the initial take_scheduled returned empty while listen is still registering; a second start arrives now
+    back.scheduled.push({ id: "s1", opened: false });
+    expect(back.starts).toEqual([]);
+    await act(async () => { finishListen(stop); });
+    await waitFor(() => expect(back.starts).toEqual([["ClaimMail", "MirrorDungeon"]]));
+    await waitFor(() => expect(logged("[schedule] s1: started the task list")).toBe(true));
+    expect(back.starts).toHaveLength(1);
+    expect(back.logged).toHaveLength(1);
+    expect(stop).not.toHaveBeenCalled();
+  });
+
+  test("a start seen by both the scheduled event and the post-registration take runs once (#933)", async () => {
+    let finishListen!: (stop: () => void) => void;
+    const stop = vi.fn();
+    back.listen = () => new Promise<() => void>((resolve) => { finishListen = resolve; });
+    await open();
+    await waitFor(() => expect(back.takeCount).toBe(1));
+    back.scheduled.push({ id: "s1", opened: false });
+    // both the event callback and listen resolving trigger take()
+    await act(async () => { back.more!(); finishListen(stop); });
+    await waitFor(() => expect(back.takeCount).toBe(3));
+    await waitFor(() => expect(logged("[schedule] s1: started the task list")).toBe(true));
+    expect(back.starts).toEqual([["ClaimMail", "MirrorDungeon"]]);
+    expect(back.logged).toHaveLength(1);
+  });
+
+  test("unmounting before the scheduled listener finishes registering still removes it when it resolves late (#933)", async () => {
+    let finishListen!: (stop: () => void) => void;
+    const stop = vi.fn();
+    back.listen = () => new Promise<() => void>((resolve) => { finishListen = resolve; });
+    const { unmount } = render(<App />);
+    await screen.findByRole("button", { name: zh["runner.start"] });
+    await waitFor(() => expect(back.takeCount).toBe(1));
+    unmount();
+    back.scheduled.push({ id: "s1", opened: false });
+    await act(async () => { finishListen(stop); });
+    expect(stop).toHaveBeenCalledTimes(1);
+    expect(back.takeCount).toBe(1);
+    expect(back.starts).toEqual([]);
+  });
+
+  test("unmounting after the scheduled listener registers removes it once and ignores late events (#933)", async () => {
+    const stop = vi.fn();
+    back.listen = () => Promise.resolve(stop);
+    const { unmount } = render(<App />);
+    await screen.findByRole("button", { name: zh["runner.start"] });
+    await waitFor(() => expect(back.takeCount).toBe(2));
+    unmount();
+    expect(stop).toHaveBeenCalledTimes(1);
+    back.scheduled.push({ id: "s1", opened: false });
+    act(() => { back.more!(); });
+    await act(async () => {});
+    expect(back.takeCount).toBe(2);
     expect(back.starts).toEqual([]);
   });
 });
