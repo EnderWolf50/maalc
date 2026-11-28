@@ -69,6 +69,19 @@ def child():
             self.raw.append((x, y))
             return super().click(round(x / SCALE), round(y / SCALE))
 
+        # order: the press, the release and inactive as the window got them (#946: inactive after each release)
+        def touch_down(self, contact, x, y, pressure):
+            self.order.append("down")
+            return super().touch_down(contact, x, y, pressure)
+
+        def touch_up(self, contact):
+            self.order.append("up")
+            return super().touch_up(contact)
+
+        def inactive(self):
+            self.order.append("inactive")
+            return True
+
     class Desk:
         """One game window, 1920x1080, that a test may minimize or close (state None)."""
         state = pc.Look(1920, 1080, rect=(0, 0, 1936, 1119))
@@ -89,12 +102,14 @@ def child():
 
     window = Window()
     window.set("main")
+    window.order, touches = [], []
     made = []
-    ctl = PcController(1, desk, inner=lambda h: made.append(h) or pc.win32_controller(h, make=lambda *a: window))
+    ctl = PcController(1, desk, inner=lambda h: made.append(h) or pc.win32_controller(h, make=lambda *a: window),
+                       say=touches.append)
     tasker = bind(resource, ctl)  # connects it
     out["made"] = made
     out["pc"] = {**result(tasker.post_task("ClaimMail", {"ClaimMailHub": {"timeout": 20000}}).wait().get(), window, actions),
-                 "raw": window.raw}
+                 "raw": window.raw, "order": list(window.order), "touches": list(touches)}
 
     said = {}
 
@@ -174,6 +189,16 @@ def test_a_tap_reaches_the_inner_controller_in_the_windows_own_pixels():
     assert len(through["raw"]) == len(through["clicks"])
     for (rx, ry), (x, y) in zip(through["raw"], through["clicks"]):
         assert abs(rx - x * SCALE) <= 2 and abs(ry - y * SCALE) <= 2, (rx, ry, x, y)
+
+
+def test_maaframework_taps_as_a_press_and_a_release_and_the_controller_sends_inactive_after_each_one():
+    # #946: MaaFramework splits the bot's tap into touch down and up for a custom controller, and the controller puts
+    # the window back after each release (inactive); each tap is printed in the emulator's console format (D7).
+    # MaaFramework sends one inactive of its own once the task ends (seen in this run, after the last tap's)
+    through = run_child(__file__)["pc"]
+    taps, order = len(through["raw"]), through["order"]
+    assert taps == 3 and order[:3 * taps] == ["down", "up", "inactive"] * taps and set(order[3 * taps:]) == {"inactive"}
+    assert through["touches"] == [f"x: {x}, y: {y}, width: 1920, height: 1080" for x, y in through["raw"]]
 
 
 def test_back_reaches_the_window_as_esc_and_dumpsys_window_names_the_game_while_its_window_is_there():

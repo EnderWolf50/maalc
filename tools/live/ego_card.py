@@ -17,8 +17,8 @@ and where it matched, on each image.
 
 The card and the planning phase are read with the pipeline's own nodes, EgoCard and BattleTurn, from this checkout.
 
-`--device pc` (#949): `open` is refused on the PC client's window, with why: the press is input, which this version's
-PC window controller does not take (spec #922 D6; its input comes with #946).
+`--device pc` (#949): `open` acts on the PC client's window through the PC window controller and its background input
+(#946), under the ticket that holds the emulator lane only, as tools/live/device.py does.
 """
 from __future__ import annotations
 
@@ -181,18 +181,20 @@ def main(argv=None) -> int:
             hit = all(s >= threshold for (s, _, _), (_, _, threshold) in zip(scores, parts("EgoCard")))
             print(f"{Path(f).name}: " + ", ".join(f"{s:.3f} at ({x}, {y})" for s, x, y in scores) + (" hit" if hit else " miss"))
         return 0
-    if a.device == "pc":
-        device.pc_refused(f"ego_card.py open long-presses a portrait, and {device.NO_INPUT}")
+    if a.device == "pc" and device.pc_refused():
         return 1
-    from live.device import connect, press, stamp
+    from live.device import check_frame, connect_device, exit_on_problem, or_exit, press, stamp
 
-    ctl = connect(a.port)
+    ctl = connect_device(a)
     a.out.mkdir(parents=True, exist_ok=True)
 
-    def shot(name, image):
+    def shot(name, image):  # a frame grab() let through
         cv2.imwrite(str(a.out / f"{stamp()}-{name}.png"), image)
 
-    return open_card(lambda: ctl.post_screencap().wait().get(), lambda x, y, s: press(ctl, x, y, s),
+    def grab():  # a black frame of the PC window reads as no card: it stops the open instead
+        return or_exit(check_frame, ctl, ctl.post_screencap().wait().get())
+
+    return open_card(grab, lambda x, y, s: (press(ctl, x, y, s), exit_on_problem(ctl)),
                      lambda line: print(stamp(), line, flush=True), a.slot, a.hold, a.attempts, a.timeout, shot)
 
 

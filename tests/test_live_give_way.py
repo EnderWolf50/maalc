@@ -468,9 +468,123 @@ def test_the_bots_processes_leave_the_adb_server_out_and_have_the_root(monkeypat
     assert [p.pid for p in gw.bot_processes(os.getpid())] == [1, os.getpid()]
 
 
-def test_giving_way_on_the_pc_window_is_refused_with_why_before_anything_is_read(tmp_path, monkeypatch, capsys):
-    # #949: leaving at a safe point takes the Back key and RecoverL2's taps, which the PC window controller does not
-    # take in this version (spec #922 D6, until #946)
+def test_giving_way_on_the_pc_window_without_the_emulator_lane_reads_nothing(tmp_path, monkeypatch, capsys):
+    # #949, spec #922 D14: the PC window is the emulator lane's
+    monkeypatch.delenv(lq.TICKET_ENV, raising=False)
     monkeypatch.setattr(gw, "run", lambda a: pytest.fail("the watch started"))
     assert gw.main(["watch", "--device", "pc", "--task", "t", "--install", str(tmp_path), "--now"]) == 1
-    assert "refused" in (out := capsys.readouterr().out) and "#946" in out
+    assert "refused" in (out := capsys.readouterr().out) and "emulator lane" in out
+
+
+def test_giving_way_on_the_pc_window_connects_the_pc_window_controller(tmp_path, monkeypatch, capsys):
+    # #946: the watch leaves through the PC window controller's input; with no game window it stops before the watch
+    import maa.toolkit
+    from test_live_pc_shots import hold_lane
+
+    from live import device
+
+    hold_lane(tmp_path, monkeypatch)
+    monkeypatch.setenv("MAAFW_BINARY_PATH", os.environ.get("MAAFW_BINARY_PATH", ""))  # run() sets it: put back after
+    monkeypatch.setattr(maa.toolkit.Toolkit, "init_option", staticmethod(lambda *a, **k: True))
+    monkeypatch.setattr(gw.queue, "detached_doc", lambda log: {"pid": os.getpid()})
+    monkeypatch.setattr(device, "connect", lambda port: pytest.fail("the emulator was connected to"))
+    monkeypatch.setattr(device, "connect_pc", lambda takes_input=False: sys.exit("stop: no LimbusCompany window is open"))
+    monkeypatch.setattr(gw, "watch", lambda *a: pytest.fail("the watch started without a controller"))
+    assert gw.main(["watch", "--device", "pc", "--task", "t", "--install", str(tmp_path), "--now",
+                    "--out", str(tmp_path / "out"), "--bot-log", str(tmp_path / "bot.log")]) == 2
+    assert capsys.readouterr().out.rstrip().endswith(" stop: no LimbusCompany window is open")
+
+
+class PcWindow:
+    """The PC window controller as the watch uses it: inputs taken, a grey frame, and a black one once it holds
+    `problem` (runner/pc.py Controller.screencap)."""
+    problem = None
+
+    def post_screencap(self):
+        from test_live_pc_shots import Job, frame
+
+        return Job(frame(0 if self.problem else 100))
+
+    def post_touch_up(self):
+        from test_live_pc_shots import Job
+
+        return Job()
+
+    def post_click_key(self, code):
+        from test_live_pc_shots import Job
+
+        return Job()
+
+
+MINIMIZED = "the game's window is minimized"
+
+
+def pc_watch(tmp_path, monkeypatch):
+    """The World `watch --device pc` builds on the PC window controller (whose screens name nothing), and that
+    controller; set its problem to have the window turn unusable."""
+    import maa.toolkit
+    from test_live_pc_shots import hold_lane
+
+    from live import device
+
+    hold_lane(tmp_path, monkeypatch)
+    monkeypatch.setenv("MAAFW_BINARY_PATH", os.environ.get("MAAFW_BINARY_PATH", ""))  # run() sets it: put back after
+    monkeypatch.setattr(maa.toolkit.Toolkit, "init_option", staticmethod(lambda *a, **k: True))
+    monkeypatch.setattr(gw.queue, "detached_doc", lambda log: {"pid": os.getpid()})
+    ctl, built = PcWindow(), []
+    monkeypatch.setattr(device, "connect_pc", lambda takes_input=False: takes_input and ctl)
+    monkeypatch.setattr(gw.giveup, "tasker", lambda controller, resource: SimpleNamespace(
+        post_task=lambda name: SimpleNamespace(wait=lambda: SimpleNamespace(succeeded=False))))
+    for name in ("glance", "look", "look_home"):
+        monkeypatch.setattr(gw, name, lambda t: None)  # a black frame names no screen
+    real = gw.watch
+    monkeypatch.setattr(gw, "watch", lambda w, task, next_task: built.append(w) or 0)
+    assert gw.main(["watch", "--device", "pc", "--task", "t", "--install", str(tmp_path), "--now",
+                    "--out", str(tmp_path / "out"), "--bot-log", str(tmp_path / "bot.log")]) == 0
+    monkeypatch.setattr(gw, "watch", real)
+    return built[0], ctl
+
+
+@pytest.mark.parametrize("call", ["glance", "look", "look_home", "to_window", "shot"])
+def test_a_pc_window_problem_is_an_ordinary_failure_of_each_step_that_uses_the_window_with_its_reason(tmp_path,
+                                                                                                    monkeypatch, call):
+    # not SystemExit (device.shot's), which passes the watch's own handling; not a look at black frames until a limit
+    from runner import pc
+
+    w, ctl = pc_watch(tmp_path, monkeypatch)
+    ctl.problem = pc.Problem("PcMinimized", {}, MINIMIZED)
+    with pytest.raises(Exception, match=MINIMIZED) as e:
+        getattr(w, call)(*(["failed"] if call == "shot" else []))
+    assert not isinstance(e.value, gw.Failed)  # before the bot ends it means the bot goes on (stop_at_safe_point)
+
+
+def test_a_pc_window_that_turns_unusable_before_the_bot_ends_leaves_the_bot_running_with_why(tmp_path, monkeypatch):
+    from dataclasses import replace
+
+    from runner import pc
+
+    w, ctl = pc_watch(tmp_path, monkeypatch)
+    ctl.problem = pc.Problem("PcMinimized", {}, MINIMIZED)
+    game = Game(glances=["MirrorMap"], looks=["MirrorMap"], runs=60)
+    game.world = replace(game.world, glance=w.glance)
+    assert game.watch(None) == 2
+    assert MINIMIZED in game.said[-1] and "the bot goes on" in game.said[-1] and "end bot" not in game.did
+
+
+def test_a_pc_window_that_turns_unusable_after_the_bot_ended_fails_the_step_with_why_and_no_screenshot(tmp_path,
+                                                                                                    monkeypatch):
+    from dataclasses import replace
+
+    from runner import pc
+
+    w, ctl = pc_watch(tmp_path, monkeypatch)
+    game = Game(glances=["MirrorMap"], looks=["MirrorMap"])
+
+    def end_bot():
+        game.end_bot()
+        ctl.problem = pc.Problem("PcMinimized", {}, MINIMIZED)
+    game.world = replace(game.world, end_bot=end_bot, lift_finger=w.lift_finger, shot=w.shot)
+    assert game.watch(None) == 1
+    assert "end bot" in game.did and MINIMIZED in game.said[-2] and game.said[-1].startswith("no screenshot:")
+    assert MINIMIZED in game.said[-1]
+    assert [p.name.split("-", 1)[1] for p in (tmp_path / "out").glob("*.png")] == ["safe-point.png"]

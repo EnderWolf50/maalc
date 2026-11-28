@@ -20,10 +20,11 @@ first (the maalc-live-test skill); these commands act on the user's game account
 `--device pc` acts on the PC client's window instead (#949), through the PC window controller (runner/pc.py), whose
 screenshots MaaFramework scales to 1280x720 as the emulator's. The window is the emulator lane's (the same account,
 spec #922 D14): the command runs as `queue.py run --resource emulator --name <task> -- ...` and refuses otherwise, as
-tools/live/pc_shots.py does. `shot` works; a shot of a window gone or minimized, or a black one, is not saved. This
-version's controller has no input (mouse and keyboard Null, D6; the input is #946's) and does not start the game
-(#948's): `tap`, `press`, `key`, `start` and `restart` are refused. So is `freeze`, for now: it runs beside the bot,
-whose own ticket holds the lane, so its ticket would wait until the bot ended.
+tools/live/pc_shots.py does. `shot` works; a shot of a window gone or minimized, or a black one, is not saved. `tap`,
+`press` and `key` go through the controller's background input (#946: PostMessageWithWindowPos, the window back in
+place after each release, back as Esc; another key is refused); a tap or key the window did not take, or a window not
+back in place, is a `stop` with why. The controller does not start the game (#948's): `start` and `restart` are refused. So is `freeze`,
+for now: it runs beside the bot, whose own ticket holds the lane, so its ticket would wait until the bot ended.
 
 **freeze** waits for a line of the bot's run.log matching `--fire` (after one matching `--arm`, when given),
 suspends every process under `--pid` (the `bot.py run` pid the detach printed) except an adb server (below), then runs the commands written
@@ -60,14 +61,11 @@ if str(TOOLS) not in sys.path:  # run as a script, `live` is not importable unti
 
 GAME = "com.ProjectMoon.LimbusCompany"
 DEVICES = ("emulator", "pc")  # --device: the MuMu instance at --port, or the PC client's window (#949)
-NO_INPUT = ("the PC window controller takes no input in this version (mouse and keyboard Null, spec #922 D6); "
-            "its input comes with #946")
 NO_START = "starting and stopping the game is off for the PC client until #948"
 NO_FREEZE = ("a freeze runs beside the bot, and on the PC window the bot's own ticket holds the emulator lane, so the "
              "freeze's would wait until the bot ended: not supported on the PC window yet")
 # why a command cannot act on the PC window, by its name
-PC_REFUSED = {"tap": NO_INPUT, "press": NO_INPUT, "key": NO_INPUT, "start": NO_START, "restart": NO_START,
-              "freeze": NO_FREEZE}
+PC_REFUSED = {"start": NO_START, "restart": NO_START, "freeze": NO_FREEZE}
 
 
 def add_device(ap) -> None:
@@ -87,6 +85,17 @@ def pc_refused(cannot: str | None = None, say=print) -> bool:
     return True
 
 
+def pc_key_refusal(code: int) -> str | None:
+    """Why the PC window cannot take the Android key `code`, or None: the controller has a Windows key only for back
+    (runner/pc.py KEYS), and sends nothing for another."""
+    from live import pc_shots  # noqa: F401  puts the repo, runner/'s, on the path
+    from runner import pc
+
+    if code in pc.KEYS:
+        return None
+    return f"key {code} has no Windows key on the PC window: it takes only {' and '.join(map(str, pc.KEYS))} (back, sent as Esc)"
+
+
 def connect_pc_on(windows, controller):
     """controller(hwnd, windows), the PC window controller of the one game window, connected; SystemExit with why when
     there is no such window, more than one, or it is minimized."""
@@ -103,13 +112,21 @@ def connect_pc_on(windows, controller):
     return ctl
 
 
-def connect_pc():
-    """The PC window controller (runner/pc_controller.py) of the game's window, as a run has it: background screencap,
-    mouse and keyboard Null."""
+def connect_pc(takes_input: bool = False):
+    """The PC window controller (runner/pc_controller.py) of the game's window: background screencap, and with
+    takes_input a run's input (#943's methods, runner/pc.py input_controller); without it mouse and keyboard Null, so a
+    command that only reads the window has no input unit (spec #922 D6)."""
     from live import pc_shots  # puts the repo, runner/'s, on the path
+    from runner import pc
     from runner.pc_controller import PcController
 
-    return connect_pc_on(pc_shots.Win32Desk(), PcController)
+    inner = pc.input_controller if takes_input else pc.win32_controller
+    return connect_pc_on(pc_shots.Win32Desk(), lambda hwnd, windows: PcController(hwnd, windows, inner=inner))
+
+
+def connect_device(a):
+    """The controller of a tool's --device that sends input: the PC window's (takes_input) or the emulator's at --port."""
+    return connect_pc(takes_input=True) if a.device == "pc" else connect(a.port)
 
 
 def pick(devices, port: int):
@@ -129,19 +146,67 @@ def connect(port: int):
     return ctl
 
 
-def shot(ctl, out) -> np.ndarray:
-    """Save a screenshot; returns it as MaaFramework hands it out (BGR)."""
-    img = ctl.post_screencap().wait().get()
-    if hasattr(ctl, "problem"):  # the PC window controller: its guard may have held a problem and answered black
+def input_problem(ctl) -> str | None:
+    """Why the PC window controller holds a problem after an input (the window did not take it, is not back in place,
+    is gone or minimized), or None; always None on the emulator's controller."""
+    if getattr(ctl, "problem", None) is None:
+        return None
+    from live import pc_shots
+
+    return pc_shots.explain(ctl.problem)
+
+
+class Unusable(Exception):
+    """The PC window cannot be used: its controller holds a problem, or its screencap gave no image or a black one. The
+    message says why; a tool with its own failure paths (give_way.py) catches it, the rest stop on it."""
+
+
+def check_window(ctl) -> None:
+    """Unusable, with why, when the PC window controller holds a problem; nothing on the emulator's controller."""
+    if (why := input_problem(ctl)) is not None:
+        raise Unusable(why)
+
+
+def or_exit(call, *args):
+    """call(*args); a PC window that cannot be used (Unusable) a SystemExit `stop: <why>`."""
+    try:
+        return call(*args)
+    except Unusable as e:
+        sys.exit(f"stop: {e}")
+
+
+def exit_on_problem(ctl) -> None:
+    """After an input or a look: SystemExit `stop: <why>` when the PC window controller holds a problem."""
+    or_exit(check_window, ctl)
+
+
+def check_frame(ctl, img) -> np.ndarray:
+    """A screencap of the PC window controller, or Unusable when its guard held a problem and answered black or the
+    frame is black anyway (a minimize between its look and the screencap); any frame of the emulator's controller."""
+    if hasattr(ctl, "problem"):  # the PC window controller
+        check_window(ctl)
         from live import pc_shots
 
-        if ctl.problem is not None:
-            sys.exit(f"stop: {pc_shots.explain(ctl.problem)}; no screenshot saved")
         if not isinstance(img, np.ndarray) or img.ndim != 3 or img.max() <= pc_shots.BLACK:
-            sys.exit("stop: the screencap of the game's window gave no image or a black one; no screenshot saved")
+            raise Unusable("the screencap of the game's window gave no image or a black one")
+    return img
+
+
+def save_shot(ctl, out) -> np.ndarray:
+    """Save a screenshot; returns it as MaaFramework hands it out (BGR). Unusable, nothing saved, on a PC window that
+    cannot be used (check_frame)."""
+    try:
+        img = check_frame(ctl, ctl.post_screencap().wait().get())
+    except Unusable as e:
+        raise Unusable(f"{e}; no screenshot saved") from None
     Image.fromarray(img[..., ::-1]).save(out)
     print("saved", out, flush=True)
     return img
+
+
+def shot(ctl, out) -> np.ndarray:
+    """save_shot, a PC window that cannot be used a SystemExit `stop: <why>`."""
+    return or_exit(save_shot, ctl, out)
 
 
 PLAN_LIMIT = 120.0  # s `plan` waits when no time is given
@@ -353,9 +418,9 @@ def main(argv=None) -> None:
     a = ap.parse_args(argv)
     command = a.command
     if a.device == "pc":
-        if pc_refused(PC_REFUSED.get(command)):
+        if pc_refused(PC_REFUSED.get(command) or (pc_key_refusal(a.code) if command == "key" else None)):
             sys.exit(1)
-        ctl = connect_pc()
+        ctl = connect_pc(takes_input=command in ("tap", "press", "key"))
     else:
         ctl = connect(a.port)
     if command == "shot":
@@ -367,6 +432,7 @@ def main(argv=None) -> None:
             press(ctl, a.x, a.y, a.hold)
         else:
             ctl.post_click_key(a.code).wait()
+        exit_on_problem(ctl)
         if a.shot:
             time.sleep(a.wait)
             shot(ctl, a.shot)

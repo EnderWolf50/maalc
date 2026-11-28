@@ -30,6 +30,13 @@ def test_each_code_has_a_sentence_in_both_languages_with_the_same_params(code):
     assert placeholders(entry["zh_tw"]) == placeholders(entry["en_us"]), entry
 
 
+def test_the_pc_input_sentence_covers_an_input_not_taken_and_a_window_not_back():
+    # #946: the PC window controller holds PcInputFailed for both (runner/pc.py Controller.done and back)
+    assert reasons.CODES["PcInputFailed"] == {
+        "zh_tw": "遊戲視窗沒有收下輸入，或點完沒有回到原位。",
+        "en_us": "The game's window did not take an input, or did not return to its place after one."}
+
+
 def reason_calls():
     """(file:line, code, param names) of each Reason(text, "Code", **params) the agent's modules make."""
     for path in sorted(set(AGENT.glob("*.py")) - {AGENT / "reasons.py"}):  # of_node: the node's name, tested below

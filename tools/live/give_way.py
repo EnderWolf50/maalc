@@ -30,11 +30,12 @@ bot again under bot-b.log. It is the check that Resume picks the run up when no 
 
 Exit 0: left, the last line says what comes next. Exit 1: a step failed after the bot was told to end: the hold stays
 paused for PAUSE minutes, the emulator is the caller's, look at the screenshots. Exit 2: the bot was not told to end (T
-does not hold the emulator, no bot runs, T2 was used before, the emulator did not answer). Exit 3: the bot ended by itself before a safe point: the skill's steps 7
+does not hold the emulator, no bot runs, T2 was used before, the emulator did not answer, the PC window could not be used
+before the bot ended: the line says why). Exit 3: the bot ended by itself before a safe point: the skill's steps 7
 and 9 let the daily in.
 
-`watch --device pc` (#949) is refused on the PC client's window, with why: leaving takes the Back key and RecoverL2's
-taps, which this version's PC window controller does not take (spec #922 D6; its input comes with #946).
+`watch --device pc` (#949) acts on the PC client's window through the PC window controller and its background input
+(#946: the Back key is Esc), under the ticket that holds the emulator lane only, as tools/live/device.py does.
 
 **look** names the screen of each image as step 1 reads it (--glance: as the wait for it does, the map and the panel alone;
 --home: as the wait for the main window does): the tests' seam.
@@ -410,24 +411,32 @@ def run(a) -> int:
     out.mkdir(parents=True, exist_ok=True)
     Toolkit.init_option(str(out / "maa"))
     try:
-        ctl = device.connect(a.port)
-    except SystemExit as e:  # no device on the port
-        say(f"stop: {e}")
+        ctl = device.connect_device(a)
+    except SystemExit as e:  # no device on the port, no game window
+        say(f"stop: {str(e).removeprefix('stop: ')}")
         return 2
     t = giveup.tasker(ctl, a.install.resolve() / "resource/base")
+
+    def checked(result):
+        """A step's result, or device.Unusable with why when the PC window controller holds a problem: its black frames
+        name no screen, and an input it did not take or a window not back in place goes no further. An ordinary
+        exception, so watch() tells whether the bot was told to end (exit 1) or goes on (exit 2)."""
+        device.check_window(ctl)
+        return result
+
     return watch(World(
         holders=lambda: queue.holders(queue.queue_dir("emulator")),
         bot_runs=lambda: queue.detached_running(bot_log),
         forfeit_pending=lambda: forfeit_pending(run_log),
-        glance=lambda: glance(t),
-        look=lambda: look(t),
-        look_home=lambda: look_home(t),
+        glance=lambda: checked(glance(t)),
+        look=lambda: checked(look(t)),
+        look_home=lambda: checked(look_home(t)),
         suspend=lambda: suspend(bot_processes(doc["pid"])),
         end_bot=lambda: end(bot_processes(doc["pid"])),
-        lift_finger=lambda: ctl.post_touch_up().wait(),
-        back=lambda: ctl.post_click_key(giveup.BACK.code).wait(),
-        to_window=lambda: to_window(t),
-        shot=lambda name: device.shot(ctl, out / f"{device.stamp()}-{name}.png"),
+        lift_finger=lambda: checked(ctl.post_touch_up().wait()),
+        back=lambda: checked(ctl.post_click_key(giveup.BACK.code).wait()),
+        to_window=lambda: checked(to_window(t)),
+        shot=lambda name: device.save_shot(ctl, out / f"{device.stamp()}-{name}.png"),
         pause=lambda minutes: say(hold.pause(folder, minutes)),
         queue_next=lambda: queue.detach(next_leg_command(a.next, scratch, a.timeout, a.recording), scratch / a.next / "hold.log"),
         stop_recording=lambda: backup.stop_recording(a.recording) if a.recording else None,
@@ -461,8 +470,7 @@ def main(argv=None) -> int:
     if a.command == "watch":
         if a.now and a.recording:
             ap.error("--now keeps the hold and its recording: no --recording")
-        if a.device == "pc":
-            device.pc_refused(f"give_way.py watch leaves with the Back key and RecoverL2's taps, and {device.NO_INPUT}")
+        if a.device == "pc" and device.pc_refused():
             return 1
         return run(a)
     named = giveup.look_files(a.images, REPO / "assets/resource/base", a.look)

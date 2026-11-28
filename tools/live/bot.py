@@ -19,8 +19,9 @@ MaaFramework (after the bot exited mid-run) has its process tree ended.
 `--device pc` runs on the PC client's window instead of the emulator (#949): the start names the device kind pc and
 `--pc-size`, the client area the runner sets for the run and puts back after it (runner/pc.py, spec #922 D17); `--port`
 is unused. The window is the emulator lane's (D14): the run goes under its own `queue.py run --resource emulator` ticket
-and refuses, exit 1 before the runner starts, otherwise (tools/live/pc_shots.py lane_trouble). This version's PC window
-controller takes no input (D6, until #946), so a PC run ends at the task's first tap with the reason PcInputFailed.
+and refuses, exit 1 before the runner starts, otherwise (tools/live/pc_shots.py lane_trouble). The PC window
+controller sends #943's background input (#946) and prints each touch as the emulator's console does, so run.log has
+the `x: ..., width: ...` lines tools/live/evidence.py reads.
 
 **prep** copies `config/settings.json` and, when the source still has one, `state/`
 from `--source` (default the main checkout's install/) into DIR; the bot's first start turns the old rotation cursor
