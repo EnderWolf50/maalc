@@ -545,7 +545,8 @@ class Probe:
             if dry_run:
                 mouse = key = pc.NULL
             ctl = pc.Controller(hwnd, desk, inner=lambda h: pc.win32_controller(h, mouse=mouse, keyboard=key,
-                                                                                make=self.make))
+                                                                                make=self.make),
+                                window_back=False, say=lambda line: None)  # it checks the window itself
             if not ctl.connect():
                 raise pc_shots.Stop(pc_shots.explain(ctl.problem) if ctl.problem else "the connect failed")
             with Condition(desk, hwnd, condition, screen) as cond:

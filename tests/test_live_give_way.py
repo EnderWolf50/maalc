@@ -468,9 +468,28 @@ def test_the_bots_processes_leave_the_adb_server_out_and_have_the_root(monkeypat
     assert [p.pid for p in gw.bot_processes(os.getpid())] == [1, os.getpid()]
 
 
-def test_giving_way_on_the_pc_window_is_refused_with_why_before_anything_is_read(tmp_path, monkeypatch, capsys):
-    # #949: leaving at a safe point takes the Back key and RecoverL2's taps, which the PC window controller does not
-    # take in this version (spec #922 D6, until #946)
+def test_giving_way_on_the_pc_window_without_the_emulator_lane_reads_nothing(tmp_path, monkeypatch, capsys):
+    # #949, spec #922 D14: the PC window is the emulator lane's
+    monkeypatch.delenv(lq.TICKET_ENV, raising=False)
     monkeypatch.setattr(gw, "run", lambda a: pytest.fail("the watch started"))
     assert gw.main(["watch", "--device", "pc", "--task", "t", "--install", str(tmp_path), "--now"]) == 1
-    assert "refused" in (out := capsys.readouterr().out) and "#946" in out
+    assert "refused" in (out := capsys.readouterr().out) and "emulator lane" in out
+
+
+def test_giving_way_on_the_pc_window_connects_the_pc_window_controller(tmp_path, monkeypatch, capsys):
+    # #946: the watch leaves through the PC window controller's input; with no game window it stops before the watch
+    import maa.toolkit
+    from test_live_pc_shots import hold_lane
+
+    from live import device
+
+    hold_lane(tmp_path, monkeypatch)
+    monkeypatch.setenv("MAAFW_BINARY_PATH", os.environ.get("MAAFW_BINARY_PATH", ""))  # run() sets it: put back after
+    monkeypatch.setattr(maa.toolkit.Toolkit, "init_option", staticmethod(lambda *a, **k: True))
+    monkeypatch.setattr(gw.queue, "detached_doc", lambda log: {"pid": os.getpid()})
+    monkeypatch.setattr(device, "connect", lambda port: pytest.fail("the emulator was connected to"))
+    monkeypatch.setattr(device, "connect_pc", lambda: sys.exit("stop: no LimbusCompany window is open"))
+    monkeypatch.setattr(gw, "watch", lambda *a: pytest.fail("the watch started without a controller"))
+    assert gw.main(["watch", "--device", "pc", "--task", "t", "--install", str(tmp_path), "--now",
+                    "--out", str(tmp_path / "out"), "--bot-log", str(tmp_path / "bot.log")]) == 2
+    assert capsys.readouterr().out.rstrip().endswith(" stop: no LimbusCompany window is open")

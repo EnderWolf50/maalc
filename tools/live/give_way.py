@@ -33,8 +33,8 @@ paused for PAUSE minutes, the emulator is the caller's, look at the screenshots.
 does not hold the emulator, no bot runs, T2 was used before, the emulator did not answer). Exit 3: the bot ended by itself before a safe point: the skill's steps 7
 and 9 let the daily in.
 
-`watch --device pc` (#949) is refused on the PC client's window, with why: leaving takes the Back key and RecoverL2's
-taps, which this version's PC window controller does not take (spec #922 D6; its input comes with #946).
+`watch --device pc` (#949) acts on the PC client's window through the PC window controller and its background input
+(#946: the Back key is Esc), under the ticket that holds the emulator lane only, as tools/live/device.py does.
 
 **look** names the screen of each image as step 1 reads it (--glance: as the wait for it does, the map and the panel alone;
 --home: as the wait for the main window does): the tests' seam.
@@ -410,9 +410,9 @@ def run(a) -> int:
     out.mkdir(parents=True, exist_ok=True)
     Toolkit.init_option(str(out / "maa"))
     try:
-        ctl = device.connect(a.port)
-    except SystemExit as e:  # no device on the port
-        say(f"stop: {e}")
+        ctl = device.connect_pc() if a.device == "pc" else device.connect(a.port)
+    except SystemExit as e:  # no device on the port, no game window
+        say(f"stop: {str(e).removeprefix('stop: ')}")
         return 2
     t = giveup.tasker(ctl, a.install.resolve() / "resource/base")
     return watch(World(
@@ -461,8 +461,7 @@ def main(argv=None) -> int:
     if a.command == "watch":
         if a.now and a.recording:
             ap.error("--now keeps the hold and its recording: no --recording")
-        if a.device == "pc":
-            device.pc_refused(f"give_way.py watch leaves with the Back key and RecoverL2's taps, and {device.NO_INPUT}")
+        if a.device == "pc" and device.pc_refused():
             return 1
         return run(a)
     named = giveup.look_files(a.images, REPO / "assets/resource/base", a.look)

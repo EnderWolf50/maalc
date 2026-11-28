@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 from test_live_pc_shots import hold_lane
 
-from live import bot, queue
+from live import bot, evidence, queue
 from runner import protocol
 
 
@@ -273,19 +273,17 @@ class Job:
         return self.value
 
 class Inner:
-    # MaaFramework's Win32 controller with mouse and keyboard Null: a screencap, no input unit
+    # MaaFramework's Win32 controller with #943's methods: a screencap, and each input taken
     def set_screenshot_use_raw_size(self, on):
         pass
     def post_connection(self):
         return Job()
     def post_screencap(self):
         return Job(value=np.full((1080, 1920, 3), 90, np.uint8))
-    def post_inactive(self):
-        return Job()
     def __getattr__(self, name):
         if not name.startswith("post_"):
             raise AttributeError(name)
-        return lambda *args: note(input=name) or Job(ok=False)
+        return lambda *args: note(input=name) or Job()
 
 def make(hwnd, screencap, mouse, keyboard):
     note(made=[hwnd, mouse, keyboard])
@@ -294,7 +292,7 @@ def make(hwnd, screencap, mouse, keyboard):
 class Fake(framework.Framework):
     def pc_controller(self, hwnd, windows):
         from runner.pc_controller import PcController
-        return PcController(hwnd, windows, inner=lambda h: pc.win32_controller(h, make=make))
+        return PcController(hwnd, windows, inner=lambda h: pc.input_controller(h, make=make))
 
 pc.Win32Windows = Desk
 sys.exit(cli.main(framework=Fake))
@@ -323,26 +321,32 @@ def pc_install(tmp_path):
     return tmp_path
 
 
-def test_a_pc_run_goes_through_the_runners_start_on_the_game_window_and_stops_at_the_first_input(tmp_path, monkeypatch):
-    # acceptance 3 of #949: the offline dry run of `bot.py run --device pc`. The start names the PC window and the run's
-    # client area; the runner finds the window, sets its size, connects the PC window controller (mouse and keyboard
-    # Null), loads base and the PC layer, starts the bot with both named, and the task's first tap stops the run
+def test_a_pc_run_goes_through_the_runners_start_on_the_game_window_and_taps_it(tmp_path, monkeypatch):
+    # acceptance 3 of #949, with #946's input: the offline dry run of `bot.py run --device pc`. The start names the PC
+    # window and the run's client area; the runner finds the window, sets its size, connects the PC window controller
+    # (#943's methods), loads base and the PC layer, starts the bot with both named, and the task's tap reaches the
+    # window as a press, a release and inactive; its touch line lands in run.log, where evidence.py reads it (D7)
     hold_lane(tmp_path, monkeypatch, "pc-dry-run")
     root, log = pc_install(tmp_path / "install"), tmp_path / "run.log"
     code = bot.main(["run", "--device", "pc", "--pc-size", "1080", "--install", str(root), "--log", str(log),
                      "--task", "Tap"])
     lines = log.read_text(encoding="utf-8").splitlines()
-    assert code == 1, lines
+    assert code == 0, lines
     text = "\n".join(lines)
     assert "[run] the game's client area 1280x720 -> 1920x1080 for the run" in text
     assert "[run] connected the LimbusCompany window 1920x1080" in text
     assert "[maalc] stand-in bot, layers base,pc" in text
-    assert "[run] start PcDryRun" in text
-    assert "the game's window did not take an input" in text  # PcInputFailed
+    assert "[run] start PcDryRun" in text and "[run] end succeeded" in text
     notes = [json.loads(n) for n in (root / "pc.jsonl").read_text(encoding="utf-8").splitlines()]
     assert notes[0] == {"resize": [77, 1920, 1080]}
-    assert {"made": [77, 0, 0]} in notes  # MaaWin32InputMethodEnum.Null, mouse and keyboard
+    # MaaWin32InputMethodEnum.PostMessageWithWindowPos (mouse) and PostMessage (keyboard)
+    assert {"made": [77, 1 << 8, 1 << 2]} in notes
+    inputs = [n["input"] for n in notes if "input" in n]
+    assert inputs[:3] == ["post_touch_down", "post_touch_up", "post_inactive"], inputs
     assert notes[-1] == {"place": [77, 10, 10, 1296, 759]}  # the window put back as it was
+    (tap,) = evidence.touches(evidence.read_log(log), 0, 86400)["events"]
+    # the node's box is 600,300 80x80 in 1280x720: 900-1020, 450-570 in the window's 1920x1080
+    assert tap["kind"] == "tap" and 900 <= tap["x"] <= 1020 and 450 <= tap["y"] <= 570, tap
 
 
 def test_a_pc_run_without_the_emulator_lane_starts_no_runner(tmp_path, monkeypatch, capsys):

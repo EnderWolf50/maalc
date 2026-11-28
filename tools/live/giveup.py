@@ -35,8 +35,9 @@ shows for --timeout seconds (60), one screen stays after its looks, or the main 
 
 **look** names the screen of each image with the same probe: the tests' seam, and a check on a capture.
 
-`--device pc` (#949): `run` is refused on the PC client's window, with why: it taps the game, and this version's PC
-window controller takes no input (spec #922 D6; its input comes with #946). `look` reads captures of either.
+`--device pc` (#949): `run` acts on the PC client's window through the PC window controller and its background input
+(#946), under the ticket that holds the emulator lane only, as tools/live/device.py does. `look` reads captures of
+either.
 """
 from __future__ import annotations
 
@@ -246,9 +247,9 @@ def look_files(files: list[str], resource: Path, look=look) -> dict:
 
 
 def run(a) -> int:
-    from live.device import connect, shot, stamp
+    from live.device import connect, connect_pc, shot, stamp
 
-    ctl = connect(a.port)
+    ctl = connect_pc() if a.device == "pc" else connect(a.port)
     t = tasker(ctl, a.resource)
     a.out.mkdir(parents=True, exist_ok=True)
 
@@ -274,8 +275,7 @@ def main(argv=None) -> int:
     p.add_argument("images", nargs="+")
     a = ap.parse_args(argv)
     if a.command == "run":
-        if a.device == "pc":
-            device.pc_refused(f"giveup.py run taps Give Up, Forfeit and GiveUpRewards, and {device.NO_INPUT}")
+        if a.device == "pc" and device.pc_refused():
             return 1
         return run(a)
     if a.command == "look":

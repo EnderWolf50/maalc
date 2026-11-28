@@ -70,13 +70,57 @@ def test_a_card_that_stays_is_a_failure():
     assert bot.run() == 1 and bot.said[-1].startswith("card still up")
 
 
-def test_opening_a_card_on_the_pc_window_is_refused_with_why_before_any_window_is_looked_at(tmp_path, monkeypatch, capsys):
-    # #949: the press is input, which the PC window controller does not take in this version (spec #922 D6, until #946)
+def test_opening_a_card_on_the_pc_window_without_the_emulator_lane_looks_at_no_window(tmp_path, monkeypatch, capsys):
+    # #949, spec #922 D14: the PC window is the emulator lane's
     import pytest
 
-    from live import device
+    from live import device, queue
 
+    monkeypatch.delenv(queue.TICKET_ENV, raising=False)
     monkeypatch.setattr(device, "connect", lambda port: pytest.fail("the emulator was connected to"))
     monkeypatch.setattr(device, "connect_pc", lambda: pytest.fail("a window was looked at"))
     assert ec.main(["--device", "pc", "open", "--slot", "0", "--out", str(tmp_path)]) == 1
-    assert "refused" in (out := capsys.readouterr().out) and "#946" in out
+    assert "refused" in (out := capsys.readouterr().out) and "emulator lane" in out
+
+
+def press_on_pc(tmp_path, monkeypatch, problem=None):
+    """ec.main's open on the PC window, its press the only step: the swipes the controller got."""
+    import pytest
+    from test_live_pc_shots import hold_lane
+
+    from live import device
+
+    hold_lane(tmp_path, monkeypatch)
+    swipes = []
+
+    class Ctl:
+        def post_swipe(self, *args):
+            swipes.append(args)
+            self.problem = problem
+            return self
+
+        def wait(self):
+            return self
+    monkeypatch.setattr(device, "connect", lambda port: pytest.fail("the emulator was connected to"))
+    monkeypatch.setattr(device, "connect_pc", lambda: Ctl())
+
+    def open_card(screencap, press, say, slot, hold, attempts, timeout, shot):
+        press(100, 200, 2.5)
+        return 0
+    monkeypatch.setattr(ec, "open_card", open_card)
+    return ec.main(["--device", "pc", "open", "--slot", "0", "--out", str(tmp_path / "out")]), swipes
+
+
+def test_opening_a_card_on_the_pc_window_presses_through_the_pc_window_controller(tmp_path, monkeypatch):
+    # #946: the PC window controller takes input; a press is a swipe that stays on its point (device.press)
+    assert press_on_pc(tmp_path, monkeypatch) == (0, [(100, 200, 100, 200, 2500)])
+
+
+def test_a_press_the_pc_window_did_not_take_stops_the_open_with_why(tmp_path, monkeypatch):
+    import pytest
+
+    from runner import pc
+
+    problem = pc.Problem("PcInputFailed", {}, "the game's window did not take an input")
+    with pytest.raises(SystemExit, match="stop: the game's window did not take an input"):
+        press_on_pc(tmp_path, monkeypatch, problem)

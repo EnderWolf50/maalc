@@ -10,14 +10,21 @@ the point: MaaFramework's background screencap makes a minimized window transpar
 PseudoMinimizeHelper.cpp), which changes the user's window. A minimize between the look and the screencap is a known
 gap.
 
-No input (D6): the inner controller's mouse and keyboard methods are Null, so MaaFramework builds no input unit for it
-(v5.14.3 Win32ControlUnitMgr.cpp: an unknown method, Null among them, gives none, and the connect still succeeds); an
-input it cannot take holds the problem PcInputFailed. The methods that move the cursor, take the foreground or need a
-driver are listed in FORBIDDEN and refused by name.
+Input (D6, #946): the run's inner controller takes the methods #943 selected live, MOUSE (PostMessageWithWindowPos)
+and KEYBOARD (PostMessage, for Esc); they are not a setting. A WindowPos method moves the window under the user's cursor
+for each message and MaaFramework does not move it back, so after each release the controller waits BACK_AFTER, sends
+inactive and looks at the window rect again, as lc-helper does (device.py WINDOW_BACK_AFTER, window_back): a window not
+back where it was at the press holds PcInputFailed, as an input the inner controller did not take does. Each touch is
+printed as the emulator's console prints it, `x: X, y: Y, width: W, height: H` in the client area's pixels (D7), which
+tools/live/evidence.py reads from the run log. The screenshot tools make the inner controller with mouse and keyboard
+Null, so MaaFramework builds no input unit for it (v5.14.3 Win32ControlUnitMgr.cpp: an unknown method, Null among them,
+gives none, and the connect still succeeds). The methods that move the cursor, take the foreground or need a driver are
+listed in FORBIDDEN and refused by name.
 """
 from __future__ import annotations
 
 import sys
+import time
 from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import NamedTuple
@@ -39,6 +46,11 @@ FORBIDDEN = {
     "Interception": 1 << 9,  # a driver
 }
 NULL = 0  # MaaWin32InputMethodEnum.Null: no input unit
+# the run's input, selected live in #943 (6/6 clicks with the game in front, partly covered and another window focused;
+# the cursor, the foreground, the style and the Z order unchanged; Esc closed the settings menu)
+MOUSE = 1 << 8  # MaaWin32InputMethodEnum.PostMessageWithWindowPos
+KEYBOARD = 1 << 2  # MaaWin32InputMethodEnum.PostMessage
+BACK_AFTER = 0.05  # s from a release to inactive (lc-helper device.py WINDOW_BACK_AFTER)
 FRAME_POOL, PRINT_WINDOW = 1 << 1, 1 << 4  # MaaWin32ScreencapMethodEnum's background methods
 BACKGROUND = FRAME_POOL | PRINT_WINDOW  # MaaWin32ScreencapMethodEnum.Background
 
@@ -132,23 +144,76 @@ def win32_controller(hwnd, mouse: int = NULL, keyboard: int = NULL, make=None, s
     return ctl
 
 
+def input_controller(hwnd, make=None):
+    """The inner controller of a run: win32_controller with #943's MOUSE and KEYBOARD."""
+    return win32_controller(hwnd, mouse=MOUSE, keyboard=KEYBOARD, make=make)
+
+
+def touch_line(x: int, y: int, look: Look) -> str:
+    """A touch as the emulator's console prints it (tools/live/evidence.py TOUCH), in the client area's pixels."""
+    return f"x: {x}, y: {y}, width: {look.width}, height: {look.height}"
+
+
+def at(rect) -> str:
+    return f"{rect[0]},{rect[1]} {rect[2]}x{rect[3]}"
+
+
 class Controller:
     """What the PC window controller does (D4), without MaaFramework: runner/pc_controller.py makes it a custom
     controller, and a test drives it as it is. It speaks through inner(hwnd), made at the connect. Each screencap and
-    input looks at the window first (trouble); `problem` holds the first problem found, for the runner."""
+    input looks at the window first (trouble); `problem` holds the first problem found, for the runner. After each
+    release (a touch up, a click, a swipe) it puts the window back (back); `say` prints each touch (D7). The #943 probe
+    (tools/live/pc_input_probe.py) checks the window itself, per method, and says nothing per touch: window_back False,
+    say a no-op."""
 
-    def __init__(self, hwnd, windows, inner=win32_controller):
-        self.hwnd, self.windows, self.make_inner = hwnd, windows, inner
-        self.inner, self.problem, self.shape = None, None, (720, 1280, 3)
+    def __init__(self, hwnd, windows, inner=input_controller, sleep=time.sleep, say=None, window_back=True):
+        self.hwnd, self.windows, self.make_inner, self.sleep = hwnd, windows, inner, sleep
+        self.say, self.window_back = say or (lambda line: print(line, flush=True)), window_back
+        self.inner, self.problem, self.shape, self.pressed = None, None, (720, 1280, 3), None
 
     def hold(self, problem: Problem) -> bool:
         if self.problem is None:
             self.problem = problem
         return False
 
+    def ready(self) -> Look | None:
+        """The window at this look, when it can take a screencap or an input; None, the problem held, when not."""
+        look = self.windows.look(self.hwnd)
+        if (p := trouble(look)) is not None:
+            self.hold(p)
+            return None
+        return look
+
     def usable(self) -> bool:
-        p = trouble(self.windows.look(self.hwnd))
-        return True if p is None else self.hold(p)
+        return self.ready() is not None
+
+    def press(self, x: int, y: int, look: Look, start: bool = False) -> None:
+        """A touch at x, y printed; the start of a gesture (or a move with none seen) notes the window rect it must be
+        back at after the release."""
+        if start or self.pressed is None:
+            self.pressed = look.rect
+        self.say(touch_line(x, y, look))
+
+    def back(self, look: Look) -> bool:
+        """After a release (D6): BACK_AFTER, inactive, and the window where it was at the press (at this look when no
+        press was seen); a window gone holds its problem, one elsewhere PcInputFailed."""
+        before, self.pressed = self.pressed or look.rect, None
+        self.sleep(BACK_AFTER)
+        self.inactive()
+        now = self.windows.look(self.hwnd)
+        if now is None:
+            return self.hold(trouble(None))
+        if now.rect != before:
+            return self.hold(Problem("PcInputFailed", {}, f"the game's window did not come back after an input: "
+                                                          f"{at(before)} -> {at(now.rect)}"))
+        return True
+
+    def released(self, job, look: Look) -> bool:
+        """A release sent: the window put back whether or not the inner controller took it."""
+        taken = self.done(job)
+        if not self.window_back:
+            return taken
+        return self.back(look) and taken
 
     def done(self, job) -> bool:
         """An input the inner controller took; one it did not holds PcInputFailed."""
@@ -183,20 +248,37 @@ class Controller:
         self.shape = image.shape
         return image
 
+    # MaaFramework splits a click and a swipe into touch_down, touch_move and touch_up for a custom controller
+    # (CustomController.get_features: UseMouseDownAndUpInsteadOfClick); click and swipe answer a direct call
     def click(self, x: int, y: int) -> bool:
-        return self.usable() and self.done(self.inner.post_click(x, y))
+        if (look := self.ready()) is None:
+            return False
+        self.press(x, y, look, start=True)
+        return self.released(self.inner.post_click(x, y), look)
 
     def swipe(self, x1: int, y1: int, x2: int, y2: int, duration: int) -> bool:
-        return self.usable() and self.done(self.inner.post_swipe(x1, y1, x2, y2, duration))
+        if (look := self.ready()) is None:
+            return False
+        self.press(x1, y1, look, start=True)
+        self.say(touch_line(x2, y2, look))
+        return self.released(self.inner.post_swipe(x1, y1, x2, y2, duration), look)
 
     def touch_down(self, contact: int, x: int, y: int, pressure: int) -> bool:
-        return self.usable() and self.done(self.inner.post_touch_down(x, y, contact, pressure))
+        if (look := self.ready()) is None:
+            return False
+        self.press(x, y, look, start=True)
+        return self.done(self.inner.post_touch_down(x, y, contact, pressure))
 
     def touch_move(self, contact: int, x: int, y: int, pressure: int) -> bool:
-        return self.usable() and self.done(self.inner.post_touch_move(x, y, contact, pressure))
+        if (look := self.ready()) is None:
+            return False
+        self.press(x, y, look)
+        return self.done(self.inner.post_touch_move(x, y, contact, pressure))
 
     def touch_up(self, contact: int) -> bool:
-        return self.usable() and self.done(self.inner.post_touch_up(contact))
+        if (look := self.ready()) is None:
+            return False
+        return self.released(self.inner.post_touch_up(contact), look)
 
     def click_key(self, keycode: int) -> bool:
         return keycode in KEYS and self.usable() and self.done(self.inner.post_click_key(KEYS[keycode]))

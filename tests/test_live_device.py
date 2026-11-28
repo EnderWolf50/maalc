@@ -285,25 +285,41 @@ def test_commands_after_plan_run_once_it_ends(tmp_path, monkeypatch):
 # is looked at or sent anything
 class PcCtl:
     """MaaFramework's custom controller over runner/pc.py's Controller, as runner/pc_controller.py makes it: post_*
-    answer through its callbacks."""
+    answer through its callbacks, a click and a swipe as touches and a key as down and up, as MaaFramework splits them
+    for a custom controller (tests/test_pc_controller.py sees it do so). The inner controller is made with a run's
+    methods (runner/pc.py input_controller); `said` the touch lines."""
 
     def __init__(self, hwnd, windows):
         from test_live_pc_shots import FakeCtl as Inner
 
         from runner import pc
 
-        self.inner_ctl = Inner()
-        self.pc = pc.Controller(hwnd, windows, inner=lambda h: pc.win32_controller(h, make=lambda *a: self.inner_ctl))
+        self.inner_ctl, self.said = Inner(), []
+        self.pc = pc.Controller(hwnd, windows, inner=lambda h: pc.input_controller(h, make=lambda *a: self.inner_ctl),
+                                sleep=lambda s: None, say=self.said.append)
 
     @property
     def problem(self):
         return self.pc.problem
 
+    @staticmethod
+    def job(ok):
+        return SimpleNamespace(wait=lambda: SimpleNamespace(succeeded=ok))
+
     def post_connection(self):
-        return SimpleNamespace(wait=lambda: SimpleNamespace(succeeded=self.pc.connect()))
+        return self.job(self.pc.connect())
 
     def post_screencap(self):
         return Job(self.pc.screencap())
+
+    def post_click(self, x, y):
+        return self.job(self.pc.touch_down(0, x, y, 1) and self.pc.touch_up(0))
+
+    def post_swipe(self, x1, y1, x2, y2, ms):
+        return self.job(self.pc.touch_down(0, x1, y1, 1) and self.pc.touch_move(0, x2, y2, 1) and self.pc.touch_up(0))
+
+    def post_click_key(self, key):
+        return self.job(self.pc.key_down(key) and self.pc.key_up(key))
 
 
 def pc_desk(**state):
@@ -325,13 +341,11 @@ def test_a_pc_command_without_the_emulator_lane_touches_no_window(tmp_path, monk
 
 
 @pytest.mark.parametrize("argv, why", [
-    (["tap", "1", "2"], "#946"), (["press", "1", "2"], "#946"), (["key", "4"], "#946"),
     (["start"], "#948"), (["restart"], "#948"),
     (["freeze", "--log", "run.log", "--fire", "x", "--pid", "9"], "would wait until the bot ended"),
 ])
 def test_a_command_the_pc_window_cannot_take_yet_is_refused_with_why(tmp_path, monkeypatch, capsys, argv, why):
-    # the PC window controller takes no input in this version (D6), starting the game is #948's, and a freeze would
-    # wait behind the bot's ticket, which holds the lane
+    # starting the game is #948's, and a freeze would wait behind the bot's ticket, which holds the lane
     from test_live_pc_shots import hold_lane
 
     hold_lane(tmp_path, monkeypatch)
@@ -350,6 +364,53 @@ def test_a_pc_shot_goes_through_the_pc_window_controller(tmp_path, monkeypatch):
     dv.main(["--device", "pc", "shot", str(tmp_path / "s.png")])
     assert Image.open(tmp_path / "s.png").size == (1920, 1080)  # the fake inner's frame; MaaFramework scales a real one
     assert [c[0] for c in made[0].inner_ctl.calls] == ["raw", "connection", "screencap"]
+
+
+def pc_input(tmp_path, monkeypatch, argv, desk=None):
+    """device.py's command argv on the PC window, under the lane: the PC window controller made of it."""
+    from test_live_pc_shots import hold_lane
+
+    hold_lane(tmp_path, monkeypatch)
+    made = []
+    monkeypatch.setattr(dv, "connect_pc", lambda: made.append(dv.connect_pc_on(desk or pc_desk(), PcCtl)) or made[0])
+    dv.main(["--device", "pc", *argv])
+    return made[0]
+
+
+def test_a_pc_tap_goes_through_the_pc_window_controller_and_the_window_goes_back(tmp_path, monkeypatch):
+    # #946: a press, a release, then inactive, at the window's own pixels; the touch printed for the evidence (D7)
+    ctl = pc_input(tmp_path, monkeypatch, ["tap", "960", "540"])
+    assert ctl.inner_ctl.calls[0] == ("raw", True)
+    assert ctl.inner_ctl.calls[2:] == [("post_touch_down", 960, 540, 0, 1), ("post_touch_up", 0), ("inactive",)]
+    assert ctl.said == ["x: 960, y: 540, width: 1920, height: 1080"] and ctl.problem is None
+
+
+def test_a_pc_press_holds_the_point_and_the_window_goes_back_after_it(tmp_path, monkeypatch):
+    press = pc_input(tmp_path, monkeypatch, ["press", "100", "200", "--hold", "0"])
+    assert [c[0] for c in press.inner_ctl.calls[2:]] == ["post_touch_down", "post_touch_move", "post_touch_up", "inactive"]
+
+
+def test_the_back_key_on_the_pc_window_is_esc(tmp_path, monkeypatch):
+    key = pc_input(tmp_path, monkeypatch, ["key", "4"])
+    assert key.inner_ctl.calls[2:] == [("post_key_down", 27), ("post_key_up", 27)]
+
+
+def test_a_pc_tap_whose_window_did_not_come_back_is_a_stop_with_why(tmp_path, monkeypatch):
+    from test_live_pc_shots import Job as Done
+
+    desk = pc_desk()
+
+    def moved(*args):
+        desk.set(0x1234, rect=(300, 200, 1936, 1119))
+        return Done()
+    real = PcCtl.__init__
+
+    def init(self, hwnd, windows):
+        real(self, hwnd, windows)
+        self.inner_ctl.post_touch_down = moved
+    monkeypatch.setattr(PcCtl, "__init__", init)
+    with pytest.raises(SystemExit, match="stop: the game's window did not come back after an input"):
+        pc_input(tmp_path, monkeypatch, ["tap", "960", "540"], desk)
 
 
 def test_a_minimized_pc_window_is_not_connected_to(monkeypatch):

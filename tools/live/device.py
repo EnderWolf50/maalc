@@ -20,10 +20,11 @@ first (the maalc-live-test skill); these commands act on the user's game account
 `--device pc` acts on the PC client's window instead (#949), through the PC window controller (runner/pc.py), whose
 screenshots MaaFramework scales to 1280x720 as the emulator's. The window is the emulator lane's (the same account,
 spec #922 D14): the command runs as `queue.py run --resource emulator --name <task> -- ...` and refuses otherwise, as
-tools/live/pc_shots.py does. `shot` works; a shot of a window gone or minimized, or a black one, is not saved. This
-version's controller has no input (mouse and keyboard Null, D6; the input is #946's) and does not start the game
-(#948's): `tap`, `press`, `key`, `start` and `restart` are refused. So is `freeze`, for now: it runs beside the bot,
-whose own ticket holds the lane, so its ticket would wait until the bot ended.
+tools/live/pc_shots.py does. `shot` works; a shot of a window gone or minimized, or a black one, is not saved. `tap`,
+`press` and `key` go through the controller's background input (#946: PostMessageWithWindowPos, the window back in
+place after each release, back as Esc); a tap or key the window did not take, or a window not back in place, is a
+`stop` with why. The controller does not start the game (#948's): `start` and `restart` are refused. So is `freeze`,
+for now: it runs beside the bot, whose own ticket holds the lane, so its ticket would wait until the bot ended.
 
 **freeze** waits for a line of the bot's run.log matching `--fire` (after one matching `--arm`, when given),
 suspends every process under `--pid` (the `bot.py run` pid the detach printed) except an adb server (below), then runs the commands written
@@ -60,14 +61,11 @@ if str(TOOLS) not in sys.path:  # run as a script, `live` is not importable unti
 
 GAME = "com.ProjectMoon.LimbusCompany"
 DEVICES = ("emulator", "pc")  # --device: the MuMu instance at --port, or the PC client's window (#949)
-NO_INPUT = ("the PC window controller takes no input in this version (mouse and keyboard Null, spec #922 D6); "
-            "its input comes with #946")
 NO_START = "starting and stopping the game is off for the PC client until #948"
 NO_FREEZE = ("a freeze runs beside the bot, and on the PC window the bot's own ticket holds the emulator lane, so the "
              "freeze's would wait until the bot ended: not supported on the PC window yet")
 # why a command cannot act on the PC window, by its name
-PC_REFUSED = {"tap": NO_INPUT, "press": NO_INPUT, "key": NO_INPUT, "start": NO_START, "restart": NO_START,
-              "freeze": NO_FREEZE}
+PC_REFUSED = {"start": NO_START, "restart": NO_START, "freeze": NO_FREEZE}
 
 
 def add_device(ap) -> None:
@@ -105,7 +103,7 @@ def connect_pc_on(windows, controller):
 
 def connect_pc():
     """The PC window controller (runner/pc_controller.py) of the game's window, as a run has it: background screencap,
-    mouse and keyboard Null."""
+    #943's input (runner/pc.py MOUSE, KEYBOARD)."""
     from live import pc_shots  # puts the repo, runner/'s, on the path
     from runner.pc_controller import PcController
 
@@ -127,6 +125,15 @@ def connect(port: int):
     ctl = AdbController(d.adb_path, d.address, d.screencap_methods, d.input_methods, d.config)
     ctl.post_connection().wait()
     return ctl
+
+
+def stopped(ctl) -> None:
+    """After an input: SystemExit with why when the PC window controller holds a problem (the window did not take it,
+    is not back in place, is gone or minimized); nothing on the emulator's controller."""
+    if getattr(ctl, "problem", None) is not None:
+        from live import pc_shots
+
+        sys.exit(f"stop: {pc_shots.explain(ctl.problem)}")
 
 
 def shot(ctl, out) -> np.ndarray:
@@ -367,6 +374,7 @@ def main(argv=None) -> None:
             press(ctl, a.x, a.y, a.hold)
         else:
             ctl.post_click_key(a.code).wait()
+        stopped(ctl)
         if a.shot:
             time.sleep(a.wait)
             shot(ctl, a.shot)

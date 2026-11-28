@@ -5,10 +5,10 @@ from __future__ import annotations
 
 from maa.controller import CustomController
 
-from runner.pc import Controller, win32_controller
+from runner.pc import Controller, input_controller
 
 
 class PcController(Controller, CustomController):
-    def __init__(self, hwnd, windows, inner=win32_controller):
+    def __init__(self, hwnd, windows, inner=input_controller, **options):
         CustomController.__init__(self)
-        Controller.__init__(self, hwnd, windows, inner)
+        Controller.__init__(self, hwnd, windows, inner, **options)

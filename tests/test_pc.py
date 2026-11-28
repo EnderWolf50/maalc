@@ -1,15 +1,17 @@
-"""The PC client (#940, spec #922 D3-D6, D10, D17) driven offline: the runner on its fake MaaFramework (test_runner's
+"""The PC client (#940, #946, spec #922 D3-D7, D10, D17) driven offline: the runner on its fake MaaFramework (test_runner's
 World) with a fake desk of windows and a fake inner controller; no real window is looked at or sent anything. The PC
 window controller on the real MaaFramework, wrapped around a game model, is tests/test_pc_controller.py."""
 
 from types import SimpleNamespace
 
+import maa.controller
 import numpy as np
 import pytest
 from maa.define import MaaWin32InputMethodEnum, MaaWin32ScreencapMethodEnum
 from recovery import GAME, focused_package
 from test_runner import TWO, Run, World
 
+from live import evidence
 from runner import pc, protocol
 
 HWND = 0x1234
@@ -79,6 +81,9 @@ class Inner:
     def __init__(self, takes=True, size=(1080, 1920)):
         self.calls, self.takes, self.size = [], takes, size
 
+    def sleep(self, s):
+        self.calls.append(("sleep", s))
+
     def post_connection(self):
         self.calls.append("connect")
         return Done()
@@ -119,11 +124,44 @@ class Inner:
         return self._input("inactive")
 
     def inputs(self):
-        return [c for c in self.calls if c not in ("connect", "screencap")]
+        return [c for c in self.calls if c not in ("connect", "screencap") and c[0] != "sleep"]
+
+
+class Moving(Inner):
+    """A WithWindowPos inner controller: a press moves the window under the cursor (by 300,200), and inactive puts it
+    back unless `stays`."""
+
+    def __init__(self, desk, stays=False, **kw):
+        super().__init__(**kw)
+        self.desk, self.stays, self.at = desk, stays, None
+
+    def move(self):
+        rect = self.desk.look(HWND).rect
+        self.at = rect
+        self.desk.set(HWND, rect=(rect[0] + 300, rect[1] + 200, *rect[2:]))
+
+    def post_touch_down(self, x, y, contact, pressure):
+        self.move()
+        return super().post_touch_down(x, y, contact, pressure)
+
+    def post_click(self, x, y):
+        self.move()
+        return super().post_click(x, y)
+
+    def post_inactive(self):
+        if self.at is not None and not self.stays:
+            self.desk.set(HWND, rect=self.at)
+        return super().post_inactive()
 
 
 class Pc(pc.Controller):
-    """The PC window controller as the runner's fake MaaFramework hands it out: its connect as a job."""
+    """The PC window controller as the runner's fake MaaFramework hands it out: its connect as a job; its sleeps go to
+    the inner controller's calls when it notes them (else nowhere), and the touches it prints to `said`."""
+
+    def __init__(self, hwnd, windows, inner=lambda h: Inner()):
+        self.said = []
+        super().__init__(hwnd, windows, inner=inner, sleep=lambda s: getattr(self.inner, "sleep", id)(s),
+                         say=self.said.append)
 
     def post_connection(self):
         return Done(self.connect())
@@ -306,12 +344,124 @@ def test_the_first_problem_is_the_one_held():
 
 
 # what MaaFramework says, and what the inner controller gets (D4)
-def test_touches_go_to_the_inner_controller_at_the_same_coordinates():
+def test_touches_go_to_the_inner_controller_at_the_same_coordinates_and_each_release_puts_the_window_back():
     inner = Inner()
     ctl = connected(Desk(game()), inner)
     assert ctl.touch_down(0, 960, 540, 1) and ctl.touch_move(0, 1000, 560, 1) and ctl.touch_up(0)
     assert ctl.click(10, 20) and ctl.swipe(1, 2, 3, 4, 300)
-    assert inner.inputs() == [("down", 960, 540), ("move", 1000, 560), ("up",), ("click", 10, 20), ("swipe", 1, 2, 3, 4, 300)]
+    back = [("sleep", 0.05), ("inactive",)]
+    assert inner.calls[1:] == [("down", 960, 540), ("move", 1000, 560), ("up",), *back, ("click", 10, 20), *back,
+                               ("swipe", 1, 2, 3, 4, 300), *back]
+    assert ctl.problem is None
+
+
+# the run's input (D6, #946): #943's methods, the window put back after each release, each touch printed (D7)
+def test_a_runs_inner_controller_takes_the_methods_943_selected():
+    made = []
+    pc.input_controller(HWND, make=lambda *a: made.append(a) or SimpleNamespace(set_screenshot_use_raw_size=lambda on: None))
+    assert made == [(HWND, MaaWin32ScreencapMethodEnum.Background, MaaWin32InputMethodEnum.PostMessageWithWindowPos,
+                     MaaWin32InputMethodEnum.PostMessage)]
+    assert pc.MOUSE not in pc.FORBIDDEN.values() and pc.KEYBOARD not in pc.FORBIDDEN.values()
+
+
+def test_the_pc_window_controller_makes_that_inner_controller_unless_told_otherwise(monkeypatch):
+    # what runner/framework.py makes: no inner given; MaaFramework's Win32Controller stood in for
+    made = []
+    monkeypatch.setattr(maa.controller, "Win32Controller", lambda *a: made.append(a) or SimpleNamespace(
+        set_screenshot_use_raw_size=lambda on: None, post_connection=lambda: Done()))
+    assert pc.Controller(HWND, Desk(game())).connect()
+    assert made == [(HWND, pc.BACKGROUND, pc.MOUSE, pc.KEYBOARD)]
+
+
+def test_a_window_back_where_it_was_after_the_release_lets_the_run_go_on():
+    desk = Desk(game())
+    inner = Moving(desk)
+    ctl = connected(desk, inner)
+    assert ctl.touch_down(0, 960, 540, 1) and desk.look(HWND).rect != FULL_HD  # moved under the cursor
+    assert ctl.touch_move(0, 980, 560, 1) and ctl.touch_up(0)
+    assert desk.look(HWND).rect == FULL_HD and ctl.problem is None
+    assert inner.calls[-3:] == [("up",), ("sleep", 0.05), ("inactive",)]  # 50 ms, then inactive
+
+
+@pytest.mark.parametrize("gesture", ["touch", "click"])
+def test_a_window_not_back_after_the_release_holds_the_input_problem(gesture):
+    desk = Desk(game())
+    ctl = connected(desk, Moving(desk, stays=True))
+    if gesture == "touch":
+        assert ctl.touch_down(0, 960, 540, 1)
+        assert not ctl.touch_up(0)
+    else:
+        assert not ctl.click(960, 540)
+    assert ctl.problem == pc.Problem("PcInputFailed", {}, "the game's window did not come back after an input: "
+                                                         "0,0 1936x1119 -> 300,200 1936x1119")
+
+
+def test_a_window_gone_by_the_release_holds_that_problem():
+    desk = Desk(game())
+    inner = Inner()
+    ctl = connected(desk, inner)
+    assert ctl.touch_down(0, 960, 540, 1)
+    inner.post_touch_up = lambda contact: desk.gone(HWND) or Done()
+    assert not ctl.touch_up(0) and ctl.problem.code == "PcWindowGone"
+
+
+def test_a_release_the_inner_controller_did_not_take_still_puts_the_window_back():
+    desk = Desk(game())
+    inner = Moving(desk, takes=False)
+    ctl = connected(desk, inner)
+    assert not ctl.touch_down(0, 960, 540, 1) and not ctl.touch_up(0)
+    assert ("inactive",) in inner.calls and desk.look(HWND).rect == FULL_HD
+    assert ctl.problem == pc.Problem("PcInputFailed", {}, "the game's window did not take an input")
+
+
+def test_a_window_not_back_after_a_tap_stops_the_run_and_cancels_the_rest(tmp_path):
+    # the bot's tap reaches the controller as a press and a release (MaaFramework's custom controller features)
+    desk = Desk(game())
+    inner, shots = Moving(desk, stays=True), []
+
+    class Tapping(Pc):
+        def screencap(self):
+            shots.append(1)
+            if len(shots) == 3:
+                self.touch_down(0, 960, 540, 1)
+                self.touch_up(0)
+            return super().screencap()
+
+    def make(hwnd, windows):
+        world.pc = Tapping(hwnd, windows, inner=lambda h: inner)
+        return world.pc
+    world = World({"MirrorDungeon": (100, "succeeded"), "ExpLuxcavation": (2, "succeeded")}, desk=desk, make_pc=make)
+    run = start(tmp_path, world)
+    assert run.result == "failed"
+    message = "the game's window did not come back after an input: 0,0 1936x1119 -> 300,200 1936x1119"
+    (error,) = run.of("error")
+    assert (error["kind"], error["message"]) == ("device_lost", message)
+    assert run.codes() == [(0, "failed", "PcInputFailed", {}), (1, "cancelled", "PcInputFailed", {})]
+
+
+def test_each_touch_is_printed_as_the_emulators_console_prints_it_and_the_evidence_tool_reads_it():
+    # D7: a tap is one line at the press, a swipe one line a point; evidence.py takes them from the run log as it does
+    # the emulator's (a burst under 0.25 s apart is one swipe)
+    ctl = connected(Desk(game()))
+    ctl.touch_down(0, 900, 500, 1)
+    ctl.touch_up(0)
+    for i, y in enumerate((300, 340, 380)):
+        (ctl.touch_down if i == 0 else ctl.touch_move)(0, 1200, y, 1)
+    ctl.touch_up(0)
+    assert ctl.said == ["x: 900, y: 500, width: 1920, height: 1080", "x: 1200, y: 300, width: 1920, height: 1080",
+                        "x: 1200, y: 340, width: 1920, height: 1080", "x: 1200, y: 380, width: 1920, height: 1080"]
+    stamps = ["12:00:01.000", "12:00:03.000", "12:00:03.010", "12:00:03.020"]
+    log = evidence.parse_log([f"{t} {line}" for t, line in zip(stamps, ctl.said)])
+    assert evidence.touches(log, 0, 86400) == {"space": [1920, 1080], "pointer": "touch", "events": [
+        {"t": "12:00:01.000", "kind": "tap", "x": 900, "y": 500},
+        {"t": "12:00:03.000", "kind": "swipe", "x": 1200, "y": 300, "x2": 1200, "y2": 380, "ms": 20}]}
+
+
+def test_the_controller_prints_touches_to_the_console_by_default(capsys):
+    # the runner reads its own console as log lines (runner/cli.py take_stdout): print is where the line goes
+    ctl = pc.Controller(HWND, Desk(game()), inner=lambda h: Inner(), sleep=lambda s: None)
+    assert ctl.connect() and ctl.touch_down(0, 5, 6, 1)
+    assert capsys.readouterr().out == "x: 5, y: 6, width: 1920, height: 1080\n"
 
 
 def test_back_is_esc_and_another_key_is_refused():
@@ -319,7 +469,8 @@ def test_back_is_esc_and_another_key_is_refused():
     ctl = connected(Desk(game()), inner)
     assert ctl.key_down(4) and ctl.key_up(4) and ctl.click_key(4)
     assert not ctl.key_down(66) and not ctl.click_key(3) and not ctl.input_text("hello")
-    assert inner.inputs() == [("kd", 27), ("ku", 27), ("key", 27)] and ctl.problem is None
+    assert inner.inputs() == [("kd", 27), ("ku", 27), ("key", 27)] and ctl.problem is None  # a key moves no window
+    assert ctl.said == []
 
 
 def test_dumpsys_window_says_the_game_has_the_focus_while_its_window_is_there_and_none_once_it_is_gone():
@@ -351,7 +502,7 @@ def test_the_controller_says_it_is_the_pc():
     assert Pc(HWND, Desk(game())).get_custom_info() == {"device": "pc"}
 
 
-# no input (D6)
+# the screenshot tools' inner controller: no input (D6)
 def test_the_inner_controller_is_the_background_win32_controller_with_mouse_and_keyboard_null():
     made = []
 

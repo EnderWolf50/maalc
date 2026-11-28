@@ -217,11 +217,37 @@ def test_the_entry_page_before_any_give_up_is_no_run_to_end():
     assert game.run() == 1 and game.taps == []
 
 
-def test_giving_up_on_the_pc_window_is_refused_with_why_before_any_window_is_looked_at(tmp_path, monkeypatch, capsys):
-    # #949: it taps the game, and the PC window controller takes no input in this version (spec #922 D6, until #946)
-    from live import device
+def test_giving_up_on_the_pc_window_without_the_emulator_lane_looks_at_no_window(tmp_path, monkeypatch, capsys):
+    # #949, spec #922 D14: the PC window is the emulator lane's
+    from live import device, queue
 
+    monkeypatch.delenv(queue.TICKET_ENV, raising=False)
     monkeypatch.setattr(device, "connect", lambda port: pytest.fail("the emulator was connected to"))
     monkeypatch.setattr(device, "connect_pc", lambda: pytest.fail("a window was looked at"))
     assert gu.main(["--device", "pc", "run", "--out", str(tmp_path)]) == 1
-    assert "refused" in (out := capsys.readouterr().out) and "#946" in out
+    assert "refused" in (out := capsys.readouterr().out) and "emulator lane" in out
+
+
+def test_giving_up_on_the_pc_window_taps_through_the_pc_window_controller(tmp_path, monkeypatch):
+    # #946: the PC window controller takes input, so `run` gives up on the PC window as on the emulator
+    from test_live_pc_shots import hold_lane
+
+    from live import device
+
+    hold_lane(tmp_path, monkeypatch)
+    taps, ctl = [], type("Ctl", (), {"post_click": lambda self, x, y: taps.append((x, y)) or Job()})()
+    monkeypatch.setattr(device, "connect", lambda port: pytest.fail("the emulator was connected to"))
+    monkeypatch.setattr(device, "connect_pc", lambda: ctl)
+    monkeypatch.setattr(gu, "tasker", lambda controller, resource: controller)
+
+    def give_up(look, tap, shot, key, timeout, say):
+        tap(640, 360)
+        return 0
+    monkeypatch.setattr(gu, "give_up", give_up)
+    assert gu.main(["--device", "pc", "run", "--out", str(tmp_path / "out")]) == 0
+    assert taps == [(640, 360)]
+
+
+class Job:
+    def wait(self):
+        return self
