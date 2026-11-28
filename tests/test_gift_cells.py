@@ -200,6 +200,15 @@ GET_WINDOWS = {"GiftGet": 9005, "GiftGetOverMap": 9014, "GiftSearchGet": 9843}  
 STARTED = time.perf_counter()
 
 
+def cpu_name():
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"HARDWARE\DESCRIPTION\System\CentralProcessor\0") as key:
+            return winreg.QueryValueEx(key, "ProcessorNameString")[0].strip()
+    except (ImportError, OSError):
+        return "unknown"
+
+
 def stage(what):
     """The child's progress on stderr, seconds since it started (#964)."""
     print(f"[child {time.perf_counter() - STARTED:6.1f} s] {what}", file=sys.stderr, flush=True)
@@ -317,8 +326,7 @@ def child():
             stage("probe ended")
             return True
 
-    if os.environ.get("GITHUB_ACTIONS") == "true":
-        stage(f"runner CPU: {os.environ.get('GIFT_CELLS_RUNNER_CPU') or 'unknown'}, image: {os.environ.get('ImageVersion') or 'unknown'}")
+    stage(f"CPU: {cpu_name()}, runner image: {os.environ.get('ImageVersion') or 'none'}")
     stage("loading the resource")
     resource.post_bundle(ROOT / "assets" / "resource" / "base").wait()
     stage("resource loaded")
@@ -338,15 +346,9 @@ def test_a_stage_line_says_the_seconds_since_the_child_started(capsys):
 
 @pytest.fixture(scope="module")
 def read(record_testsuite_property):
-    def record_child_stderr(stderr):
-        # A later pytest-timeout can exit the shard before pytest writes JUnit.
-        if report_path := os.environ.get("GIFT_CELLS_STDERR_PATH"):
-            Path(report_path).write_text(stderr, encoding="utf-8", newline="\n")
-        record_testsuite_property("gift_cells_child_stderr", stderr)
-
     env = {**os.environ, "PYTHONPATH": os.pathsep.join([str(ROOT / "agent"), str(ROOT / "tests")])}
     done = run_script([sys.executable, "-X", "faulthandler", __file__], cwd=ROOT, env=env,
-                      on_stderr=record_child_stderr)
+                      on_stderr=lambda err: record_testsuite_property("gift_cells_child_stderr", err))
     assert done.returncode == 0, f"exit {done.returncode}\nstdout ends: {done.stdout[-1500:]}\nstderr ends: {done.stderr[-8000:]}"
     out = json.loads(done.stdout.strip().splitlines()[-1])
     assert "error" not in out, out["error"]
