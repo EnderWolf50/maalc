@@ -22,8 +22,8 @@ screenshots MaaFramework scales to 1280x720 as the emulator's. The window is the
 spec #922 D14): the command runs as `queue.py run --resource emulator --name <task> -- ...` and refuses otherwise, as
 tools/live/pc_shots.py does. `shot` works; a shot of a window gone or minimized, or a black one, is not saved. `tap`,
 `press` and `key` go through the controller's background input (#946: PostMessageWithWindowPos, the window back in
-place after each release, back as Esc; another key is refused); a tap or key the window did not take, or a window not back in place, is a
-`stop` with why. The controller does not start the game (#948's): `start` and `restart` are refused. So is `freeze`,
+place after each release, back as Esc; another key is refused); a tap or key the window did not take, or a window not
+back in place, is a `stop` with why. The controller does not start the game (#948's): `start` and `restart` are refused. So is `freeze`,
 for now: it runs beside the bot, whose own ticket holds the lane, so its ticket would wait until the bot ended.
 
 **freeze** waits for a line of the bot's run.log matching `--fire` (after one matching `--arm`, when given),
@@ -85,7 +85,7 @@ def pc_refused(cannot: str | None = None, say=print) -> bool:
     return True
 
 
-def pc_no_key(code: int) -> str | None:
+def pc_key_refusal(code: int) -> str | None:
     """Why the PC window cannot take the Android key `code`, or None: the controller has a Windows key only for back
     (runner/pc.py KEYS), and sends nothing for another."""
     from live import pc_shots  # noqa: F401  puts the repo, runner/'s, on the path
@@ -167,25 +167,38 @@ def check_window(ctl) -> None:
         raise Unusable(why)
 
 
-def exit_on_problem(ctl) -> None:
-    """After an input or a look: SystemExit `stop: <why>` when the PC window controller holds a problem."""
+def or_exit(call, *args):
+    """call(*args); a PC window that cannot be used (Unusable) a SystemExit `stop: <why>`."""
     try:
-        check_window(ctl)
+        return call(*args)
     except Unusable as e:
         sys.exit(f"stop: {e}")
 
 
-def save_shot(ctl, out) -> np.ndarray:
-    """Save a screenshot; returns it as MaaFramework hands it out (BGR). Unusable, nothing saved, when the PC window
-    controller's guard held a problem and answered black, or its screencap is black."""
-    img = ctl.post_screencap().wait().get()
+def exit_on_problem(ctl) -> None:
+    """After an input or a look: SystemExit `stop: <why>` when the PC window controller holds a problem."""
+    or_exit(check_window, ctl)
+
+
+def check_frame(ctl, img) -> np.ndarray:
+    """A screencap of the PC window controller, or Unusable when its guard held a problem and answered black or the
+    frame is black anyway (a minimize between its look and the screencap); any frame of the emulator's controller."""
     if hasattr(ctl, "problem"):  # the PC window controller
+        check_window(ctl)
         from live import pc_shots
 
-        if ctl.problem is not None:
-            raise Unusable(f"{pc_shots.explain(ctl.problem)}; no screenshot saved")
         if not isinstance(img, np.ndarray) or img.ndim != 3 or img.max() <= pc_shots.BLACK:
-            raise Unusable("the screencap of the game's window gave no image or a black one; no screenshot saved")
+            raise Unusable("the screencap of the game's window gave no image or a black one")
+    return img
+
+
+def save_shot(ctl, out) -> np.ndarray:
+    """Save a screenshot; returns it as MaaFramework hands it out (BGR). Unusable, nothing saved, on a PC window that
+    cannot be used (check_frame)."""
+    try:
+        img = check_frame(ctl, ctl.post_screencap().wait().get())
+    except Unusable as e:
+        raise Unusable(f"{e}; no screenshot saved") from None
     Image.fromarray(img[..., ::-1]).save(out)
     print("saved", out, flush=True)
     return img
@@ -193,10 +206,7 @@ def save_shot(ctl, out) -> np.ndarray:
 
 def shot(ctl, out) -> np.ndarray:
     """save_shot, a PC window that cannot be used a SystemExit `stop: <why>`."""
-    try:
-        return save_shot(ctl, out)
-    except Unusable as e:
-        sys.exit(f"stop: {e}")
+    return or_exit(save_shot, ctl, out)
 
 
 PLAN_LIMIT = 120.0  # s `plan` waits when no time is given
@@ -408,7 +418,7 @@ def main(argv=None) -> None:
     a = ap.parse_args(argv)
     command = a.command
     if a.device == "pc":
-        if pc_refused(PC_REFUSED.get(command) or (pc_no_key(a.code) if command == "key" else None)):
+        if pc_refused(PC_REFUSED.get(command) or (pc_key_refusal(a.code) if command == "key" else None)):
             sys.exit(1)
         ctl = connect_pc(takes_input=command in ("tap", "press", "key"))
     else:

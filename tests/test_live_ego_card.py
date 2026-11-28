@@ -145,6 +145,27 @@ def test_a_pc_window_that_turns_unusable_stops_the_open_at_the_next_grab_with_wh
     assert grabs == []
 
 
+def test_a_black_frame_of_the_pc_window_stops_the_open_with_why_though_no_problem_is_held(tmp_path, monkeypatch):
+    # a minimize between the controller's look and its screencap (runner/pc.py: a known gap) gives black, no problem
+    import numpy as np
+    import pytest
+    from test_live_pc_shots import Job, hold_lane
+
+    from live import device
+
+    hold_lane(tmp_path, monkeypatch)
+
+    class Ctl:
+        problem = None
+
+        def post_screencap(self):
+            return Job(np.zeros((720, 1280, 3), np.uint8))
+    monkeypatch.setattr(device, "connect_pc", lambda takes_input=False: Ctl())
+    monkeypatch.setattr(ec, "open_card", lambda grab, *rest: grab() is None)
+    with pytest.raises(SystemExit, match="stop: the screencap of the game's window gave no image or a black one"):
+        ec.main(["--device", "pc", "open", "--slot", "0", "--out", str(tmp_path / "out")])
+
+
 def test_a_press_the_pc_window_did_not_take_stops_the_open_with_why(tmp_path, monkeypatch):
     import pytest
 

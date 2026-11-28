@@ -183,18 +183,16 @@ def main(argv=None) -> int:
         return 0
     if a.device == "pc" and device.pc_refused():
         return 1
-    from live.device import connect_device, exit_on_problem, press, stamp
+    from live.device import check_frame, connect_device, exit_on_problem, or_exit, press, stamp
 
     ctl = connect_device(a)
     a.out.mkdir(parents=True, exist_ok=True)
 
-    def shot(name, image):
+    def shot(name, image):  # a frame grab() let through
         cv2.imwrite(str(a.out / f"{stamp()}-{name}.png"), image)
 
-    def grab():
-        image = ctl.post_screencap().wait().get()
-        exit_on_problem(ctl)  # the PC window's black frame of a window gone or minimized reads as no card
-        return image
+    def grab():  # a black frame of the PC window reads as no card: it stops the open instead
+        return or_exit(check_frame, ctl, ctl.post_screencap().wait().get())
 
     return open_card(grab, lambda x, y, s: (press(ctl, x, y, s), exit_on_problem(ctl)),
                      lambda line: print(stamp(), line, flush=True), a.slot, a.hold, a.attempts, a.timeout, shot)
