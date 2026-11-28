@@ -5,7 +5,8 @@ from pathlib import Path
 
 import hub_text
 
-PIPELINE = Path(__file__).resolve().parent.parent / "assets/resource/base/pipeline"
+ROOT = Path(__file__).resolve().parent.parent
+PIPELINE = ROOT / "assets/resource/base/pipeline"
 
 
 def load_nodes(pattern="*.json", folder=PIPELINE):
@@ -14,6 +15,13 @@ def load_nodes(pattern="*.json", folder=PIPELINE):
         lines = path.read_text(encoding="utf-8").splitlines()
         nodes |= json.loads("\n".join(ln for ln in lines if not ln.strip().startswith("//")))
     return nodes
+
+
+def config_cases() -> dict[str, list[str]]:
+    """image -> the nodes maatools.config.mts expects to hit on it."""
+    lines = (ROOT / "maatools.config.mts").read_text(encoding="utf-8").splitlines()
+    text = "\n".join(ln for ln in lines if not ln.strip().startswith("//"))
+    return {m[1]: re.findall(r"'(\w+)'", m[2]) for m in re.finditer(r"\['([\w.]+\.png)', \[(.*?)\]\]", text)}
 
 
 def hub_entries(nodes, name):
@@ -96,7 +104,8 @@ def test_go_home_reads_its_popups_through_home_text_and_no_next_list_batches_ocr
     hub = strip(nodes["GoHome"]["next"])
     assert [o for n in hub for o in batchable_ocr(nodes, n)] == []
     assert hub.index("HomeText") < hub.index("HomeReached")  # the settings menu leaves the Window tab lit
-    assert hub[-1] == "HomeBack" and nodes["HomeBack"]["max_hit"] == 5  # the back key has a limit
+    assert hub[-2:] == ["HomeBack", "HomeBackArrow"] and nodes["HomeBack"]["max_hit"] == 5  # the back key has a limit
+    assert nodes["HomeBackArrow"]["max_hit"] == 2  # and so has the top-left arrow that comes after it (#937)
     param = nodes["HomeText"]["custom_recognition_param"]
     assert param["tail"] == [] and nodes["HomeText"]["timeout"] == 0
     for name in hub_entries(nodes, "HomeText"):

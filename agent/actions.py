@@ -731,10 +731,18 @@ class StopTask(CustomAction):
         return stop(context, of_node(argv.node_name, f"{argv.node_name}: {param(argv.custom_action_param, '')}"))
 
 
+# GoHome's nodes with a max_hit: MaaFramework counts their hits for the whole task, so each go_home() and each L3
+# (restart_game) clears them (#937 review: a task runs GoHome two or three times, and the back arrow brings it home
+# without an L3, so the 5 back keys of its first GoHome were gone in the next).
+GO_HOME_MAX_HIT = ("HomeBack", "HomeBackArrow", "HomeGameAway", "HomeWindowTab", "HomeMirror")
+
+
 def go_home(context):
-    """Run the GoHome task here (spec 01): True once it ended on the main window (HomeReached), False when it did not
-    (GoHome has run the stop procedure itself). Not the task's status: a sub-task that stopped the tasker (Halt in a
-    battle) ends succeeded too (#514)."""
+    """Run the GoHome task here (spec 01), its limited nodes counted afresh: True once it ended on the main window
+    (HomeReached), False when it did not (GoHome has run the stop procedure itself). Not the task's status: a sub-task
+    that stopped the tasker (Halt in a battle) ends succeeded too (#514)."""
+    for node in GO_HOME_MAX_HIT:
+        context.clear_hit_count(node)
     detail = context.run_task("GoHome")
     last = detail and detail.node_id_list and context.tasker.get_node_detail(detail.node_id_list[-1])
     return bool(last and last.name == "HomeReached")
@@ -760,7 +768,7 @@ def restart_game(context, reason, kind=None):
         TASK["l3"] = TASK.get("l3", 0) + 1
     else:
         log("L3 did not go through")
-    for node in ("HomeBack", "HomeGameAway", "HomeWindowTab", "HomeMirror"):
+    for node in GO_HOME_MAX_HIT:
         context.clear_hit_count(node)
     forget_game_state()
     return True
@@ -785,9 +793,17 @@ class HomeFrozen(CustomAction):
         return restart_game(context, reason)
 
 
+def stays_unknown(context, node):
+    """Whether the node hits on the screens its hub knows nothing of (its recognition is StaysUnknown)."""
+    reco = context.get_node_data(node)["recognition"]
+    return reco["type"] == "Custom" and reco["param"]["custom_recognition"] == "StaysUnknown"
+
+
 def hub_knows(context, hub, node):
-    """A done(image) for until(): one of the nodes of hub's next list but node hits, a screen the hub knows besides it."""
-    known = [n for n in next_names(context, hub) if n != node]
+    """A done(image) for until(): one of the nodes of hub's next list but node hits, a screen the hub knows besides it.
+    Not a StaysUnknown node (#937): its screen is one the hub does not know, and its look would wait out its own
+    timeout inside this one."""
+    known = [n for n in next_names(context, hub) if n != node and not stays_unknown(context, n)]
     return lambda image: any(seen(context, image, n) for n in known)
 
 
@@ -796,13 +812,18 @@ class StaysUnknown(CustomRecognition):
     """Hits once none of the hub's other screens (the nodes of its next but this one; param {"hub", "timeout": s}) shows
     on a screenshot for timeout s. GoHome's back key (HomeBack) waits out a moment no template reads this way: the
     title's glitch warps the whole picture for about 1 s (#495; live 2026-11-08, 3 glitches of 0.9-1.3 s, NavTitle
-    0.51-0.61). A screen that shows in the meantime is the hub's next pass, not the back key's."""
+    0.51-0.61). A screen that shows in the meantime is the hub's next pass, not the back key's.
+    "on": a node that must hit on a screenshot taken after the wait; the hit is its box, for the action to tap
+    (HomeBackArrow's BackArrow, #937)."""
 
     def analyze(self, context: Context, argv: CustomRecognition.AnalyzeArg):
         p = json.loads(argv.custom_recognition_param)
         if until(context, hub_knows(context, p["hub"], argv.node_name), timeout=p["timeout"]) is not None:
             return None
-        return flag_hit()
+        if "on" not in p:
+            return flag_hit()
+        found = seen(context, screen(context), p["on"])
+        return CustomRecognition.AnalyzeResult(box=found.box, detail={"on": p["on"]}) if found else None
 
 
 @AgentServer.custom_action("HomeLost")

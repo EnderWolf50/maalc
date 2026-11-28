@@ -49,8 +49,8 @@ const screens: [image: string, hits: string[]][] = [
   // it sits on screen is not confirmed. A Cancel / Confirm question, so PopupButton (one centred button) stays out.
   // Both are help pager pages, so HelpPager (ahead of HubText) closes them there. #434: the prompt after floor 5 and
   // the one after floor 10 are two nodes, each reading its own text.
-  ['ParallelModePrompt.png', ['ParallelModePrompt', 'HelpPager']],
-  ['ParallelModeExtreme.png', ['ExtremeModePrompt', 'HelpPager']],
+  ['ParallelModePrompt.png', ['ParallelModePrompt', 'HelpPager', 'BackArrow']],
+  ['ParallelModeExtreme.png', ['ExtremeModePrompt', 'HelpPager', 'BackArrow']],
   // Live 2026-11-22 (#852): the prompt after floor 5 over the floor-5 map, the boss beaten (TEAMS #3, HARD, the
   // entry switch ON). The map's buttons read under it, its bus does not: live, RouteMap looked for the bus for 7.7 s
   // under it before its guard gave the map up. The prompt comes first in the hub.
@@ -69,12 +69,15 @@ const screens: [image: string, hits: string[]][] = [
   // GoHome (#365): HomeReached is the Window tab lit, HomeWindowTab the same tab unlit (the bar shows with another tab
   // open, Drive and Sinners). The other tabs' lit look and a popup dimming the bar score at most 0.80 on them, so those
   // images (the notices, the Mailbox, the popups over them) must miss. The settings menu leaves the Window tab lit:
-  // GoHome reads its popups before HomeReached.
+  // GoHome reads its popups before HomeReached. BackArrow (#937) is the top-left back arrow GoHome taps once its back
+  // keys are used up: the entry page's, the help pager's, Gift Search's, Luxcavation's, the team pages' and the Battle
+  // Pass's. The starting gift and starlight pages have an arrow it does not read: it misses there
+  // (tests/test_go_home.py UNREAD_ARROW_SCREENS).
   ['EventNotices.png', ['Notices', 'EnkephalinBar']],
   ['SystemNotices.png', ['Notices', 'EnkephalinBar']],
   // Live 2026-11-12 (#85, 1.118.1): the expired-run dialog over the Mirror Dungeon entry page, titled Notifs as the notices
   // are: Notices reads it too, which is why PreviousSessionExpired sits ahead of it in HubText (tests/test_hub_text_screens.py).
-  ['PreviousSessionExpired.png', ['PreviousSessionExpired', 'Notices', 'ParallelModeOff']],  // the entry page's label reads through
+  ['PreviousSessionExpired.png', ['PreviousSessionExpired', 'Notices', 'ParallelModeOff', 'BackArrow']],  // the entry page's label reads through
   // ClaimMail (#372): the box with mail reads Claim All; the empty one (live 2026-10-26) reads "No mail in storage." and
   // has the button dimmed. MailOpen is the envelope tap on the main window, the Window tab lit as HomeReached.
   ['Mailbox.png', ['Mailbox', 'MailClaimAll', 'EnkephalinBar', 'ModuleIcon']],
@@ -82,11 +85,11 @@ const screens: [image: string, hits: string[]][] = [
   ['MailParcelReceived.png', ['PopupButton', 'Mailbox', 'MailClaimAll', 'EnkephalinBar', 'ModuleIcon']],
   ['MailboxEmpty.png', ['Mailbox', 'MailEmpty', 'EnkephalinBar', 'ModuleIcon']],
   ['SettingsMenu.png', ['SettingsMenu', 'GoToMirrorEntry', 'NavMainTabs', 'HomeReached', 'MailOpen', 'AssembleMain', 'ChargeMain', 'EnkephalinBar', 'ModuleIcon']],
-  ['HelpPager.png', ['HelpPager']],
+  ['HelpPager.png', ['HelpPager', 'BackArrow']],
   // Its picture is the Adversity page's (#851): AdversityPage reads it; HelpPager comes first (popups.json).
-  ['HelpPagerLast.png', ['HelpPager', 'AdversityPage']],
-  ['HelpPagerExtract.png', ['HelpPager']],
-  ['HelpPagerSinners.png', ['HelpPager']],
+  ['HelpPagerLast.png', ['HelpPager', 'AdversityPage', 'BackArrow']],
+  ['HelpPagerExtract.png', ['HelpPager', 'BackArrow']],
+  ['HelpPagerSinners.png', ['HelpPager', 'BackArrow']],
   ['MainWindow.png', ['GoToMirrorEntry', 'NavMainTabs', 'HomeReached', 'PassBanner', 'MailOpen', 'AssembleMain', 'ChargeMain', 'EnkephalinBar', 'ModuleIcon']],
   ['MainWindowFadeIn.png', ['GoToMirrorEntry', 'NavMainTabs', 'HomeReached', 'PassBanner', 'MailOpen', 'AssembleMain', 'ChargeMain', 'EnkephalinBar', 'ModuleIcon']],
   ['MainWindowLater.png', ['GoToMirrorEntry', 'NavMainTabs', 'HomeReached', 'PassBanner', 'MailOpen', 'AssembleMain', 'ChargeMain', 'EnkephalinBar', 'ModuleIcon']],  // live 2026-10-26: other numbers on the resource panel
@@ -123,56 +126,72 @@ const screens: [image: string, hits: string[]][] = [
   // OUT, no Enter: the rightmost Enter is stage 9 in the middle), and the Thread tab, which the EXP tab is tapped from.
   // The lit tab is its orange frame (LuxExpLit); LuxExpEnter's box is the rightmost Enter (test_exp_luxcavation.py).
   // LuxConsecLabel (#886): a Consecutive Battle box's words on any card or the Level Select; the bot reads it on one card.
-  ['LuxExp.png', ['LuxPanel', 'MirrorFromLux', 'LuxExpLit', 'LuxExpEnter', 'LuxThreadTab', 'ModuleIcon', 'LuxConsecLabel']],
-  ['LuxExpLocked.png', ['LuxPanel', 'MirrorFromLux', 'LuxExpLit', 'LuxExpEnter', 'LuxThreadTab', 'ModuleIcon', 'LuxConsecLabel']],
+  ['LuxExp.png', ['LuxPanel', 'MirrorFromLux', 'LuxExpLit', 'LuxExpEnter', 'LuxThreadTab', 'ModuleIcon', 'LuxConsecLabel', 'BackArrow']],
+  ['LuxExpLocked.png', ['LuxPanel', 'MirrorFromLux', 'LuxExpLit', 'LuxExpEnter', 'LuxThreadTab', 'ModuleIcon', 'LuxConsecLabel', 'BackArrow']],
   // Live 2026-11-22 (#886): stage 10 open at the right (stages 8-10), never cleared: its card has no Consecutive Battle box,
   // stages 8 and 9 have theirs. LuxExpEnter's box is stage 10's Enter.
-  ['LuxExpStage10.png', ['LuxPanel', 'MirrorFromLux', 'LuxExpLit', 'LuxExpEnter', 'LuxThreadTab', 'ModuleIcon', 'LuxConsecLabel']],
-  ['LuxThread.png', ['LuxPanel', 'MirrorFromLux', 'LuxExpTab', 'LuxThreadLit', 'LuxThreadEnter', 'LuxThreadSwipe', 'ModuleIcon', 'ThreadBonuses', 'LuxConsecLabel']],
+  ['LuxExpStage10.png', ['LuxPanel', 'MirrorFromLux', 'LuxExpLit', 'LuxExpEnter', 'LuxThreadTab', 'ModuleIcon', 'LuxConsecLabel', 'BackArrow']],
+  ['LuxThread.png', ['LuxPanel', 'MirrorFromLux', 'LuxExpTab', 'LuxThreadLit', 'LuxThreadEnter', 'LuxThreadSwipe', 'ModuleIcon', 'ThreadBonuses', 'LuxConsecLabel', 'BackArrow']],
   // Live 2026-10-26 (#368, Monday): the Thread tab as Thread Luxcavation finds it. LuxThreadLust.png: Lust's card open at
   // the left, LuxThread.png's way on another day (the lit Enter is the open card's, the others' read 0.6 at most).
   // LuxThreadScrolled.png: scrolled right, no card open on show. LuxThreadSwipe reads any Thread tab: the hub lists
   // LuxThreadEnter ahead of it, so it acts on the tab with no open card only. LuxThreadLevels.png: Lust's Level Select
   // (Lv40/50/60, -2 Modules each, the list at its bottom), the page dimmed behind it.
-  ['LuxThreadLust.png', ['LuxPanel', 'MirrorFromLux', 'LuxExpTab', 'LuxThreadLit', 'LuxThreadEnter', 'LuxThreadSwipe', 'ModuleIcon', 'ThreadBonuses', 'LuxConsecLabel']],
+  ['LuxThreadLust.png', ['LuxPanel', 'MirrorFromLux', 'LuxExpTab', 'LuxThreadLit', 'LuxThreadEnter', 'LuxThreadSwipe', 'ModuleIcon', 'ThreadBonuses', 'LuxConsecLabel', 'BackArrow']],
   // Synthetic (#900): LuxThread.png and LuxThreadLevels.png with the Consecutive Battle box inpainted away, what a level never
   // cleared would show (no live capture yet; the Level Select's still shows the dimmed card's own box behind it). LuxConsecLabel must miss on both; every other node reads as on the live captures.
-  ['LuxThreadNoBox.synthetic.png', ['LuxPanel', 'MirrorFromLux', 'LuxExpTab', 'LuxThreadLit', 'LuxThreadEnter', 'LuxThreadSwipe', 'ModuleIcon', 'ThreadBonuses']],
-  ['LuxThreadLevelsNoBox.synthetic.png', ['LuxPanel', 'MirrorFromLux', 'LuxThreadLevel', 'ModuleIcon', 'ThreadBonuses']],
-  ['LuxThreadScrolled.png', ['LuxPanel', 'MirrorFromLux', 'LuxExpTab', 'LuxThreadLit', 'LuxThreadSwipe', 'ModuleIcon', 'ThreadBonuses']],
-  ['LuxThreadLevels.png', ['LuxPanel', 'MirrorFromLux', 'LuxThreadLevel', 'ModuleIcon', 'ThreadBonuses', 'LuxConsecLabel']],  // the Daily Bonuses read through the dimming
+  ['LuxThreadNoBox.synthetic.png', ['LuxPanel', 'MirrorFromLux', 'LuxExpTab', 'LuxThreadLit', 'LuxThreadEnter', 'LuxThreadSwipe', 'ModuleIcon', 'ThreadBonuses', 'BackArrow']],
+  ['LuxThreadLevelsNoBox.synthetic.png', ['LuxPanel', 'MirrorFromLux', 'LuxThreadLevel', 'ModuleIcon', 'ThreadBonuses', 'BackArrow']],
+  ['LuxThreadScrolled.png', ['LuxPanel', 'MirrorFromLux', 'LuxExpTab', 'LuxThreadLit', 'LuxThreadSwipe', 'ModuleIcon', 'ThreadBonuses', 'BackArrow']],
+  ['LuxThreadLevels.png', ['LuxPanel', 'MirrorFromLux', 'LuxThreadLevel', 'ModuleIcon', 'ThreadBonuses', 'LuxConsecLabel', 'BackArrow']],  // the Daily Bonuses read through the dimming
+  // Live 2026-10-27 (#886, tests/test_consecutive_ocr.py): the Consecutive Battle box closed and open, on EXP and Thread
+  // cards and the Level Select (#937: listed for BackArrow).
+  ['LuxConsecExp1.png', ['LuxPanel', 'MirrorFromLux', 'LuxExpLit', 'LuxExpEnter', 'LuxThreadTab', 'ModuleIcon', 'LuxConsecLabel', 'BackArrow']],
+  ['LuxConsecExp1Open.png', ['LuxPanel', 'MirrorFromLux', 'LuxExpLit', 'LuxExpEnter', 'LuxThreadTab', 'ModuleIcon', 'LuxConsecLabel', 'BackArrow']],
+  ['LuxConsecExp2Open.png', ['LuxPanel', 'MirrorFromLux', 'LuxExpLit', 'LuxExpEnter', 'LuxThreadTab', 'ModuleIcon', 'LuxConsecLabel', 'BackArrow']],
+  ['LuxConsecExp9Open.png', ['LuxPanel', 'MirrorFromLux', 'LuxExpLit', 'LuxExpEnter', 'LuxThreadTab', 'ModuleIcon', 'LuxConsecLabel', 'BackArrow']],
+  ['LuxConsecExp10Open.png', ['LuxPanel', 'MirrorFromLux', 'LuxExpLit', 'LuxExpEnter', 'LuxThreadTab', 'ModuleIcon', 'LuxConsecLabel', 'BackArrow']],
+  ['LuxConsecThread1.png', ['LuxPanel', 'MirrorFromLux', 'LuxExpTab', 'LuxThreadLit', 'LuxThreadEnter', 'LuxThreadSwipe', 'ModuleIcon', 'ThreadBonuses', 'LuxConsecLabel', 'BackArrow']],
+  ['LuxConsecThread2Open.png', ['LuxPanel', 'MirrorFromLux', 'LuxExpTab', 'LuxThreadLit', 'LuxThreadEnter', 'LuxThreadSwipe', 'ModuleIcon', 'ThreadBonuses', 'LuxConsecLabel', 'BackArrow']],
+  ['LuxConsecThread3Open.png', ['LuxPanel', 'MirrorFromLux', 'LuxExpTab', 'LuxThreadLit', 'LuxThreadEnter', 'LuxThreadSwipe', 'ModuleIcon', 'ThreadBonuses', 'LuxConsecLabel', 'BackArrow']],
+  ['LuxConsecThread10Open.png', ['LuxPanel', 'MirrorFromLux', 'LuxExpTab', 'LuxThreadLit', 'LuxThreadEnter', 'LuxThreadSwipe', 'ModuleIcon', 'ThreadBonuses', 'LuxConsecLabel', 'BackArrow']],
+  ['LuxConsecLevel3.png', ['LuxPanel', 'MirrorFromLux', 'LuxThreadLevel', 'ModuleIcon', 'LuxConsecLabel', 'BackArrow']],
+  ['LuxConsecLevel4.png', ['LuxPanel', 'MirrorFromLux', 'LuxThreadLevel', 'ModuleIcon', 'LuxConsecLabel', 'BackArrow']],
+  ['LuxConsecLevel4Open.png', ['LuxPanel', 'MirrorFromLux', 'LuxThreadLevel', 'ModuleIcon', 'LuxConsecLabel', 'BackArrow']],
   // Live 2026-10-26 (#371): the Limbus Pass page on its Battle Pass tab (the Pass Missions tab unlit), then Pass Missions
   // on the Daily tab (every row claimed) and the Weekly tab (one row under way, 3/5). The tab lit is the one on.
   // The rows to claim are read by the agent (PassClaimable, tests/test_pass_missions.py), which this test cannot run.
-  ['PassBattlePass.png', ['PassMissionsTab']],
-  ['PassMissionsDaily.png', ['PassDailyLit', 'PassDailyDone', 'ExpPassRead', 'PassExpRow']],
+  ['PassBattlePass.png', ['PassMissionsTab', 'BackArrow']],
+  ['PassMissionsDaily.png', ['PassDailyLit', 'PassDailyDone', 'ExpPassRead', 'PassExpRow', 'BackArrow']],
   // Live 2026-10-27: one claimed, four under way.
-  ['PassMissionsDailyUnderway.png', ['PassDailyLit', 'PassDailyDone', 'ExpPassRead', 'PassExpRow']],
-  ['PassMissionsWeekly.png', ['PassWeeklyLit', 'PassWeeklyDone', 'ExpPassDaily', 'PassExpRow']],  // #429: its Clear EXP Luxcavation 5 time(s) reads; ExpPassRead needs the Daily tab
+  ['PassMissionsDailyUnderway.png', ['PassDailyLit', 'PassDailyDone', 'ExpPassRead', 'PassExpRow', 'BackArrow']],
+  ['PassMissionsWeekly.png', ['PassWeeklyLit', 'PassWeeklyDone', 'ExpPassDaily', 'PassExpRow', 'BackArrow']],  // #429: its Clear EXP Luxcavation 5 time(s) reads; ExpPassRead needs the Daily tab
   // Live 2026-10-27 (live-1 F7): rows 2-5 to claim, each framed orange with a red ! and a full bar.
-  ['PassMissionsDailyClaimable.png', ['PassDailyLit', 'PassDailyDone', 'ExpPassRead', 'PassExpRow']],
+  ['PassMissionsDailyClaimable.png', ['PassDailyLit', 'PassDailyDone', 'ExpPassRead', 'PassExpRow', 'BackArrow']],
+  ['PassMissionsDailyClaiming.png', ['PassDailyLit', 'PassDailyDone', 'ExpPassRead', 'PassExpRow', 'BackArrow']],
   // Live 2026-10-27 (#362 D9): the Seasonal tab at its top and at its end after one swipe, every row claimed.
-  ['PassMissionsSeasonal.png', ['PassSeasonalLit', 'PassSeasonalSwipe', 'PassFinish', 'ExpPassDaily', 'PassExpRow']],  // its Clear EXP Luxcavation 30 time(s)
-  ['PassMissionsSeasonalEnd.png', ['PassSeasonalLit', 'PassSeasonalSwipe', 'PassFinish', 'ExpPassDaily']],
+  ['PassMissionsSeasonal.png', ['PassSeasonalLit', 'PassSeasonalSwipe', 'PassFinish', 'ExpPassDaily', 'PassExpRow', 'BackArrow']],  // its Clear EXP Luxcavation 30 time(s)
+  ['PassMissionsSeasonalEnd.png', ['PassSeasonalLit', 'PassSeasonalSwipe', 'PassFinish', 'ExpPassDaily', 'BackArrow']],
   // #434: the Parallel Superposition label reads OFF on both (ParallelModeOff). ParallelSwitchOn, the agent's gate on
   // it, is not run here: tests/test_run_start_actions.py.
-  ['EntryNewRun.png', ['MirrorEntryNewRun', 'ParallelModeOff']],
-  ['EntryPaused.png', ['MirrorEntryPaused', 'ParallelModeOff']],
+  ['EntryNewRun.png', ['MirrorEntryNewRun', 'ParallelModeOff', 'BackArrow']],
+  ['EntryPaused.png', ['MirrorEntryPaused', 'ParallelModeOff', 'BackArrow']],
   // Live 2026-11-08 (#94): a paused run with Parallel Superposition Mode ON. ChargePrice: the glowing "! Exploring !"
   // panel reads `95` in its roi; the price is read only on the Use Lunacy tab (ChargeCount).
-  ['EntryParallelOn.png', ['ParallelModeOn', 'MirrorEntryPaused', 'ChargePrice']],
-  ['ResumeDialog.png', ['ResumeDialog', 'MirrorEntryPaused', 'RecoverToWindow', 'ParallelModeOff']],  // the entry page reads through it
-  ['EnterDialog.png', ['MirrorEnterDialog', 'MirrorEntryNewRun', 'ParallelModeOff']],
-  ['TeamSelect.png', ['TeamSelect']],
+  ['EntryParallelOn.png', ['ParallelModeOn', 'MirrorEntryPaused', 'ChargePrice', 'BackArrow']],
+  ['ResumeDialog.png', ['ResumeDialog', 'MirrorEntryPaused', 'RecoverToWindow', 'ParallelModeOff', 'BackArrow']],  // the entry page reads through it
+  ['EnterDialog.png', ['MirrorEnterDialog', 'MirrorEntryNewRun', 'ParallelModeOff', 'BackArrow']],
+  ['TeamSelect.png', ['TeamSelect', 'BackArrow']],
   // Live 2026-10-26 (#366): Enter on the EXP tab opens the same page, To Battle! for Confirm (LuxTeamSelect needs both).
-  ['LuxTeamSelect.png', ['TeamSelect', 'LuxTeamSelect', 'Formation']],  // its Clear Selection button is the formation page's (ExpText has no Formation)
+  ['LuxTeamSelect.png', ['TeamSelect', 'LuxTeamSelect', 'Formation', 'BackArrow']],  // its Clear Selection button is the formation page's (ExpText has no Formation)
+  ['LuxTeamSelectChain.png', ['TeamSelect', 'LuxTeamSelect', 'Formation', 'BackArrow']],
   // Live 2026-10-27 (live-1 F2): a Luxcavation battle's results page, won (EXP stage 9; Thread's Faelantern with its
   // rewards) and lost (Give Up). LuxResult reads Clear Rewards and Module Cost; LuxWon / LuxLost the result. The mirror's
   // RunVictory and DefeatScreen read them too; the Luxcavation hubs do not list those.
   ['LuxResultVictory.png', ['LuxResult', 'LuxWon', 'RunVictory']],
   ['LuxResultThread.png', ['LuxResult', 'LuxWon', 'RunVictory']],
   ['LuxResultDefeat.png', ['LuxResult', 'LuxLost', 'DefeatScreen']],
-  ['LevelWarning.png', ['LevelWarning', 'TeamSelect']],
+  ['LevelWarning.png', ['LevelWarning', 'TeamSelect', 'BackArrow']],
   ['StarlightPage.png', ['StarlightPage']],
   ['StarlightConfirm.png', ['StarlightConfirm', 'StarlightPage']],
   ['StarlightConfirmConnecting.png', ['Connecting', 'StarlightConfirm', 'StarlightPage']],
@@ -183,15 +202,15 @@ const screens: [image: string, hits: string[]][] = [
   // RouteMap's guard looks for GiftGet first (COVERS in actions.py), as for the other windows the map reads under.
   ['GiftGetOverMap.png', ['GiftGet', 'MirrorMap', 'HomeMirror']],
   ['StartingGiftSearchOff.png', ['StartingGift']],  // Activate Gift Search switched off (1.117.0, blue season)
-  ['GiftSearch.png', ['GiftSearch', 'GiftChoice']],  // same Refuse Gift button; GiftSearch comes first in the hub
+  ['GiftSearch.png', ['GiftSearch', 'GiftChoice', 'BackArrow']],  // same Refuse Gift button; GiftSearch comes first in the hub
   // 3 gifts picked, Select 3/3. Its Selected E.G.O Gift header reads like the starting gift page's, but only that page
   // has the Activate Gift Search switch: live 2026-10-19 (#166), the page fading in read as StartingGift before its
   // blue title could be read. GiftSearchFadeIn.png: a frame of that fade-in (recording), the panel still sliding in.
-  ['GiftSearchSelected.png', ['GiftSearch', 'GiftChoice']],
-  ['GiftSearchFadeIn.png', ['GiftSearch', 'GiftChoice']],
-  ['GiftSearchConfirm.png', ['GiftSearch', 'GiftChoice']],  // "Consume 70 Starlight ...": GiftSearch confirms it
-  ['GiftSearchGet.png', ['GiftGet', 'GiftSearch']],  // GiftGet comes first in the hub
-  ['GiftSearchForgo.png', ['GiftSearchForgo', 'GiftSearch', 'GiftChoice']],
+  ['GiftSearchSelected.png', ['GiftSearch', 'GiftChoice', 'BackArrow']],
+  ['GiftSearchFadeIn.png', ['GiftSearch', 'GiftChoice', 'BackArrow']],
+  ['GiftSearchConfirm.png', ['GiftSearch', 'GiftChoice', 'BackArrow']],  // "Consume 70 Starlight ...": GiftSearch confirms it
+  ['GiftSearchGet.png', ['GiftGet', 'GiftSearch', 'BackArrow']],  // GiftGet comes first in the hub
+  ['GiftSearchForgo.png', ['GiftSearchForgo', 'GiftSearch', 'GiftChoice', 'BackArrow']],
   ['ThemePack.png', ['ThemePack']],
   ['ThemePackNormal.png', ['ThemePack']],
   ['ThemePackRefresh0.png', ['ThemePack', 'PackRefreshSpent']],  // live 2026-10-23 (#319): Refresh 0/3, greyed
@@ -223,11 +242,12 @@ const screens: [image: string, hits: string[]][] = [
   ['MapZoomed.png', ['MirrorMap', 'HomeMirror', 'MapBusZoomed']],
   // Battle. The forfeit screens (settings panel, Quit exploring) are read inside RouteMap's forfeit,
   // not by the hub, and the map icons still show through them.
-  ['Formation.png', ['Formation']],
-  ['FormationDetails.png', ['Formation']],
+  ['Formation.png', ['Formation', 'BackArrow']],
+  ['FormationDetails.png', ['Formation', 'BackArrow']],
+  ['FormationSkills.png', ['Formation', 'BackArrow']],
   // "You haven't Deployed any Sinners." on light parchment (live, #157): PopupButton's parchment gate; Formation reads
   // through it
-  ['FormationNoSinners.png', ['PopupButton', 'Formation']],
+  ['FormationNoSinners.png', ['PopupButton', 'Formation', 'BackArrow']],
   ['BattleTurn.png', ['BattleTurn']],
   ['BattleTurnLit.png', ['BattleTurn']],
   ['BattleTurnSolo.png', ['BattleTurn']], // 1-sinner formation: one slot, Win Rate at x ~740

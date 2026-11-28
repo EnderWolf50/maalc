@@ -15,7 +15,7 @@ from daily_child import (GAME, ROOT, bind, game_class, inside, interface as inte
 from agent_patch import patch_all, rebind
 import recovery
 from recovery import L2_SCREENS
-from test_pipeline import load_nodes, strip
+from test_pipeline import config_cases, load_nodes, strip
 
 HOLD = 0.5  # s: how long the child holds the stop task that an account-level stop queues behind its task
 WINDOW_TAB = (790, 608, 70, 64)  # the bottom tab bar's Window tab
@@ -28,6 +28,21 @@ MAP_GEAR = (1210, 22, 45, 45)
 TO_WINDOW = (696, 373, 83, 125)
 FORFEIT = (500, 373, 83, 125)
 PAUSE_CONFIRM = (652, 470, 218, 38)
+# The top-left back arrows (BackArrow, #937), where its templates read: Thread Luxcavation's page (LuxThread.png) and the
+# entry page's (EntryNewRun.png).
+LUX_BACK = (61, 27, 70, 40)
+ENTRY_BACK = (57, 21, 78, 52)
+# The captures of tests/screens BackArrow reads: the ones maatools.config.mts lists it on. On all 248 captures (2026-11-29,
+# OpenCV's TM_CCOEFF_NORMED, TemplateMatch's default method, in BackArrow's roi) its three templates score 0.9416-1.0 on
+# these 55 (GiftSearchForgo.png lowest); on the 193 others at most 0.7011 (StartingGift.png, UNREAD_ARROW_SCREENS below),
+# at most 0.3660 on the 186 with no top-left arrow (EventChoicesLitBottom.png). The threshold, 0.82, is the middle of
+# 0.9416 and 0.7011 (spec 07).
+ARROW_SCREENS = {image for image, hits in config_cases().items() if "BackArrow" in hits}
+# A top-left back arrow the templates do not read, so BackArrow misses it: the mirror's starting gift page
+# (StartingGift*.png, 0.7011, and GiftGet.png with it dimmed under the GET! window) and the starlight page
+# (Starlight*.png, 0.6199-0.6203, its arrow a size smaller). GoHome's back key alone acts there, as before #937.
+UNREAD_ARROW_SCREENS = {"StartingGift.png", "StartingGiftSearchOff.png", "StartingGiftPicked.png", "GiftGet.png",
+                        "StarlightPage.png", "StarlightConfirm.png", "StarlightConfirmConnecting.png"}
 # Every capture of tests/screens the map template reads (HomeMirror, #958): the map, and what opens over it with the
 # map's buttons still reading. MapNodePanel.png is not one: the node panel hides them.
 MAP_SCREENS = {
@@ -47,11 +62,11 @@ SCREENS = {"main": "MainWindow.png", "drive": "Drive.png", "sinners": "SinnersTa
            "settings": "SettingsMenu.png", "entry": "EntryNewRun.png", "title": "Title.png", "black": None,
            "battle": "LuxBattleTurn.png", "event": "LuxEventStory.png", "pressed": "WindowTabPressed.png",
            "rooted": "RootWarning.png", "map": "MirrorMap.png", "panel": "ProgressPanel.png",
-           "pause": "PauseExploration.png"}
+           "pause": "PauseExploration.png", "thread": "LuxThread.png"}
 # where a tap moves: (screens it works on, its box, the screen it shows)
 TAPS = [(("drive", "sinners"), WINDOW_TAB, "main"), (("mailbox",), MAILBOX_CLOSE, "main"),
         (("settings",), SETTINGS_RETURN, "main"), (("title",), TITLE_TAP, "main"), (("map",), MAP_GEAR, "panel"),
-        (("panel",), TO_WINDOW, "pause"), (("pause",), PAUSE_CONFIRM, "main")]
+        (("panel",), TO_WINDOW, "pause"), (("pause",), PAUSE_CONFIRM, "main"), (("thread",), LUX_BACK, "drive")]
 
 
 class SleptClock:
@@ -76,9 +91,15 @@ class SleptClock:
         return getattr(time, name)
 
 
+# The back key's and the top-left arrow's waits cut short in the scenarios of #937: their tests count presses.
+QUICK_BACK = {"HomeBack": {"custom_recognition_param": {"hub": "GoHome", "timeout": 0.5},
+                           "custom_action_param": {"back": True, "known": "GoHome", "timeout": 0.5}},
+              "HomeBackArrow": {"custom_recognition_param": {"hub": "GoHome", "timeout": 0.5, "on": "BackArrow"},
+                                "custom_action_param": {"known": "GoHome", "timeout": 0.5}}}
+
 # The GoHome scenarios whose back key changes nothing keep the real clock: each of their waits runs out, and on a
 # SleptClock it would last its timeout in sleeps alone, its screenshots on top. Their tests count keys, not seconds.
-WALL = ("stuck", "restart", "restarts_used", "event", "rooted_restart")
+WALL = ("stuck", "restart", "restarts_used", "event", "rooted_restart", "thread_back_dead", "thread_stuck")
 
 
 def child():
@@ -165,7 +186,20 @@ def child():
         shots = sorted(p.name for p in (ROOT / "tests" / "screens").glob("*.png"))
         return [name for name in shots if actions.seen(context, screen(name), "HomeMirror") is not None]
 
-    calls = {"go_home": actions.go_home, "finish": lambda context: actions.finish(context, "nothing left"), "sweep": sweep}
+    def arrow_sweep(context):  # #937: every capture BackArrow reads, by MaaFramework itself
+        shots = sorted(p.name for p in (ROOT / "tests" / "screens").glob("*.png"))
+        return [name for name in shots if actions.seen(context, screen(name), "BackArrow") is not None]
+
+    def twice(context):  # #937 review: GoHomeRun's go_home() and finish()'s in one task; the first needs the arrow
+        first = actions.go_home(context)
+        keys, clicks = len(game.keys), len(game.clicks)
+        game.screen = "entry"  # a page the back key leaves
+        second = actions.go_home(context)
+        return {"first": first, "second": second, "first_keys": game.keys[:keys], "first_clicks": game.clicks[:clicks],
+                "keys": game.keys[keys:], "clicks": game.clicks[clicks:], "starts": game.starts}
+
+    calls = {"go_home": actions.go_home, "finish": lambda context: actions.finish(context, "nothing left"), "sweep": sweep,
+             "arrow_sweep": arrow_sweep, "twice": twice}
     returned = {}
 
     class RunsGoHome(CustomAction):
@@ -179,7 +213,8 @@ def child():
     for scenario, (start, entry, call) in {
         "go_home_main": ("main", "RunsGoHome", "go_home"), "go_home_battle": ("battle", "RunsGoHome", "go_home"),
         "finish_battle": ("battle", "RunsGoHome", "finish"), "lux_home_battle": ("battle", "ThreadHome", None),
-        "sweep": ("main", "RunsGoHome", "sweep"),
+        "sweep": ("main", "RunsGoHome", "sweep"), "arrow_sweep": ("main", "RunsGoHome", "arrow_sweep"),
+        "twice": ("thread", "RunsGoHome", "twice"),
     }.items():
         game.set(start)
         returned.clear()
@@ -187,6 +222,8 @@ def child():
         stops = len(list(actions.ROOT.joinpath("logs").rglob("agent.log")))
         override = {"RunsGoHome": {"action": "Custom", "custom_action": "RunsGoHome", "custom_action_param": call},
                     "ThreadHome": {"next": []}}
+        if scenario == "twice":  # an L3 (a wrong outcome) cut short too
+            override.update(QUICK_BACK, GoHome={"timeout": 4000})
         detail = run_task(tasker, scenario, entry, override)
         out[scenario] = {**result(detail, game, actions), "returned": returned.get("value"), "log": list(actions.LOG),
                          "stopped": len(list(actions.ROOT.joinpath("logs").rglob("agent.log"))) - stops,
@@ -216,6 +253,9 @@ def child():
         # #648: root on in the emulator. Each start of the game brings the Warning [50025] window: GoHome's own start, a
         # restart (L3) from a page the back key does not leave, and the window already up; each ends the list (post_stop)
         "rooted": ("black", "com.android.launcher"), "rooted_restart": ("entry", GAME), "rooted_up": ("rooted", GAME),
+        # #937 (live 2026-11-25): Thread Luxcavation's page took 5 back keys with no change. Its top-left arrow
+        # leaves it; and an arrow that does not either, so L3 restarts the game, which opens on the main window
+        "thread_back_dead": ("thread", GAME), "thread_stuck": ("thread", GAME),
         # J2 (live 2026-10-28): the last task stopped mid-battle; it ends the task list (post_stop): last
         "battle": ("battle", GAME),
     }.items():
@@ -226,7 +266,7 @@ def child():
             game.start_app = lambda intent, game=game: (Game.start_app(game, intent), setattr(game, "on_key", Game.on_key.__get__(game)))[0]
             game.on_tap = lambda x, y, game=game: (setattr(game, "screen", "entry") if game.screen == "title" else Game.on_tap(game, x, y)) or True
         # stuck: the restarts in a row that L3 allows were used up before; restart: none were.
-        in_a_row = 0 if scenario in ("restart", "tab_restart", "rooted_restart") else recovery.L3_FAILED_IN_A_ROW
+        in_a_row = 0 if scenario in ("restart", "tab_restart", "rooted_restart", "thread_stuck") else recovery.L3_FAILED_IN_A_ROW
         actions.ROOT.joinpath("logs").mkdir(exist_ok=True)
         stops = len(list(actions.ROOT.joinpath("logs").rglob("agent.log")))
         override = {"GoHome": {"timeout": 4000}}
@@ -242,6 +282,14 @@ def child():
         if scenario == "restarts_used":  # one restart left, and the restarted game is as stuck as before
             in_a_row = recovery.L3_FAILED_IN_A_ROW - 1
             game.start_app = lambda intent, game=game: (setattr(game, "focus", GAME), setattr(game, "screen", "entry"), True)[-1]
+        if scenario.startswith("thread"):  # the model's own methods back, after the scenarios above changed them; the
+            for name in ("on_key", "on_tap", "start_app"):  # task's L3 count afresh, as a new task's TaskStart clears it
+                game.__dict__.pop(name, None)
+            actions.TASK.pop("l3", None)
+        if scenario == "thread_stuck":  # the page takes no tap either; the restarted game's title opens the main window
+            game.on_tap = lambda x, y, game=game: game.screen == "thread" or Game.on_tap(game, x, y)
+        if scenario.startswith("thread"):
+            override.update(QUICK_BACK)
         if scenario.startswith("rooted"):  # the warning after every start; the back key does nothing
             game.on_key = lambda keycode: True
             game.start_app = lambda intent, game=game: (Game.start_app(game, intent), setattr(game, "screen", "rooted"))[0]
@@ -362,9 +410,11 @@ def test_go_home_in_a_battle_ends_the_task_list_without_a_back_key():
 def test_go_home_into_the_root_warning_ends_the_task_list_and_restarts_nothing_more():
     # #648: live, three L3 in a row ran and failed. The first look at the window stops: after GoHome's own start of the
     # game, inside an L3, and with the window already up (GoHome's HomeText).
-    for name, starts, stops in (("rooted", 1, 0), ("rooted_restart", 1, 1), ("rooted_up", 0, 0)):
+    # rooted_restart's L3 comes after the entry page's back key and its back arrow (#937), 2 taps that change nothing.
+    for name, starts, stops, arrows in (("rooted", 1, 0, 0), ("rooted_restart", 1, 1, 2), ("rooted_up", 0, 0, 0)):
         o = run_child(__file__)[name]
-        assert (o["starts"], o["stops"], o["stopped"], o["clicks"]) == (starts, stops, 1, []), f"{name}: {json.dumps(o)}"
+        assert (o["starts"], o["stops"], o["stopped"]) == (starts, stops, 1), f"{name}: {json.dumps(o)}"
+        assert len(o["clicks"]) == arrows and all(inside(ENTRY_BACK, *c) for c in o["clicks"]), f"{name}: {json.dumps(o)}"
         assert (o["halted"] or "").startswith("DeviceRooted: ") and "root" in o["halted"], f"{name}: {json.dumps(o)}"
         assert any("stop code: DeviceRooted" in line for line in o["log"]), f"{name}: {json.dumps(o)}"
 
@@ -412,6 +462,59 @@ def test_a_back_key_that_brings_no_screen_go_home_knows_says_so():
     # screen changed, only into none GoHome knows.
     lines = [line for line in run_child(__file__)["event"]["log"] if " HomeBack: " in line and " after " in line]
     assert len(lines) == 5 and all("no screen GoHome knows after" in line for line in lines), lines
+
+
+def test_go_home_taps_the_top_left_back_arrow_once_the_back_key_is_used_up():
+    # #937 (live 2026-11-25): Thread Luxcavation's page took 5 back keys with no change, then GoHome waited out its 60 s
+    # into L3. The page's own back arrow now comes after the 5th key, before any restart; then the Window tab.
+    o = run_child(__file__)["thread_back_dead"]
+    assert o["succeeded"] and o["nodes"][-1] == "HomeReached" and "GoHomeLost" not in o["nodes"], json.dumps(o)
+    assert o["keys"] == [4] * 5 and (o["starts"], o["stops"], o["stopped"]) == (0, 0, 0), json.dumps(o)
+    assert len(o["clicks"]) == 2 and inside(LUX_BACK, *o["clicks"][0]) and inside(WINDOW_TAB, *o["clicks"][1]), json.dumps(o)
+    assert o["nodes"].index("HomeBackArrow") > max(i for i, n in enumerate(o["nodes"]) if n == "HomeBack"), json.dumps(o)
+    assert any("HomeBackArrow: screen changed after" in line for line in o["log"]), json.dumps(o)
+
+
+def test_a_back_arrow_that_changes_nothing_still_ends_in_l3():
+    # #937: the arrow is tapped twice at most (a dropped tap gets one more); a page that takes neither key nor tap
+    # times GoHome out into GoHomeLost's L3 as before, and the restarted game opens on the main window.
+    o = run_child(__file__)["thread_stuck"]
+    assert o["succeeded"] and o["nodes"][-1] == "HomeReached" and "GoHomeLost" in o["nodes"], json.dumps(o)
+    assert o["keys"] == [4] * 5 and (o["starts"], o["stops"], o["in_a_row"]) == (1, 1, 1), json.dumps(o)
+    arrows = [c for c in o["clicks"] if inside(LUX_BACK, *c)]
+    assert len(arrows) == 2 and o["clicks"][:2] == arrows, json.dumps(o)
+    lines = [line for line in o["log"] if "HomeBackArrow: " in line and " after " in line]
+    assert len(lines) == 2 and all("no screen GoHome knows after" in line for line in lines), json.dumps(o)
+    assert any("recovery L3: the main window was not reached" in line for line in o["log"]), json.dumps(o)
+
+
+def test_a_second_go_home_in_the_same_task_presses_the_back_key_again_after_the_arrow():
+    # #937 review: MaaFramework keeps max_hit counts for the whole task, and only L3 cleared GoHome's. Before the arrow,
+    # 5 dead back keys always led to L3; now the arrow brings the bot home without one, and the task's next go_home()
+    # (every daily task runs two: GoHomeRun and finish()) started with HomeBack used up. Each go_home() counts afresh.
+    o = run_child(__file__)["twice"]
+    r = o["returned"]
+    assert r["first"] and r["first_keys"] == [4] * 5 and inside(LUX_BACK, *r["first_clicks"][0]), json.dumps(o)
+    assert r["second"] and r["keys"] == [4] and len(r["clicks"]) == 1 and inside(WINDOW_TAB, *r["clicks"][0]), json.dumps(o)
+    assert r["starts"] == 0 and not any("recovery L3" in line for line in o["log"]), json.dumps(o)
+
+
+def test_go_home_clears_the_hit_count_of_every_limited_node_of_its_hub():
+    # #937 review: one list of GoHome's limited nodes, for go_home() and L3 alike; a node given a max_hit later joins it.
+    import actions  # here, not at the top: the child imports the agent only after patching it (daily_child.load)
+    nodes = load_nodes()
+    limited = {n for n in strip(nodes["GoHome"]["next"]) if "max_hit" in nodes[n]}
+    assert set(actions.GO_HOME_MAX_HIT) == limited, limited
+
+
+def test_the_back_arrow_reads_the_top_left_arrows_and_nothing_else():
+    # #937: BackArrow through MaaFramework and the agent's seen(), on every capture of tests/screens: each one the config
+    # lists it on (Luxcavation, the Battle Pass, the entry page, the help pager, Gift Search, the team pages), and no
+    # other (the main window's tabs, an event, a battle, the map ...).
+    # The arrows it does not read miss too (UNREAD_ARROW_SCREENS), as maatools.config.mts says.
+    hits = set(run_child(__file__)["arrow_sweep"]["returned"])
+    assert not ARROW_SCREENS & UNREAD_ARROW_SCREENS, sorted(ARROW_SCREENS & UNREAD_ARROW_SCREENS)
+    assert hits == ARROW_SCREENS, f"missed: {sorted(ARROW_SCREENS - hits)}; read on: {sorted(hits - ARROW_SCREENS)}"
 
 
 def test_go_home_taps_a_window_tab_that_does_not_open_its_page_only_a_limited_number_of_times():

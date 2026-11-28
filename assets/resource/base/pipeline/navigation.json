@@ -17,7 +17,8 @@
     // From anywhere to the main window (#365): the first and the last step of every daily task, so the next task starts
     // from the main window. Done once the Window tab is lit, not before the popups
     // are dealt with (the settings menu leaves it lit). The Window tab is tapped while the bar shows with another tab
-    // open; a page with no bar gets the back key, at most 5 times (HomeBack's max_hit). The popups are HubText's
+    // open; a page with no bar gets the back key, at most 5 times (HomeBack's max_hit), then its top-left back arrow if
+    // it has one (HomeBackArrow, #937). The popups are HubText's
     // (accuracy, not memory: spec 01, MirrorHub, #157), the game away from the front starts it, and 60 s of nothing
     // known (the back keys used up too) restarts the game and goes again (HomeLost, #362), the stop procedure once the
     // restarts are used up. So does a game frozen on the title (HomeFrozen, #506) or under CONNECTING (HomeConnecting, #540).
@@ -38,7 +39,8 @@
             "[JumpBack]HomeGameAway",
             "HomeInBattle",
             "[JumpBack]HomeMirror",
-            "[JumpBack]HomeBack"
+            "[JumpBack]HomeBack",
+            "[JumpBack]HomeBackArrow"
         ]
     },
     // The mirror's map, its Dungeon Progress panel open over it too (the map's buttons read under it): the list stopped
@@ -236,6 +238,46 @@
         },
         "post_delay": 0,
         "max_hit": 5
+    },
+    // The back key used up on a page with the game's back arrow at its top left (#937): the arrow, tapped. Live
+    // 2026-11-25, Thread Luxcavation's page after 3 won battles took 5 back keys with no change (each one sent:
+    // MuMuPlayerExtras key_down/key_up in the MaaFramework log), and GoHome waited out its 60 s into L3; the same run's
+    // EXP page had left on 1 key 8 min before. Live 2026-11-14, the same on the Battle Pass page. Not verified that the
+    // arrow leaves such a page: no live run. Only after HomeBack's 5 keys (it comes first in GoHome's next and hits
+    // the same unknown screens), so a page the key leaves never sees a tap. Twice at most (max_hit): a dropped tap is
+    // tried once more; GoHome then times out into GoHomeLost's L3, as before. A way round the key, not a fix of it:
+    // the logs cannot tell whether MuMu dropped the key or the game ignored it (#937 lists what a live run must record).
+    "HomeBackArrow": {
+        "recognition": "Custom",
+        "custom_recognition": "StaysUnknown",
+        "custom_recognition_param": {
+            "hub": "GoHome",
+            "timeout": 2,
+            "on": "BackArrow"
+        },
+        "action": "Custom",
+        "custom_action": "DismissShot",
+        "custom_action_param": {
+            "known": "GoHome",
+            "timeout": 2
+        },
+        "post_delay": 0,
+        "max_hit": 2
+    },
+    // The back arrow at the top left of a page: the entry page's, the help pager's and Gift Search's
+    // (Screen/HelpPagerBack.png, 0.94-1.0 there), Luxcavation's and the team pages' (BackArrowLux.png, from
+    // LuxThread.png: 0.95-1.0), the Battle Pass pages' (BackArrowPass.png, from PassMissionsDaily.png: 0.998-1.0;
+    // HelpPagerBack reads 0.815 there). The threshold is spec 07's middle of the lowest hit and the highest miss on all
+    // the captures of tests/screens (measured in tests/test_go_home.py, ARROW_SCREENS). The roi is HelpPager's.
+    "BackArrow": {
+        "recognition": "TemplateMatch",
+        "roi": [40, 10, 110, 75],
+        "template": [
+            "Screen/HelpPagerBack.png",
+            "Navigation/BackArrowLux.png",
+            "Navigation/BackArrowPass.png"
+        ],
+        "threshold": 0.82
     },
     // The title: a tap, then until CONNECTING shows (TapUntil; after 3 s the hub taps again, as after the old 3 s
     // post_delay). Not until the title goes (#495): it stays under CONNECTING, and its glitch hides it for about 1 s.
