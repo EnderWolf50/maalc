@@ -30,7 +30,8 @@ bot again under bot-b.log. It is the check that Resume picks the run up when no 
 
 Exit 0: left, the last line says what comes next. Exit 1: a step failed after the bot was told to end: the hold stays
 paused for PAUSE minutes, the emulator is the caller's, look at the screenshots. Exit 2: the bot was not told to end (T
-does not hold the emulator, no bot runs, T2 was used before, the emulator did not answer). Exit 3: the bot ended by itself before a safe point: the skill's steps 7
+does not hold the emulator, no bot runs, T2 was used before, the emulator did not answer, the PC window could not be used
+before the bot ended: the line says why). Exit 3: the bot ended by itself before a safe point: the skill's steps 7
 and 9 let the daily in.
 
 `watch --device pc` (#949) acts on the PC client's window through the PC window controller and its background input
@@ -416,24 +417,26 @@ def run(a) -> int:
         return 2
     t = giveup.tasker(ctl, a.install.resolve() / "resource/base")
 
-    def sent(job):
-        job.wait()
-        if (why := device.input_problem(ctl)) is not None:  # the PC window did not take it or is not back in place
-            raise Failed(why)
+    def checked(result):
+        """A step's result, or device.Unusable with why when the PC window controller holds a problem: its black frames
+        name no screen, and an input it did not take or a window not back in place goes no further. An ordinary
+        exception, so watch() tells whether the bot was told to end (exit 1) or goes on (exit 2)."""
+        device.check_window(ctl)
+        return result
 
     return watch(World(
         holders=lambda: queue.holders(queue.queue_dir("emulator")),
         bot_runs=lambda: queue.detached_running(bot_log),
         forfeit_pending=lambda: forfeit_pending(run_log),
-        glance=lambda: glance(t),
-        look=lambda: look(t),
-        look_home=lambda: look_home(t),
+        glance=lambda: checked(glance(t)),
+        look=lambda: checked(look(t)),
+        look_home=lambda: checked(look_home(t)),
         suspend=lambda: suspend(bot_processes(doc["pid"])),
         end_bot=lambda: end(bot_processes(doc["pid"])),
-        lift_finger=lambda: sent(ctl.post_touch_up()),
-        back=lambda: sent(ctl.post_click_key(giveup.BACK.code)),
-        to_window=lambda: to_window(t),
-        shot=lambda name: device.shot(ctl, out / f"{device.stamp()}-{name}.png"),
+        lift_finger=lambda: checked(ctl.post_touch_up().wait()),
+        back=lambda: checked(ctl.post_click_key(giveup.BACK.code).wait()),
+        to_window=lambda: checked(to_window(t)),
+        shot=lambda name: device.save_shot(ctl, out / f"{device.stamp()}-{name}.png"),
         pause=lambda minutes: say(hold.pause(folder, minutes)),
         queue_next=lambda: queue.detach(next_leg_command(a.next, scratch, a.timeout, a.recording), scratch / a.next / "hold.log"),
         stop_recording=lambda: backup.stop_recording(a.recording) if a.recording else None,

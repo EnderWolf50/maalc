@@ -260,7 +260,12 @@ def run(a) -> int:
         job.wait()
         exit_on_problem(ctl)  # the PC window did not take it or is not back in place
 
-    return give_up(lambda: look(t), lambda x, y: sent(ctl.post_click(x, y)),
+    def seen():
+        name = look(t)
+        exit_on_problem(ctl)  # the PC window's black frame of a window gone or minimized names no screen
+        return name
+
+    return give_up(seen, lambda x, y: sent(ctl.post_click(x, y)),
                    lambda name: shot(ctl, a.out / f"{stamp()}-{name}.png"), lambda code: sent(ctl.post_click_key(code)),
                    timeout=a.timeout, say=say)
 

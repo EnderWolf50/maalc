@@ -191,7 +191,12 @@ def main(argv=None) -> int:
     def shot(name, image):
         cv2.imwrite(str(a.out / f"{stamp()}-{name}.png"), image)
 
-    return open_card(lambda: ctl.post_screencap().wait().get(), lambda x, y, s: (press(ctl, x, y, s), exit_on_problem(ctl)),
+    def grab():
+        image = ctl.post_screencap().wait().get()
+        exit_on_problem(ctl)  # the PC window's black frame of a window gone or minimized reads as no card
+        return image
+
+    return open_card(grab, lambda x, y, s: (press(ctl, x, y, s), exit_on_problem(ctl)),
                      lambda line: print(stamp(), line, flush=True), a.slot, a.hold, a.attempts, a.timeout, shot)
 
 

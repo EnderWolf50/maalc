@@ -22,7 +22,7 @@ screenshots MaaFramework scales to 1280x720 as the emulator's. The window is the
 spec #922 D14): the command runs as `queue.py run --resource emulator --name <task> -- ...` and refuses otherwise, as
 tools/live/pc_shots.py does. `shot` works; a shot of a window gone or minimized, or a black one, is not saved. `tap`,
 `press` and `key` go through the controller's background input (#946: PostMessageWithWindowPos, the window back in
-place after each release, back as Esc); a tap or key the window did not take, or a window not back in place, is a
+place after each release, back as Esc; another key is refused); a tap or key the window did not take, or a window not back in place, is a
 `stop` with why. The controller does not start the game (#948's): `start` and `restart` are refused. So is `freeze`,
 for now: it runs beside the bot, whose own ticket holds the lane, so its ticket would wait until the bot ended.
 
@@ -85,6 +85,17 @@ def pc_refused(cannot: str | None = None, say=print) -> bool:
     return True
 
 
+def pc_no_key(code: int) -> str | None:
+    """Why the PC window cannot take the Android key `code`, or None: the controller has a Windows key only for back
+    (runner/pc.py KEYS), and sends nothing for another."""
+    from live import pc_shots  # noqa: F401  puts the repo, runner/'s, on the path
+    from runner import pc
+
+    if code in pc.KEYS:
+        return None
+    return f"key {code} has no Windows key on the PC window: it takes only {' and '.join(map(str, pc.KEYS))} (back, sent as Esc)"
+
+
 def connect_pc_on(windows, controller):
     """controller(hwnd, windows), the PC window controller of the one game window, connected; SystemExit with why when
     there is no such window, more than one, or it is minimized."""
@@ -145,25 +156,47 @@ def input_problem(ctl) -> str | None:
     return pc_shots.explain(ctl.problem)
 
 
-def exit_on_problem(ctl) -> None:
-    """After an input: SystemExit `stop: <why>` when the PC window controller holds a problem."""
+class Unusable(Exception):
+    """The PC window cannot be used: its controller holds a problem, or its screencap gave no image or a black one. The
+    message says why; a tool with its own failure paths (give_way.py) catches it, the rest stop on it."""
+
+
+def check_window(ctl) -> None:
+    """Unusable, with why, when the PC window controller holds a problem; nothing on the emulator's controller."""
     if (why := input_problem(ctl)) is not None:
-        sys.exit(f"stop: {why}")
+        raise Unusable(why)
 
 
-def shot(ctl, out) -> np.ndarray:
-    """Save a screenshot; returns it as MaaFramework hands it out (BGR)."""
+def exit_on_problem(ctl) -> None:
+    """After an input or a look: SystemExit `stop: <why>` when the PC window controller holds a problem."""
+    try:
+        check_window(ctl)
+    except Unusable as e:
+        sys.exit(f"stop: {e}")
+
+
+def save_shot(ctl, out) -> np.ndarray:
+    """Save a screenshot; returns it as MaaFramework hands it out (BGR). Unusable, nothing saved, when the PC window
+    controller's guard held a problem and answered black, or its screencap is black."""
     img = ctl.post_screencap().wait().get()
-    if hasattr(ctl, "problem"):  # the PC window controller: its guard may have held a problem and answered black
+    if hasattr(ctl, "problem"):  # the PC window controller
         from live import pc_shots
 
         if ctl.problem is not None:
-            sys.exit(f"stop: {pc_shots.explain(ctl.problem)}; no screenshot saved")
+            raise Unusable(f"{pc_shots.explain(ctl.problem)}; no screenshot saved")
         if not isinstance(img, np.ndarray) or img.ndim != 3 or img.max() <= pc_shots.BLACK:
-            sys.exit("stop: the screencap of the game's window gave no image or a black one; no screenshot saved")
+            raise Unusable("the screencap of the game's window gave no image or a black one; no screenshot saved")
     Image.fromarray(img[..., ::-1]).save(out)
     print("saved", out, flush=True)
     return img
+
+
+def shot(ctl, out) -> np.ndarray:
+    """save_shot, a PC window that cannot be used a SystemExit `stop: <why>`."""
+    try:
+        return save_shot(ctl, out)
+    except Unusable as e:
+        sys.exit(f"stop: {e}")
 
 
 PLAN_LIMIT = 120.0  # s `plan` waits when no time is given
@@ -375,7 +408,7 @@ def main(argv=None) -> None:
     a = ap.parse_args(argv)
     command = a.command
     if a.device == "pc":
-        if pc_refused(PC_REFUSED.get(command)):
+        if pc_refused(PC_REFUSED.get(command) or (pc_no_key(a.code) if command == "key" else None)):
             sys.exit(1)
         ctl = connect_pc(takes_input=command in ("tap", "press", "key"))
     else:

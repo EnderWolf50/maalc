@@ -398,6 +398,18 @@ def test_the_back_key_on_the_pc_window_is_esc(tmp_path, monkeypatch):
     assert key.inner_ctl.calls[2:] == [("post_key_down", 27), ("post_key_up", 27)]
 
 
+def test_a_key_the_pc_window_has_no_key_for_is_refused_before_any_window_is_looked_at(tmp_path, monkeypatch, capsys):
+    # the PC window controller sends only back (4, as Esc); another code would go out as nothing and exit 0
+    from test_live_pc_shots import hold_lane
+
+    hold_lane(tmp_path, monkeypatch)
+    monkeypatch.setattr(dv, "connect_pc", lambda takes_input=False: pytest.fail("a window was looked at"))
+    with pytest.raises(SystemExit) as stop:
+        dv.main(["--device", "pc", "key", "66"])
+    assert stop.value.code not in (0, None)
+    assert "refused" in (out := capsys.readouterr().out) and "66" in out and "Esc" in out
+
+
 def test_a_pc_tap_whose_window_did_not_come_back_is_a_stop_with_why(tmp_path, monkeypatch):
     from test_live_pc_shots import Job as Done
 

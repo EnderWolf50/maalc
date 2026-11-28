@@ -116,6 +116,35 @@ def test_opening_a_card_on_the_pc_window_presses_through_the_pc_window_controlle
     assert press_on_pc(tmp_path, monkeypatch) == (0, [(100, 200, 100, 200, 2500)])
 
 
+def test_a_pc_window_that_turns_unusable_stops_the_open_at_the_next_grab_with_why(tmp_path, monkeypatch):
+    # the controller answers a minimized or closed window with a black frame: no card reads on it, so the reason stops it
+    import numpy as np
+    import pytest
+    from test_live_pc_shots import Job, hold_lane
+
+    from live import device
+    from runner import pc
+
+    hold_lane(tmp_path, monkeypatch)
+
+    class Ctl:
+        problem = None
+
+        def post_screencap(self):
+            self.problem = pc.Problem("PcMinimized", {}, "the game's window is minimized")
+            return Job(np.zeros((720, 1280, 3), np.uint8))
+    monkeypatch.setattr(device, "connect_pc", lambda takes_input=False: Ctl())
+    grabs = []
+
+    def open_card(grab, press, say, slot, hold, attempts, timeout, shot):
+        grabs.append(grab())
+        return 0
+    monkeypatch.setattr(ec, "open_card", open_card)
+    with pytest.raises(SystemExit, match="stop: the game's window is minimized"):
+        ec.main(["--device", "pc", "open", "--slot", "0", "--out", str(tmp_path / "out")])
+    assert grabs == []
+
+
 def test_a_press_the_pc_window_did_not_take_stops_the_open_with_why(tmp_path, monkeypatch):
     import pytest
 
