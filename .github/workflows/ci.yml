@@ -111,6 +111,7 @@ jobs:
     env:
       SHARD: ${{ strategy.job-index }}
       SHARDS: ${{ strategy.job-total }}
+      GIFT_CELLS_STDERR_PATH: gift-cells-stderr.txt
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
@@ -119,7 +120,30 @@ jobs:
       - if: strategy.job-index == 0
         run: uv run ruff check
       - run: uv run python tools/fetch_ocr.py  # test_shop_cells reads the fuse page's labels by OCR (#205)
-      - run: uv run pytest --junitxml=junit.xml
+      - run: |
+          $cpu = Get-ItemPropertyValue 'HKLM:\HARDWARE\DESCRIPTION\System\CentralProcessor\0' -Name ProcessorNameString -ErrorAction SilentlyContinue
+          $env:GIFT_CELLS_RUNNER_CPU = ([string]$cpu).Trim()
+          uv run pytest --junitxml=junit.xml
+      - name: Print gift cell timings
+        if: always()
+        run: |
+          # A hard pytest exit can leave no JUnit. Publish the saved diagnostics without inventing test results.
+          if (!(Test-Path junit.xml) -and (Test-Path $env:GIFT_CELLS_STDERR_PATH)) {
+            $junit = [xml]'<testsuites><testsuite name="gift_cells_diagnostics"><properties /></testsuite></testsuites>'
+            $property = $junit.CreateElement('property')
+            $property.SetAttribute('name', 'gift_cells_child_stderr')
+            $property.SetAttribute('value', (Get-Content -Raw -Encoding utf8 $env:GIFT_CELLS_STDERR_PATH))
+            $null = $junit.SelectSingleNode('//properties').AppendChild($property)
+            $settings = [System.Xml.XmlWriterSettings]::new()
+            $settings.NewLineHandling = 'Entitize'
+            $writer = [System.Xml.XmlWriter]::Create((Join-Path $PWD 'junit.xml'), $settings)
+            try { $junit.Save($writer) } finally { $writer.Dispose() }
+          }
+          if (Test-Path junit.xml) {
+            $junit = [xml](Get-Content -Raw -Encoding utf8 junit.xml)
+            $timing = $junit.SelectSingleNode("//property[@name='gift_cells_child_stderr']/@value")
+            if ($timing) { Write-Host $timing.Value }
+          }
       - if: always()
         uses: actions/upload-artifact@v4
         with:

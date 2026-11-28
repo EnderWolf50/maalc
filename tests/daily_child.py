@@ -210,16 +210,22 @@ CHILD_RUNS = {}  # path -> the child's JSON line, or the exception its run raise
 CHILD_TIMEOUT = 600
 
 
-def run_script(args, timeout=CHILD_TIMEOUT, **kwargs):
+def run_script(args, timeout=CHILD_TIMEOUT, *, on_stderr=None, **kwargs):
     """A child's finished run, its output captured as text. One that outlasts timeout fails with its output so far, so the
     failure shows where the child was (#964); pytest-timeout would end the whole shard with that output lost. A
-    TimeoutExpired's output is str on Windows, bytes elsewhere, None when nothing came."""
+    TimeoutExpired's output is str on Windows, bytes elsewhere, None when nothing came. on_stderr receives the full
+    stream before the caller checks the result or this helper raises on timeout."""
     try:
-        return subprocess.run(args, capture_output=True, text=True, timeout=timeout, **kwargs)
+        done = subprocess.run(args, capture_output=True, text=True, timeout=timeout, **kwargs)
     except subprocess.TimeoutExpired as e:
         err, out = (o.decode("utf-8", "replace") if isinstance(o, bytes) else o or "" for o in (e.stderr, e.stdout))
+        if on_stderr is not None:
+            on_stderr(err)
         raise AssertionError(f"the child did not end in {timeout:g} s\nstdout ends: {out[-1500:]}\n"
                              f"stderr ends: {err[-8000:]}") from None
+    if on_stderr is not None:
+        on_stderr(done.stderr)
+    return done
 
 
 def run_child(path, timeout=CHILD_TIMEOUT):
