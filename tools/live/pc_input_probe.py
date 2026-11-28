@@ -35,7 +35,7 @@ The conditions (#943 "方法順序"), set up by the tool alone; it moves, resize
   says so; it never brings the game forward.
 - B, the game partly covered: the tool opens a small topmost window of its own that does not activate
   (WS_EX_TOPMOST | WS_EX_NOACTIVATE), over the corner of the game's client area farthest from the input's points, and
-  checks it is on top there (WindowFromPoint) while the input's points still show the game.
+  checks it is on top there (WindowFromPoint); the input's points stay clear of it.
 - C, another program has the focus: the tool opens a window of its own on a monitor's work area clear of the game's
   window rect and gives it the focus (SetForegroundWindow, else the same through AttachThreadInput to the foreground
   window's thread). If the window does not get the focus, C is unavailable.
@@ -49,7 +49,9 @@ DIR/events.jsonl with the time, the action, the coordinates, the method, the con
 whether the screen changed (agent/recovery.py same_screen on thumb). Any state that differs after the input marks the
 method 違反條件 (broke the conditions) in probe-state.json: that method takes no more input in the session.
 
-The cap (#943 "總輸入上限"): 23 inputs a session, 6 clicks a method, Esc once with each keyboard method and 3 drags.
+The cap (#943 "總輸入上限"): 23 inputs a session; 6 clicks a method, 2 of them under each condition; Esc once with
+each keyboard method, SendMessage only when PostMessage's left the screen as it was; 3 drags. The first method whose 6
+clicks all came out ok is the session's (#943 "第一個 6/6 通過"): the other methods take no more clicks or drags.
 The input that would pass one is refused before anything is sent; an input is counted before it is sent, so one that
 fails still counts. Two methods that both broke the conditions on their first click stop the session, and so does
 `halt`. `--dry-run` does everything but send: the lane, the cap, the window, the condition and its windows, the shots,
@@ -87,7 +89,7 @@ ESC = 4  # the Android back key; the PC window controller sends it as Esc (runne
 CONDITIONS = {"A": "the game in front", "B": "the game partly covered by the tool's window",
               "C": "the tool's window has the focus, the game shows"}
 CAP = 23  # #943: 18 clicks + 2 Esc + 3 drags
-CLICKS_PER_METHOD, DRAGS = 6, 3
+CLICKS_PER_METHOD, CLICKS_PER_CONDITION, DRAGS = 6, 2, 3
 BACK_AFTER = 0.05  # s from the release to inactive (lc-helper device.py WINDOW_BACK_AFTER)
 SETTLE = 1.0  # s from the input to the shot after it (#943 "等 1 秒")
 GAME_W, GAME_H = 1280, 720  # the base pipeline's coordinates
@@ -119,15 +121,13 @@ def method_value(name: str) -> int:
 
 
 @dataclass(frozen=True)
-class State:
-    """The state an input must leave as it was (#943 stop condition 1): the foreground window, the cursor, the game
-    window's rect (x, y, width, height), its styles (GWL_STYLE, GWL_EXSTYLE) and the window above it in Z order."""
-    foreground: int
-    cursor: tuple
-    rect: tuple
-    style: int
-    exstyle: int
+class State(pc_shots.State):
+    """pc_shots' state with the window above the game in Z order: what an input must leave as it was, every field
+    of it (#943 stop condition 1; stage 1 only logs the foreground window and the cursor)."""
     above: int
+
+
+STATE_GONE = State(0, (0, 0), (0, 0, 0, 0), 0, 0, 0)  # no state to read: the window went between two looks
 
 
 def differs(before: State, after: State) -> list[str]:
@@ -156,7 +156,15 @@ class Session:
     def left(self) -> int:
         return CAP - len(self.inputs)
 
-    def check(self, action: str, method: str) -> None:
+    def selected(self) -> str | None:
+        """The first method whose CLICKS_PER_METHOD clicks all came out ok: the one the session goes on with."""
+        for method in METHODS:
+            clicks = [i for i in self.inputs if i["action"] == "click" and i["method"] == method]
+            if len(clicks) >= CLICKS_PER_METHOD and all(i.get("verdict") == "ok" for i in clicks):
+                return method
+        return None
+
+    def check(self, action: str, method: str, condition: str) -> None:
         """Refused when this input would pass a cap or the session or method is stopped."""
         if self.halted:
             raise Refused(f"the session is halted: {self.halted}")
@@ -169,15 +177,23 @@ class Session:
         if self.left() <= 0:
             raise Refused(f"the session's {CAP} inputs are used: input {CAP + 1} is refused (#943)")
         same = [i for i in self.inputs if i["action"] == action]
-        if action == "click" and sum(i["method"] == method for i in same) >= CLICKS_PER_METHOD:
+        chosen = self.selected()
+        if action in ("click", "drag") and chosen not in (None, method):
+            raise Refused(f"{chosen} passed its {CLICKS_PER_METHOD} clicks: the session goes on with it alone (#943)")
+        mine = [i for i in same if i["method"] == method]
+        if action == "click" and len(mine) >= CLICKS_PER_METHOD:
             raise Refused(f"{method} has had its {CLICKS_PER_METHOD} clicks (#943)")
+        if action == "click" and sum(i["condition"] == condition for i in mine) >= CLICKS_PER_CONDITION:
+            raise Refused(f"{method} has had its {CLICKS_PER_CONDITION} clicks under condition {condition} (#943)")
         if action == "drag" and len(same) >= DRAGS:
             raise Refused(f"the session's {DRAGS} drags are used (#943)")
         if action == "esc":
             if any(i["method"] == method for i in same):
                 raise Refused(f"Esc with {method} went out once already (#943)")
-            if method == KEYBOARDS["send"][0] and not any(i["method"] == KEYBOARDS["post"][0] for i in same):
-                raise Refused("Esc with SendMessage goes only after Esc with PostMessage had no effect (#943)")
+            post = [i for i in same if i["method"] == KEYBOARDS["post"][0]]
+            if method == KEYBOARDS["send"][0] and (not post or post[0].get("screen_changed") is not False):
+                raise Refused("Esc with SendMessage goes only after Esc with PostMessage left the screen as it was "
+                              "(#943)")
 
     def attempt(self) -> int:
         self.attempts += 1
@@ -190,6 +206,11 @@ class Session:
                             "attempt": attempt, "time": pc_shots.stamp()})
         self.save()
         return len(self.inputs)
+
+    def finish(self, n: int, verdict: str, changed: bool) -> None:
+        """The input's outcome on its entry: what selected() and the Esc rule read."""
+        self.inputs[n - 1].update(verdict=verdict, screen_changed=changed)
+        self.save()
 
     def violate(self, action: str, method: str, reason: str) -> None:
         """Mark the method 違反條件; `first` when it was the method's first click (two such stop the session)."""
@@ -298,7 +319,7 @@ class Condition:
     def setup(self):
         desk, hwnd = self.desk, self.hwnd
         if self.name == "A":
-            if (fg := desk.probe_state(hwnd).foreground) != hwnd:
+            if (fg := (desk.probe_state(hwnd) or STATE_GONE).foreground) != hwnd:
                 raise Refused(f"condition A is unavailable: the game is not the foreground window ({fg:#x} is); the "
                               f"tool does not bring it forward")
         elif self.name == "B":
@@ -322,7 +343,7 @@ class Condition:
             self.own.append(own)
             how = desk.take_focus(own)
             self.info.update(window=own, rect=list(spot), focus=how)
-            if (fg := desk.probe_state(hwnd).foreground) != own:
+            if (fg := (desk.probe_state(hwnd) or STATE_GONE).foreground) != own:
                 raise Refused(f"condition C is unavailable: the tool's window did not get the focus ({fg:#x} has it)")
         if (top := covered(desk, hwnd, self.points)) is not None:
             self.info["covered_by"] = top
@@ -346,7 +367,7 @@ class Probe:
             key = KEYBOARDS[keyboard][1] if action == "esc" else pc.NULL
             if action == "drag" and math.dist(*points) > DRAG_MAX:
                 raise Refused(f"a drag goes at most {DRAG_MAX} game pixels, not {math.dist(*points):.0f}")
-            self.session.check(action, name)
+            self.session.check(action, name, condition)
             return self._run(action, condition, name, mouse, key, points, ms, dry_run, base)
         except Refused as why:
             self.log(action, event="refused", **base, reason=str(why), left=self.session.left())
@@ -393,7 +414,7 @@ class Probe:
         image, _, _, _ = pc_shots.shot(ctl, desk, hwnd)
         before_png = f"{attempt:03d}-before.png"
         pc_shots.save(image, self.out / before_png)
-        before = desk.probe_state(hwnd)
+        before = self._state(hwnd)
         n = None if dry_run else self.session.take(action, name, event["condition"], attempt)
         back = None
         if not dry_run:
@@ -403,24 +424,28 @@ class Probe:
                 ctl.inactive()
                 now = desk.look(hwnd)
                 back = now is not None and now.rect == before.rect
-            if not sent:
-                event["problem"] = ctl.problem and ctl.problem.message
+            if not sent and ctl.problem is not None and ctl.problem.code == "PcInputFailed":
+                # The game's window did not take the input: noted, and cleared so the shot and the state after it
+                # are still taken; a window gone or minimized stays held and stops the shot.
+                event["problem"], ctl.problem = ctl.problem.message, None
         self.sleep(SETTLE)
         after_image, _, _, _ = pc_shots.shot(ctl, desk, hwnd)
         after_png = f"{attempt:03d}-after.png"
         pc_shots.save(after_image, self.out / after_png)
-        after = desk.probe_state(hwnd)
+        after = self._state(hwnd)
         differ = differs(before, after)
         changed = not recovery.same_screen(recovery.thumb(image), recovery.thumb(after_image))
-        verdict = "ok" if not differ and back is not False else "違反條件"
+        verdict = "違反條件" if differ or back is False else "沒收到輸入" if event.get("problem") else "ok"
         reason = None
         if back is False:
             now = desk.look(hwnd)
             reason = f"the window did not come back after {name}: {list(before.rect)} -> {now and list(now.rect)}"
         elif differ:
             reason = f"the state changed after the input: {', '.join(differ)}"
-        if reason and not dry_run:
-            self.session.violate(action, name, reason)
+        if not dry_run:
+            self.session.finish(n, verdict, changed)
+            if reason:
+                self.session.violate(action, name, reason)
         self.log(action, event="input", **event, n=n, attempt=attempt, before=asdict(before), after=asdict(after), differs=differ,
                  back_in_place=back, screen_changed=changed, verdict=verdict, reason=reason,
                  shots=[before_png, after_png], left=self.session.left())
@@ -429,6 +454,11 @@ class Probe:
                  f"{f' ({reason})' if reason else ''}, screen {'changed' if changed else 'unchanged'}; "
                  f"{self.session.left()} left")
         return 1 if reason or event.get("problem") else 0
+
+    def _state(self, hwnd) -> State:
+        if (state := self.desk.probe_state(hwnd)) is None:
+            raise pc_shots.Stop(pc_shots.explain(pc.trouble(None)))
+        return state
 
     def _send(self, ctl, action, client, ms) -> bool:
         if action == "click":
@@ -457,7 +487,7 @@ class OwnWindow:
         if not self.ready.wait(5) or not self.hwnd:
             raise pc_shots.Stop("the tool could not open its own window")
 
-    def _proc(self):
+    def _register_class(self):
         ct, wt, u = self.ct, self.wt, self.u
         LRESULT = ct.c_ssize_t
         WNDPROC = ct.WINFUNCTYPE(LRESULT, wt.HWND, wt.UINT, wt.WPARAM, wt.LPARAM)
@@ -491,7 +521,7 @@ class OwnWindow:
             if set_context is not None:  # the same pixels as ProbeDesk reads (runner/pc.py Win32Windows.aware)
                 set_context.restype, set_context.argtypes = ct.c_void_p, [ct.c_void_p]
                 set_context(pc.Win32Windows.PER_MONITOR_AWARE_V2)
-            self._proc()
+            self._register_class()
             u.CreateWindowExW.restype = wt.HWND
             u.CreateWindowExW.argtypes = [wt.DWORD, wt.LPCWSTR, wt.LPCWSTR, wt.DWORD, ct.c_int, ct.c_int, ct.c_int,
                                           ct.c_int, wt.HWND, wt.HMENU, wt.HINSTANCE, wt.LPVOID]
