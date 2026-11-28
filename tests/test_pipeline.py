@@ -96,7 +96,8 @@ def test_go_home_reads_its_popups_through_home_text_and_no_next_list_batches_ocr
     hub = strip(nodes["GoHome"]["next"])
     assert [o for n in hub for o in batchable_ocr(nodes, n)] == []
     assert hub.index("HomeText") < hub.index("HomeReached")  # the settings menu leaves the Window tab lit
-    assert hub[-1] == "HomeBack" and nodes["HomeBack"]["max_hit"] == 5  # the back key has a limit
+    assert hub[-2:] == ["HomeBack", "HomeBackArrow"] and nodes["HomeBack"]["max_hit"] == 5  # the back key has a limit
+    assert nodes["HomeBackArrow"]["max_hit"] == 2  # and so has the top-left arrow that comes after it (#937)
     param = nodes["HomeText"]["custom_recognition_param"]
     assert param["tail"] == [] and nodes["HomeText"]["timeout"] == 0
     for name in hub_entries(nodes, "HomeText"):

@@ -15,6 +15,8 @@ def test_the_program_knows_format_4_and_template_8():
     # lacks.
     # format 2 (#849): map_weights.yaml weighs Hidden Battle (hidden), a field format 1's data lacks. Nothing reads it
     # since #868 (Hidden Battle is no map node), and the field stays.
+    # template 9 (#937): GoHome's HomeBackArrow gives StaysUnknown an "on" node whose box it taps; an agent for
+    # template 8 ignores it and taps the screen's first pixel.
     # template 8 (#958): GoHome's HomeMirror runs the custom action of that name, which an agent for template 7 lacks.
     # template 7 (#648): the root warning's Halt (DeviceRooted) sits inside RecoverL3, after which an agent for
     # template 6 would run RecoverL3 again, its stop procedure too: it does not read STUCK["halted"] there.
@@ -27,7 +29,7 @@ def test_the_program_knows_format_4_and_template_8():
     # template 4 (#840): the agent matches the map's shop with MapNodeShopIconFlame too, a node template 3's pipeline lacks.
     # template 3 (#813, ADR 0015): the pipeline without the global options' node, as the agent reads the task options
     # from the settings file; template 2's agent read them from the attach of that node and of the entry nodes (#782)
-    assert (rp.FORMAT, rp.TEMPLATE) == (4, 8)
+    assert (rp.FORMAT, rp.TEMPLATE) == (4, 9)
 
 
 def test_versions_compare_as_tuples_of_ints():
