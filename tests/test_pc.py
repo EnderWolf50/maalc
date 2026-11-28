@@ -416,6 +416,47 @@ def test_a_window_gone_by_the_release_holds_that_problem():
     assert not ctl.touch_up(0) and ctl.problem.code == "PcWindowGone"
 
 
+def test_a_release_goes_out_and_the_window_goes_back_when_the_press_left_the_client_area_not_16_by_9():
+    # a WindowPos move may put the window on a monitor of another DPI: its client area 1707x960 until it is back
+    desk = Desk(game())
+    inner = Moving(desk)
+    ctl = connected(desk, inner)
+    assert ctl.touch_down(0, 960, 540, 1)
+    desk.set(HWND, width=1707, height=960)
+    inner.post_inactive = lambda: desk.set(HWND, rect=inner.at, width=1920, height=1080) or Done()
+    assert ctl.touch_up(0)
+    assert inner.inputs()[-1] == ("up",) and desk.look(HWND).rect == FULL_HD and ctl.problem is None
+
+
+def test_a_release_on_a_window_not_back_after_it_holds_the_input_problem_whatever_its_client_area():
+    desk = Desk(game())
+    ctl = connected(desk, Moving(desk, stays=True))
+    assert ctl.touch_down(0, 960, 540, 1)
+    desk.set(HWND, width=1707, height=960)
+    assert not ctl.touch_up(0)
+    assert ctl.problem == pc.Problem("PcInputFailed", {}, "the game's window did not come back after an input: "
+                                                         "0,0 1936x1119 -> 300,200 1936x1119")
+
+
+@pytest.mark.parametrize("change", [lambda d: d.set(HWND, minimized=True), lambda d: d.gone(HWND)],
+                         ids=["minimized", "gone"])
+def test_a_release_skips_only_a_window_minimized_or_gone(change):
+    desk, inner = Desk(game()), Inner()
+    ctl = connected(desk, inner)
+    assert ctl.touch_down(0, 960, 540, 1)
+    change(desk)
+    assert not ctl.touch_up(0) and inner.inputs()[-1] == ("down", 960, 540) and ctl.problem is not None
+
+
+def test_without_the_window_back_check_a_release_ends_the_press_and_a_later_one_meets_the_held_problem():
+    # the #943 probe's controller (window_back False): a touch up after a problem is no release of a press still down
+    desk, inner = Desk(game()), Inner()
+    ctl = pc.Controller(HWND, desk, inner=lambda h: inner, sleep=lambda s: None, say=lambda line: None, window_back=False)
+    assert ctl.connect() and ctl.touch_down(0, 960, 540, 1) and ctl.touch_up(0)
+    ctl.start_app(GAME)  # a problem held: PcRestartOff
+    assert not ctl.touch_up(0) and inner.inputs() == [("down", 960, 540), ("up",)]
+
+
 def test_a_release_the_inner_controller_did_not_take_still_puts_the_window_back():
     desk = Desk(game())
     inner = Moving(desk, takes=False)

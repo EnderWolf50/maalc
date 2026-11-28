@@ -182,11 +182,13 @@ class Controller:
     def ready(self, release: bool = False) -> Look | None:
         """The window at this look, when it can take a screencap or an input; None, the problem held, when not. Once a
         problem is held nothing more goes to the window, the run stops on it (D10), but the release of a press already
-        sent (release): no button stays down, and the window is put back after it."""
+        sent (release): no button stays down, and the window is put back after it. That release goes out on any client
+        area (a WindowPos move may put the window on a monitor of another DPI); only a window gone or minimized skips
+        it."""
         if self.problem is not None and not release:
             return None
         look = self.windows.look(self.hwnd)
-        if (p := trouble(look)) is not None:
+        if (p := trouble(look, aspect=not release)) is not None:
             self.hold(p)
             return None
         return look
@@ -216,9 +218,11 @@ class Controller:
         return True
 
     def released(self, job, look: Look) -> bool:
-        """A release sent: the window put back whether or not the inner controller took it."""
+        """A release sent: the window put back whether or not the inner controller took it. The press ends here on
+        every path, so a later touch up after a problem is no release of one."""
         taken = self.done(job)
         if not self.window_back:
+            self.pressed = None
             return taken
         return self.back(look) and taken
 
