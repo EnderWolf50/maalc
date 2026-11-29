@@ -218,8 +218,15 @@ const screens: [image: string, hits: string[]][] = [
   // Live 2026-11-07 (#482, a frame of the run's recording), HARD floor 5 after its one free refresh: the button greyed
   // with no count, so PackRefreshSpent misses; PickThemePack reads it by its brightness (refresh_lit).
   ['ThemePackRefreshGrey.png', ['ThemePack']],
-  // Synthetic (#386): ThemePack.png with its difficulty label box redrawn as floors 6-15 may show it (INFINITY, EXTREME,
-  // nothing); no capture past floor 5 yet. The page is still ThemePack.
+  // Live 2026-11-27 (#854, #853's run): floors 6 and 7 of a Parallel Superposition run. The label reads `HARD ///` as on
+  // floors 1-5, not INFINITY; each floor's page before and after its free refresh (the Refreshed ones are recording frames,
+  // the button greyed with no count).
+  ['ThemePackInfinityFloor6.png', ['ThemePack']],
+  ['ThemePackInfinityFloor6Refreshed.png', ['ThemePack']],
+  ['ThemePackInfinityFloor7.png', ['ThemePack']],
+  ['ThemePackInfinityFloor7Refreshed.png', ['ThemePack']],
+  // Synthetic (#386): ThemePack.png with its difficulty label box redrawn as floors 8-15 may show it (INFINITY, EXTREME,
+  // nothing); no capture past floor 7 yet. The page is still ThemePack.
   ['ThemePackInfinity.synthetic.png', ['ThemePack']],
   ['ThemePackExtreme.synthetic.png', ['ThemePack']],
   ['ThemePackNoLabel.synthetic.png', ['ThemePack']],
@@ -300,6 +307,8 @@ const screens: [image: string, hits: string[]][] = [
   ['RunVictory.png', ['RunVictory', 'LuxWon']],
   ['ExplorationReward.png', ['ExplorationReward', 'ExplorationComplete']],
   ['ExplorationRewardOff.png', ['ExplorationReward', 'ExplorationComplete']],
+  // Live 2026-11-27 (#854, a frame of the claim's recording): `Floor 7 [INFINITY] 3/4`, the tile row scrolled to floor 3
+  ['ExplorationRewardInfinity7.png', ['ExplorationReward', 'ExplorationComplete']],
   ['GiveUpDialog.png', ['ExplorationReward', 'ExplorationComplete']],
   ['ClaimNoBonusDialog.png', ['ExplorationReward', 'ExplorationComplete']],
   ['ClaimBonusDialog.png', ['ExplorationReward', 'ExplorationComplete']],  // toggles ON: "Spend your 「Weekly Bonuses」..."

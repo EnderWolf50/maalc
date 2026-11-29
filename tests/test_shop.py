@@ -935,15 +935,16 @@ def test_the_get_popup_tier_sweep_over_tests_screens_reads_the_get_popups_and_th
                     "TeamSelect": 1}
 
 
-def test_the_get_popup_sweep_over_tests_screens_hits_only_the_skill_replacement_confirm():
+def test_the_get_popup_sweep_over_tests_screens_hits_the_skill_replacement_confirm_and_one_map():
     # CODING_STANDARDS' sweep: gift_get's screenshot is looked at only after a fusion. Of the 1280x720 screens of tests/screens
-    # only the skill replacement's second layer (#453) reads an "EX" at the popup's icon corner: its green SKILL 1 icon sits there.
+    # the skill replacement's second layer (#453) reads an "EX" at the popup's icon corner: its green SKILL 1 icon sits there.
+    # Floor 7's Line 2 map (#854) reads one too, its green field there; a map is no fusion's GET! popup, so it is never asked.
     hits = []
     for png in sorted(SCREENS.glob("*.png")):
         img = Image.open(png)
         if img.size == (1280, 720) and s.ex_got(np.asarray(img.convert("RGB"))[:, :, ::-1]):
             hits.append(png.stem)
-    assert hits == ["ShopReplaceSkillConfirm", "ShopReplaceSkillConnecting"]
+    assert hits == ["MapInfinityFloor7Line2", "ShopReplaceSkillConfirm", "ShopReplaceSkillConnecting"]
 
 
 def test_the_forecasts_row_sweep_over_tests_screens_finds_no_unlisted_hit():

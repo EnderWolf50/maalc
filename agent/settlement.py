@@ -35,8 +35,9 @@ MARKER = r"\[?\s*(HARD|NORMAL|INFINITY|EXTREME)\s*\]?"
 def read_result(text):
     """The window's result as a Result, e.g. "Floor 5 [NORMAL] 6/6"; None when floor or progress is unreadable.
 
-    The INFINITY and EXTREME markers are a guess from the game data (no capture shows them). A marker that does not
-    read leaves difficulty None and the floors still decide the Claim (#384), instead of the window looking unread.
+    The markers are the game data's; `[INFINITY]` read live (`Floor 7 [INFINITY] 3/4`, #854), EXTREME not seen yet. A
+    marker that does not read leaves difficulty None and the floors still decide the Claim (#384), instead of the window
+    looking unread.
     """
     floor = floor_number(text)
     if floor is None:
@@ -90,8 +91,12 @@ def all_hard(floors_hard, floor, hard, read_first):
     floors_hard: the difficulty the theme pack page showed for each floor this agent saw. With floor 1 among them they
     say it all. A run picked up after a restart lacks the first floors; a run never goes back to NORMAL, so the window's
     last floor HARD (hard) and its floor 1 tile marked [HARD] (read_first(): the tile's text) make them all HARD. An
-    unreadable tile is not HARD.
+    unreadable tile is not HARD. A window past floor 5 needs neither: floor 6 takes floors 1-5 all HARD and floors 6 on
+    have HARD alone (#386), and its tile row has scrolled the floor 1 tile away (live 2026-11-27, `Floor 7 [INFINITY]`:
+    the tile's place read 'D] 3 [HAF Floo', #854).
     """
+    if floor > 5:
+        return True
     if 1 in floors_hard:
         return floor >= 1 and all(floors_hard.get(f) for f in range(1, floor + 1))
     return bool(hard) and first_floor_hard(read_first())

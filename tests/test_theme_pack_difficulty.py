@@ -1,10 +1,11 @@
 """The theme pack page's difficulty label on floors 6-15 (#386), read by PickThemePack.set_difficulty on the real OCR.
 
-No capture shows the page past floor 5 yet (#853, #855 bring them; #854, #856 the fixtures). The three synthetic pages are
+Floors 6 and 7 are live (#853's run, 2026-11-27; #854): their label reads `HARD ///` as floors 1-5 do, not INFINITY
+(uiConfig.difficultyLabel of floors 6-10). Past floor 7 no capture yet (#855, #856). The three synthetic pages are
 ThemePack.png (floor 2, HARD) with the label box's inside, the arrows and `HARD ///`, painted over in the box's own dark
 fill, then INFINITY or EXTREME (uiConfig.difficultyLabel of floors 6-10 and 11-15) drawn in the HARD text's orange in
-Bahnschrift Bold Condensed, or nothing (NoLabel). Real MaaFramework and its OCR, in a child process (this file run as a
-script), as test_consecutive_ocr.py does.
+Bahnschrift Bold Condensed, or nothing (NoLabel). INFINITY stays for floors 8-10, which no capture shows yet. Real MaaFramework and its OCR, in a child process (this file run as a script), as
+test_consecutive_ocr.py does.
 """
 
 import pytest
@@ -12,7 +13,9 @@ from daily_child import probe_child, run_child, screen
 
 # (capture, floor, want) -> (set_difficulty's result, the floor's HARD as noted, the floor's last log line, HARD for want of a label)
 CASES = {
-    ("ThemePackInfinity.synthetic.png", 6, True): (True, True, "floor 6: HARD", False),
+    ("ThemePackInfinityFloor6.png", 6, True): (True, True, "floor 6: HARD", False),  # live: `HARD ///` past floor 5
+    ("ThemePackInfinityFloor7Refreshed.png", 7, True): (True, True, "floor 7: HARD", False),
+    ("ThemePackInfinity.synthetic.png", 8, True): (True, True, "floor 8: HARD", False),  # not seen live: floors 8-10
     ("ThemePackExtreme.synthetic.png", 11, True): (True, True, "floor 11: HARD", False),
     ("ThemePackNoLabel.synthetic.png", 6, True): (True, True, "floor 6: HARD", True),  # unread past floor 5: HARD, no stuck
     ("ThemePackNoLabel.synthetic.png", 15, True): (True, True, "floor 15: HARD", True),

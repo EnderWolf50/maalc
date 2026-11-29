@@ -1,4 +1,4 @@
-"""A HARD floor's two columns, read by RouteMap on live captures (#129).
+"""A HARD floor's two columns, read by RouteMap on live captures (#129), and floors 6-7 of a Parallel Superposition run (#854).
 
 HARD shows two columns past the bus. Live 2026-10-18 the map stood where it rests, the top row at y 72, and the right-hand HUD
 covered column 2's top node (c2 up): it was read as no node at all (the link into it too, #136). Since #111 the bus is dragged to the
@@ -38,7 +38,15 @@ FRAMES = {
                               {"mid": ["event", ["down", "mid", "up"]], "down": ["event", ["down"]]}),
     # floor 2: only c2 up exists; c2 mid and down are empty
     "MapHardTwoColsUpOnly": ({"mid": ["event", None], "up": ["battle", None]}, {"up": ["event", ["mid", "up"]]}),
+    # #854, #853's run (2026-11-27), floor 6 (Unbound Wrath): the HARD shape and Costs (battle 85, focused 120, risky 150)
+    "MapInfinityFloor6": ({"mid": ["battle", None], "up": ["event", None], "down": ["battle", None]},
+                          {"mid": ["risky", ["mid", "up"]], "up": ["risky", ["up"]], "down": ["focused", ["down", "mid"]]}),
+    # floor 7 (Line 2, a Long Battle pack): one row, an event then an event not yet revealed; the shop and the boss come after
+    "MapInfinityFloor7Line2": ({"mid": ["event", None]}, {"mid": ["event", ["mid"]]}),
 }
+# frame -> (rows, node types) of the path RouteMap plans on it with the agent's HARD weights: what the bot logged live
+PATHS = {"MapInfinityFloor6": (["mid", "down"], ["battle", "focused"]),
+         "MapInfinityFloor7Line2": (["mid", "mid"], ["event", "event"])}
 # The map left where it rests (bus at 446, 248: the top row at y 72), which the drag to the far left is there to avoid and cannot be
 # counted on (a HARD map is dragged by the same find_bus, held for 3 drags at most). MapHardRest.synthetic.png is MapHardTwoColsUp with its
 # map moved (+396, -72) under the HUD, which stays put (the title and relic bar, resource bar, star panel and party strip pasted back; the
@@ -65,6 +73,7 @@ def child():
     sys.modules["maa.agent.agent_server"] = stub
     import actions
     import map_actions
+    import map_route
 
     class Still(CustomController):
         def connect(self):
@@ -87,6 +96,7 @@ def child():
                 with tempfile.TemporaryDirectory() as logs:
                     rebind("ROOT", Path(logs))  # a Cost miss keeps its crop under logs/cost
                     actions.RUN.update(settings={}, difficulty="hard", floor_hard=True)
+                    out["paths"] = {}
                     for name in (*FRAMES, "MapHardRest.synthetic"):
                         image = np.asarray(Image.open(ROOT / "tests" / "screens" / f"{name}.png").convert("RGB"))[:, :, ::-1].copy()
                         bus = actions.seen(context, image, "MapBus")
@@ -95,6 +105,10 @@ def child():
                         ahead = map_actions.RouteMap.read_ahead(context, image, bx + map_actions.SLOT[0], by + map_actions.SLOT[1], slots)
                         out[name] = [{"bus": [bx, by]}, {row: [kind, None] for row, (kind, _) in slots.items()},
                                      *({row: [kind, sorted(src)] for row, (kind, src) in column.items()} for column in ahead)]
+                        if name in PATHS:  # as RouteMap.run plans it
+                            weights = map_actions.map_weights(context)
+                            _, path = map_route.paths(slots, weights, ahead)[map_route.rank(slots, weights, ahead)[0]]
+                            out["paths"][name] = [path, [c[r][0] for r, c in zip(path, (slots, *ahead))]]
             except Exception:  # MaaFramework swallows it: hand it to the test
                 out["error"] = traceback.format_exc()
             return True
@@ -128,6 +142,11 @@ def test_the_bus_stands_at_the_far_left_so_the_top_row_is_clear_of_the_hud(read,
 def test_a_hard_floor_reads_column_2_slot_for_slot(read, name):
     column_1, column_2 = FRAMES[name]
     assert read[name][1:] == [column_1, column_2]
+
+
+@pytest.mark.parametrize("name", PATHS)
+def test_the_route_planned_on_floors_6_and_7_is_the_one_the_bot_took_live(read, name):
+    assert read["paths"][name] == list(map(list, PATHS[name]))
 
 
 def test_with_the_map_at_rest_the_nodes_under_the_hud_are_read_as_unknown_not_left_out(read):

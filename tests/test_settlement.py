@@ -33,7 +33,7 @@ if __name__ != "__main__":  # as test_luxcavation.py: the fixtures are test_acti
     ("Floor 12 [HARD] 5/7", (12, "hard", 5, 7)),  # #383: floors run to 15
     ("Floor 15 [NORMAL] 6/6", (15, "normal", 6, 6)),
     ("Floor 12 [HARD] 12/12", (12, "hard", 12, 12)),  # #384: progress takes two digits
-    # The INFINITY and EXTREME markers are a guess from the game data (uiConfig.difficultyLabel), no capture shows them.
+    # The markers of the game data (uiConfig.difficultyLabel): INFINITY read live (ExplorationRewardInfinity7.png, #854), EXTREME a guess.
     ("Floor 8 [INFINITY] 7/7", (8, "infinity", 7, 7)),
     ("Floor 15 [EXTREME] 9/9", (15, "extreme", 9, 9)),
     ("Floor 9 INFINITY 3 / 8", (9, "infinity", 3, 8)),
@@ -208,9 +208,19 @@ def test_first_floor_hard(tile, expected):
     ({4: True, 5: True}, 5, True, "", False),  # unreadable: not all HARD
     ({}, 5, False, "[HARD] Floor1", False),  # the last floor NORMAL: the run is not HARD
     ({1: True, 2: True}, 3, True, "[HARD] Floor1", False),  # floor 3 not seen though floor 1 was
+    # #854: past floor 5 the window's tile row has scrolled, the floor 1 tile is gone (ExplorationRewardInfinity7.png read
+    # 'D] 3 [HAF Floo' live, 2026-11-27); floor 6 takes floors 1-5 all HARD (#386), so such a run is all HARD
+    ({}, 7, True, "D] 3 [HAF Floo", True),
+    ({6: True, 7: True}, 7, True, "", True),
 ])
 def test_all_hard(floors_hard, floor, hard, tile, expected):
     assert all_hard(floors_hard, floor, hard, lambda: tile) is expected
+
+
+def test_a_resumed_run_past_floor_5_takes_every_bonus_without_its_floor_1_tile():
+    # #854: the window's text and the tile's read are the live ones of ExplorationRewardInfinity7.png, 3 bonuses left
+    tile = "D] 3 [HAF Floo"
+    assert claim_bonuses(read_result("Floor 7 [INFINITY] 3/4"), 5, "hard", "all", 3, {}, lambda: tile) == 3
 
 
 def test_the_floors_not_read_are_not_asked_for_when_all_were_seen():
@@ -292,6 +302,7 @@ def settle(context, monkeypatch, tmp_path, window, target, floors_hard=None, tog
     ("Floor 15 [EXTREME] 9/9", 15, 3, 15, True),  # reached: the toggles follow the settings
     ("Floor 5 [HARD] 6/6", 5, 3, 5, True),  # target 5 acts as it did
     ("Floor 6 [HARD] 1/7", 10, 0, 5, False),  # died on floor 6: floor 5 passed, Claim
+    ("Floor 7 [INFINITY] 3/4", 10, 0, 6, False),  # #854: the live window of #853's run, forfeited on floor 7
     ("Floor 8 7/7", 8, 0, 8, True),  # marker unread: still Claim, never a bonus on a guess
 ])
 def test_settle_claims_a_run_past_floor_5_and_toggles_bonuses_only_at_the_target(context, monkeypatch, tmp_path, window, target, claimed_on, floors, reached):
@@ -315,7 +326,7 @@ def test_the_weekly_bonus_toggles_are_set_from_all_three_on(context, monkeypatch
     assert [(line["result"], line["target_reached"]) for line in lines] == [("clear", True)]
 
 
-@pytest.mark.parametrize("window, difficulty", [("Floor 8 [INFINITY] 7/7", "hard"), ("Floor 5 [NORMAL] 6/6", "normal"), ("Floor 8 7/7", "hard"), ("Floor 5 6/6", None)])
+@pytest.mark.parametrize("window, difficulty", [("Floor 8 [INFINITY] 7/7", "hard"), ("Floor 7 [INFINITY] 3/4", "hard"), ("Floor 5 [NORMAL] 6/6", "normal"), ("Floor 8 7/7", "hard"), ("Floor 5 6/6", None)])
 def test_the_runs_line_keeps_difficulty_hard_normal_or_null(context, monkeypatch, tmp_path, window, difficulty):
     _, _, lines = settle(context, monkeypatch, tmp_path, window, 5)
     assert lines[0]["difficulty"] == difficulty
@@ -554,35 +565,51 @@ CLAIM = "ExplorationRewardHard5.png"
 SEEN = {"all five": {f: True for f in range(1, 6)}, "none": {}, "last two": {4: True, 5: True},
         "floor 1 NORMAL": {1: False, 2: True, 3: True, 4: True, 5: True}}
 ASKED = {"all five": 3, "none": 3, "last two": 3, "floor 1 NORMAL": 1}
+# #854: the real [INFINITY] window (a frame of the 2026-11-27 claim's recording, the run #853 left on floor 7, 0/3 bonuses
+# left). The run was picked up by a new agent, so no floor was seen; its settings then read target 5, so the bonuses were
+# weighed. Its floor 1 tile has scrolled off: before #854 the run counted as not all HARD, so with bonuses left it would
+# have asked for 1, not 3: all_hard, which this capture shows; the count with bonuses left is
+# test_a_resumed_run_past_floor_5_takes_every_bonus_without_its_floor_1_tile.
+INFINITY = "ExplorationRewardInfinity7.png"
 
 
 def child():
+    from agent_patch import rebind
+
     class Asked(Exception):
         pass
 
     def body(context, actions, out):
         import settle_actions
         team = {"id": "a", "name": "A", "hard_from_floor": None}
-        asked, real = [], settlement.bonus_toggles
+        asked, real, lines, hards = [], settlement.bonus_toggles, [], []
 
         def bonus(use, amount, hard, left, all_hard):
             asked.append(real(use, amount, hard, left, all_hard))
+            hards.append(all_hard)
             raise Asked
 
         settlement.bonus_toggles = bonus
-        out["asked"] = {}
-        for name, floors in SEEN.items():
+        rebind("log", lines.append)
+        out["asked"], out["logged"], out["all_hard"] = {}, {}, {}
+        for capture, name, floors in [*((CLAIM, name, floors) for name, floors in SEEN.items()), (INFINITY, "none", {})]:
+            image = screen(capture)
+            rebind("screen", lambda context, image=image: image)
             actions.RUN.clear()
             actions.RUN.update(settings={"teams": [team]}, team=team, floors_hard=floors)  # no "planned": the run began on the expired session's dialog
             actions.TASK["options"] = {"weekly_bonus_use": "hard", "weekly_bonus_amount": "all", "target_floor": 5}
             asked.clear()
+            lines.clear()
+            hards.clear()
             try:
                 settle_actions.Settle().run(context, SimpleNamespace(node_name="Settle"))
             except Asked:
                 pass
-            out["asked"][name] = list(asked)
+            out["asked"][f"{capture}:{name}"] = list(asked)
+            out["logged"][f"{capture}:{name}"] = [x for x in lines if x.startswith("exploration reward")]
+            out["all_hard"][f"{capture}:{name}"] = list(hards)
 
-    probe_child(body, image=CLAIM)
+    probe_child(body)
 
 
 def read():
@@ -591,7 +618,14 @@ def read():
 
 @pytest.mark.parametrize("name", list(SEEN))
 def test_settle_on_the_acceptance_capture_asks_for_the_bonuses_the_floors_allow(name):
-    assert read()["asked"][name] == [ASKED[name]]
+    assert read()["asked"][f"{CLAIM}:{name}"] == [ASKED[name]]
+
+
+def test_settle_reads_the_real_infinity_window_and_counts_its_run_all_hard():
+    # the marker live: `[INFINITY]` in brackets under the floor, as the game data's uiConfig.difficultyLabel has it
+    assert read()["logged"][f"{INFINITY}:none"] == ["exploration reward: Floor 7 [INFINITY] 3/4"]
+    assert read()["all_hard"][f"{INFINITY}:none"] == [True]
+    assert read()["asked"][f"{INFINITY}:none"] == [0]  # 0/3 left that week
 
 
 if __name__ == "__main__":
