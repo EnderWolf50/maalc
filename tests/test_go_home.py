@@ -425,9 +425,8 @@ def test_go_home_in_a_battle_ends_the_task_list_without_a_back_key():
     # J2 (live 2026-10-28): in a battle the back key opens the pause menu, Give Up one tap away. Nothing is pressed: the
     # stop procedure, and the rest of the list goes, as after an account-level stop, for the user to end it by hand.
     o = run_child(__file__)["battle"]
-    # MaaFramework ends a task that stopped its tasker as succeeded; without the stop, Halt's False fails it (#461). A red
-    # prints the whole outcome (a string message: pytest cuts a dict short).
-    assert o["succeeded"] is True and o["nodes"][-1] == "HomeInBattle" and o["keys"] == [] and o["clicks"] == [], json.dumps(o)
+    # MaaFramework ends a task that stopped its tasker as succeeded. 5.16.1 omits the interrupted node.
+    assert o["succeeded"] is True and o["nodes"] == ["GoHome"] and o["keys"] == [] and o["clicks"] == [], json.dumps(o)
     assert o["stopped"] == 1 and o["halted"].startswith("HomeInBattle: "), json.dumps(o)
 
 
@@ -458,7 +457,8 @@ def test_a_scenario_after_an_account_level_stop_posts_once_the_tasker_has_stoppe
     # whose stop task the child holds, and the scenario after each but the last ran.
     out = run_child(__file__)
     assert out["held"] == 7, out["held"]
-    assert out["finish_battle"]["nodes"] and out["lux_home_battle"]["nodes"] and out["drive"]["nodes"], json.dumps(out)
+    assert out["finish_battle"]["stopped"] == out["lux_home_battle"]["stopped"] == 1, json.dumps(out)
+    assert out["drive"]["succeeded"] and out["drive"]["nodes"][-1:] == ["HomeReached"], json.dumps(out)
 
 
 def test_finish_on_a_battle_records_no_done_after_the_stop():
@@ -468,7 +468,7 @@ def test_finish_on_a_battle_records_no_done_after_the_stop():
 
 def test_lux_home_on_a_battle_stops_once_and_reads_no_modules():
     o = run_child(__file__)["lux_home_battle"]
-    assert o["nodes"] == ["ThreadHome"] and o["stopped"] == 1 and o["halted"].startswith("HomeInBattle: "), json.dumps(o)
+    assert o["nodes"] == [] and o["stopped"] == 1 and o["halted"].startswith("HomeInBattle: "), json.dumps(o)
     assert not any("Modules" in line for line in o["log"]), json.dumps(o)
 
 
