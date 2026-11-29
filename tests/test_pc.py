@@ -898,7 +898,18 @@ def test_the_users_input_during_the_presss_last_look_starts_the_wait_again():
     looking(desk, lambda: desk.used.append(100.0))
     assert ctl.click(10, 20)
     assert inner.at[0] == ("click", 105.0) and ctl.busy_presses == 0
-    assert ctl.said[0] == "waiting for the user to leave the mouse and keyboard: last input 0.0 s ago"
+    assert ctl.said[0] == "waiting for the user to leave the mouse and keyboard: last input 0.5 s ago"
+
+
+def test_a_read_that_fails_at_the_send_steps_before_the_wait_starts_again():
+    # the wait's read works and the send's fails, by turns: each turn sleeps, so the loop cannot spin
+    desk = Desk(game())
+    reads = iter([(10_000, 0), None] * 3 + [(20_000, 0)] * 3)
+    desk.input_ticks = lambda: next(reads)
+    inner = Timed(desk)
+    ctl = watched(desk, inner)
+    assert ctl.click(10, 20)
+    assert desk.now == pytest.approx(3 * pc.IDLE_STEP + pc.BACK_AFTER) and [c for c, _ in inner.at] == ["click", "inactive"]
 
 
 def test_the_runners_stop_waits_for_a_send_being_decided():
@@ -1161,6 +1172,29 @@ def test_a_release_that_hangs_in_the_stop_leaves_the_runner_ticking_to_its_stop_
     assert "[run] MaaFramework's post_stop has not returned in 1 s: the runner goes on" in run.lines("runner")
     assert len(world.stops) == 1  # a re-post waits for the one under way
     assert inner.inputs() == [("down", 960, 540), ("up",), ("inactive",)]
+
+
+def test_what_a_slow_post_stop_raised_still_fails_the_run_once_the_tasker_stopped(tmp_path):
+    # the post_stop raises after the runner went on (STOP_CALL); the tasker stops meanwhile, so no re-post reads it
+    go = threading.Event()
+
+    class Slow(World):
+        def tasker(self):
+            t = super().tasker()
+            stop = t.post_stop
+
+            def post_stop():
+                stop()
+                go.wait(5)
+                raise RuntimeError("late")
+            t.post_stop = post_stop
+            return t
+    world = Slow({"MirrorDungeon": (1000, "succeeded"), "ExpLuxcavation": (2, "succeeded")})
+    run = Run(tmp_path, world)
+    run.stop_at(1003.0)
+    world.at[1003.5] = go.set  # the post_stop raises once the runner went on
+    run.start(TWO)
+    assert [(e["kind"], e["message"]) for e in run.of("error")] == [("internal", "RuntimeError: late")]
 
 
 def test_an_emulator_run_says_nothing_of_the_users_mouse(tmp_path):

@@ -349,6 +349,7 @@ class Session:
         if self.stop_at is not None:  # a stop that came before the list was posted
             self.post_stop()
         self.follow(jobs)
+        self.stop_returned()
         if self.stop_at is not None:
             return "stopped"
         return "succeeded" if set(self.states) == {"succeeded"} else "failed"
@@ -558,6 +559,17 @@ class Session:
         self.stopper.join(STOP_CALL)
         if self.stopper.is_alive():
             self.say(f"MaaFramework's post_stop has not returned in {STOP_CALL:g} s: the runner goes on")
+        elif (raised := self.stop_raised) is not None:
+            raise raised
+
+    def stop_returned(self) -> None:
+        """Once the tasker has stopped: a post_stop still out is waited on STOP_CALL s more, so the release it sends
+        ends before the window is put back and the summary is written, and what it raised fails the run."""
+        if self.stopper is None:
+            return
+        self.stopper.join(STOP_CALL)
+        if self.stopper.is_alive():
+            self.say("MaaFramework's post_stop has still not returned: the run ends without it")
         elif (raised := self.stop_raised) is not None:
             raise raised
 

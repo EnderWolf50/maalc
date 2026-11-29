@@ -322,14 +322,15 @@ class Controller:
                 ticks = self.windows.input_ticks() if self.wait_idle else None
                 if self.wait_idle and (ticks is None or idle_seconds(*ticks) < IDLE_BEFORE):
                     return self.AGAIN
-                self.pressed, self.sent_at = look.rect, ticks and ticks[0]
+                self.pressed, self.sent_at = look.rect, None if ticks is None else ticks[0]
             return post()
 
     @contextmanager
     def pressing(self, x: int, y: int, post):
         """A press (a touch down, a click, a swipe) at x, y: the window can take it and the user was waited for
         (idle_wait), then, under the lock, the window looked at again and the press sent (send). Yields (look, job),
-        still under the lock, or None when the press must not go; the user back since the wait waits again."""
+        still under the lock, or None when the press must not go; the user back since the wait (or a read that failed
+        at the send) waits again, IDLE_STEP s on."""
         while True:
             if self.ready(sends=True) is None or self.idle_wait() is None:
                 yield None
@@ -342,6 +343,9 @@ class Controller:
                         self.say(touch_line(x, y, look))
                     yield None if job is None else (look, job)
                     return
+            # one step before the wait starts again: a read that failed at the send and worked in the wait would
+            # otherwise turn this loop with no sleep
+            self.sleep(IDLE_STEP)
 
     def stop_waiting(self) -> None:
         """The runner stops the run (its post_stop, from its own thread): a wait for the user under way ends, and no
