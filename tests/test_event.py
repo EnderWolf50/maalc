@@ -408,10 +408,40 @@ def test_the_committed_table_entry_of_901001_sends_the_option_that_gives_the_wan
     assert page.tapped == [taken]
 
 
-def test_a_gift_only_a_failed_check_gives_sends_the_lowest_odds_sinner(context, monkeypatch):
+@pytest.mark.parametrize("allowed, wanted, first, checker", [
+    (False, [9107], "Wave back.", 3),
+    (False, [9020, 9107], "Wave back.", 3),
+    (True, [9107], "Approach it.", 1),
+])
+def test_901020_uses_the_teams_white_gossypium_setting(context, monkeypatch, capsys, allowed, wanted, first, checker):
+    want_team(*wanted)
+    actions.RUN["team"].update(keyword="Bleed", allow_white_gossypium=allowed)
+    entry = next(e for e in event_actions.event_table() if e["id"] == 901020)
+    options = [(o["text"], o["hint"]) for o in entry["options"]]
+    story = ["A flower flutters amidst the field.", "It resembles a person waving from afar."]
+    page = Choices(context, monkeypatch, options, story)
+    event_actions.Event().run(context, None)
+    assert page.tapped == [first]
+    if not allowed:
+        assert "a wanted gift only a failed check gives, but a pass gives an avoided gift" in capsys.readouterr().out
+
+        # When the better option is unavailable, Approach it. can still be taken with the usual checker.
+        page = Choices(context, monkeypatch, options[:1], story)
+        event_actions.Event().run(context, None)
+        assert page.tapped == ["Approach it."]
+    odds = list(zip(event_actions.EVENT_PORTRAIT_X, ["High", "Very Low", "Normal", "Very High", "Low"]))
+    test_actions.check_page(context, odds)
+    event_actions.Event().run(context, None)
+    assert test_actions.event_portrait_taps(context) == [event_actions.EVENT_PORTRAIT_X[checker]]
+
+
+@pytest.mark.parametrize("pass_gifts", [[], [(9101, "check_pass")]])
+def test_a_gift_only_a_failed_check_gives_sends_the_lowest_odds_sinner(context, monkeypatch, pass_gifts):
     want_team(9769)
+    actions.RUN["team"]["allow_white_gossypium"] = False
+    kind = "check" if pass_gifts else "check_fail_gift"
     options = wanting_table(monkeypatch, ("Leave.", "Select to gain a Burn E.G.O Gift", "direct", [(9100, "direct")]),
-                            ("Learn.", "Advantage check", "check_fail_gift", [(9769, "check_fail")]))
+                            ("Learn.", "Advantage check", kind, [(9769, "check_fail"), *pass_gifts]))
     page = Choices(context, monkeypatch, options, test_actions.DOLL)
     event_actions.Event().run(context, None)
     assert page.tapped == ["Learn."]

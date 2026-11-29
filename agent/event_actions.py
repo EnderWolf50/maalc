@@ -134,20 +134,24 @@ class Event(CustomAction):
             known = rewards.match_event(" ".join(story), event_table())
             # Grey options (taken in an earlier round of the same questions) and ones a tap did nothing on are closed.
             closed = {k for k, (t, is_open, _) in enumerate(options) if t in tried or not is_open}
-            i, lowest = rewards.choice_plan([t for t, _, _ in options], run["team"]["keyword"], overrides.get(question), closed, known,
-                                            want_of(run))
+            avoid = {gift["id"] for gift in avoided_gifts(run["team"])}
+            plan = rewards.rank_event_choice([t for t, _, _ in options], run["team"]["keyword"], overrides.get(question), closed,
+                                             known, want_of(run), avoid)
+            i = plan.index
             shown = " | ".join(("(closed) " if k in closed else "") + t for k, (t, _, _) in enumerate(options))
             if i is None:
                 log(f"event: {shown}: all closed, scroll for more")
                 scroll(context, CHOICE_X, 420, 0, -CHOICE_STEP)  # in case the list scrolls with no sign of it
                 return True
+            for k in plan.demoted:
+                log(f"event: {options[k][0]!r}: a wanted gift only a failed check gives, but a pass gives an avoided gift: ordinary rank")
             log(f"event: {shown}: take {options[i][0]!r}" + (f" (override {question!r})" if question else "")
-                + ("" if known else " (not in the event table: hint rules)") + (" (a wanted gift only a failed check gives: lowest odds)" if lowest else ""))
+                + ("" if known else " (not in the event table: hint rules)") + (" (a wanted gift only a failed check gives: lowest odds)" if plan.lowest else ""))
             y, image = self.into_view(context, image, options, i) if scrolls else (options[i][2], image)
             if y is None:
                 log(f"event: {options[i][0]!r} not found again in the list")
                 return True
-            event["lowest"] = lowest  # for this option's check; the next option taken sets its own
+            event["lowest"] = plan.lowest  # for this option's check; the next option taken sets its own
             tap(context, CHOICE_X, y, wait=0)
             if until(context, lambda im: not Event.panel_same(image, im), timeout=EVENT_TAKE) is None:
                 log(f"event: {options[i][0]!r} did nothing: try another")

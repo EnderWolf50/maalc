@@ -38,24 +38,51 @@ def pick_choice(options, keyword, override=None, closed=(), event=None):
 def choice_plan(options, keyword, override=None, closed=(), event=None, want=None):
     """(index of the option to take, whether its check goes to the lowest-odds sinner) (spec 03 section 10, #420).
 
-    As pick_choice, but with `want(gift_id)` -> "pack-want" | "want" | "material" | "owned" | None (actions.want_of) an
-    option whose table entry gives a wanted gift, by any way (gift_ids), goes ahead of every level: the higher gift score
-    first (GIFT_SCORE), then the levels above, then the screen order. The flag is set when that option's best wanted gift is
-    only given when a check fails: the sinner least likely to pass is sent. An option whose gifts are all owned (held by
-    the run, #623) gives nothing new: it ranks as the rest (level 4). An override's option wins over all of it.
+    See rank_event_choice for the ranking rules.
+    """
+    plan = rank_event_choice(options, keyword, override, closed, event, want)
+    return plan.index, plan.lowest
+
+
+class EventChoice(NamedTuple):
+    index: int | None
+    lowest: bool
+    demoted: tuple[int, ...]
+
+
+def rank_event_choice(options, keyword, override=None, closed=(), event=None, want=None, avoid=()):
+    """Rank as in pick_choice, promoting options with a wanted gift (#420).
+
+    `want(gift_id)` is "pack-want", "want", "material", "owned" or None (actions.want_of). Compare the best
+    wanted gift's score first, then the ordinary levels and screen order. Send the lowest-odds sinner when
+    the best wanted gift only comes from a failed check. If passing gives any gift ID in `avoid`, check
+    for a fail-only target without counting those avoided pass gifts. Such an option uses ordinary
+    ranking and checker selection. `demoted` holds those options' indices.
+    Options giving only owned gifts rank as the rest (#623). An override's option wins over all of it.
     """
     open_ = [i for i in range(len(options)) if i not in closed]
     if override:
         for i in open_:
             if compact(override) in compact(options[i]):
-                return i, False
+                return EventChoice(i, False, ())
     entries = {i: _entry(options[i], event) if event else None for i in open_}
-    wanted = {i: _wanted(entries[i], want) for i in open_} if want else {}
+    wanted = {}
+    demoted = []
+    for i, entry in entries.items() if want else ():
+        avoided_pass = {g for g, how in (entry or {}).get("gift_ids", ()) if how == "check_pass" and g in avoid}
+        if avoided_pass:
+            # A shared list can mark an avoided pass gift as wanted. It must not mask the fail-only target.
+            _, fail_only = _wanted(entry, want, exclude=avoided_pass) or (0, False)
+            if fail_only:
+                demoted.append(i)
+                continue
+        if (wanted_rank := _wanted(entry, want)) is not None:
+            wanted[i] = wanted_rank
 
     def rank(i):
         return REST if want and _all_owned(entries[i], want) else _rank(options[i], entries[i], keyword)
     best = min(open_, key=lambda i: (wanted.get(i) is None, -(wanted[i][0] if wanted.get(i) else 0), *rank(i), i), default=None)
-    return best, bool(wanted.get(best) and wanted[best][1])
+    return EventChoice(best, bool(wanted.get(best) and wanted[best][1]), tuple(demoted))
 
 
 def _all_owned(entry, want):
@@ -64,13 +91,15 @@ def _all_owned(entry, want):
     return bool(ids) and all(want(g) == "owned" for g in ids)
 
 
-def _wanted(entry, want):
+def _wanted(entry, want, exclude=()):
     """(score, fail only) of the best wanted gift a table option gives, or None: fail only when every way that gift is given is check_fail.
 
     Between equally wanted gifts one not only a failed check gives decides, whatever the table's order.
     """
     best = None
     for gift_id, _ in (entry or {}).get("gift_ids", ()):
+        if gift_id in exclude:
+            continue
         kind = want(gift_id)
         score = GIFT_SCORE.get(kind) if kind in WANT_CLASSES else None
         if score is not None:
