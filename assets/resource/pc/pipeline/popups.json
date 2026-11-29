@@ -8,5 +8,22 @@
         "action": "Custom",
         "custom_action": "Halt",
         "custom_action_param": "the game has an update: update it in Steam, then start the bot again"
+    },
+    // PC Keyboard Shortcuts adds a row above Return. The all_of array is replaced as a unit.
+    "SettingsMenu": {
+        "all_of": [
+            {
+                "recognition": "OCR",
+                "sub_name": "SettingsMenuTitle",
+                "roi": [500, 100, 280, 45],
+                "expected": "^Settings$"
+            },
+            {
+                "recognition": "OCR",
+                "sub_name": "SettingsMenuReturn",
+                "roi": [500, 397, 280, 45],
+                "expected": "Return$"
+            }
+        ]
     }
 }

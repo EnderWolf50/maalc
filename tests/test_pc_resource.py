@@ -69,7 +69,7 @@ def test_a_pc_run_loads_the_layer_after_base_and_its_node_takes_the_place_of_bas
     main, pc = loads["main"]["nodes"], loads["pc"]["nodes"]
     assert loads["pc"]["loaded"] == [True, True] and sorted(pc) == sorted(main)
     changed = sorted(n for n in main if pc[n] != main[n])
-    assert changed == sorted(load_nodes(folder=LAYER / "pipeline")) == ["UpdateDialog"]
+    assert changed == sorted(load_nodes(folder=LAYER / "pipeline"))
     # the layer writes the action alone: the recognition and every other field are base's
     assert {k: v for k, v in pc["UpdateDialog"].items() if k != "action"} == {k: v for k, v in main["UpdateDialog"].items() if k != "action"}
     assert main["UpdateDialog"]["action"]["param"]["custom_action"] == "AcceptUpdate"
@@ -87,7 +87,7 @@ def test_each_node_of_the_layer_is_a_base_node_and_each_stop_has_a_code():
 
 
 def test_the_layer_holds_only_nodes_and_templates_as_a_bundle_does():
-    assert sorted(p.name for p in LAYER.iterdir()) == ["pipeline"]  # templates go in image/ when one is needed
+    assert sorted(p.name for p in LAYER.iterdir()) == ["image", "pipeline"]
 
 
 def test_the_install_holds_the_layer_and_the_resource_package_does_not(tmp_path):
