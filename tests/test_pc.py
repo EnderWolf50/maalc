@@ -660,6 +660,59 @@ def test_a_press_the_users_input_came_during_goes_through_is_logged_and_counted(
                              "2 presses with the user's input during them")
 
 
+def test_input_in_the_first_tick_of_a_press_is_counted():
+    # GetLastInputInfo counts in ticks of about 15.6 ms: an input just as the press went out reads up to a tick early
+    desk = Desk(game())
+    ctl = watched(desk, Timed(desk))
+    assert ctl.touch_down(0, 960, 540, 1)
+    desk.now += 0.05
+    desk.idle = lambda: 0.05 + 0.0156
+    assert ctl.touch_up(0) and ctl.busy_presses == 1
+
+
+def test_a_press_right_after_five_idle_seconds_with_no_input_during_it_is_not_counted():
+    desk = Desk(game())
+    desk.used = [-5.0]  # idle exactly IDLE_BEFORE at the press
+    ctl = watched(desk, Timed(desk))
+    assert ctl.touch_down(0, 960, 540, 1)
+    desk.now += 2.0
+    assert ctl.touch_up(0) and ctl.busy_presses == 0
+
+
+def test_a_failed_read_of_the_last_input_waits_and_its_give_up_names_the_read():
+    desk = Desk(game())
+    desk.idle = lambda: None  # GetLastInputInfo failed
+    inner = Timed(desk)
+    ctl = watched(desk, inner)
+    assert not ctl.touch_down(0, 960, 540, 1)
+    assert ctl.said[0] == "waiting for the user to leave the mouse and keyboard: GetLastInputInfo failed"
+    assert desk.now == 600 and inner.at == []
+    assert ctl.problem == pc.Problem("PcUserActive", {}, "GetLastInputInfo failed for 10 min on end: no input went out")
+
+
+def test_a_wait_with_one_read_that_failed_gives_up_on_the_user():
+    desk = Desk(game())
+    reads = iter([None])
+    desk.idle = lambda: next(reads, 0.0)
+    ctl = watched(desk, Timed(desk))
+    assert not ctl.touch_down(0, 960, 540, 1)
+    assert ctl.problem.message == "the user used the mouse or keyboard for 10 min on end: no input went out"
+
+
+def test_a_failed_read_after_a_release_counts_nothing():
+    desk = Desk(game())
+    ctl = watched(desk, Timed(desk))
+    assert ctl.touch_down(0, 960, 540, 1)
+    desk.idle = lambda: None
+    assert ctl.touch_up(0) and ctl.busy_presses == 0
+
+
+def test_the_real_windows_object_gives_none_when_the_read_fails():
+    windows = pc.Win32Windows()
+    windows.user32 = SimpleNamespace(GetLastInputInfo=lambda info: 0)
+    assert windows.idle() is None
+
+
 def test_a_press_with_no_input_during_it_is_not_counted():
     desk = Desk(game())
     ctl = watched(desk, Timed(desk))
@@ -698,6 +751,60 @@ def test_a_stop_ends_the_wait_with_nothing_sent_and_no_problem_held():
     assert desk.now == 2.0 and inner.at == [] and ctl.problem is None
     assert ctl.said[-1] == "the wait for the user ended, the run is stopping: waited 2.0 s"
     assert (ctl.waits, ctl.waited) == (1, 2.0)
+    # MaaFramework moves and releases the contact whatever the down said (ControllerAgent.cpp handle_swipe,
+    # handle_click), and its post_stop releases it too (auto_release_pressed): none of them goes out
+    assert not ctl.touch_move(0, 980, 560, 1) and not ctl.touch_up(0) and not ctl.click_key(4)
+    assert inner.at == [] and ctl.problem is None
+    assert ctl.screencap().mean() == 128  # a screencap still goes through: only input stops
+
+
+def test_a_stop_between_the_wait_and_the_press_sends_nothing():
+    desk = Desk(game())
+    inner = Timed(desk)
+    ctl = watched(desk, inner)
+    wait = ctl.idle_wait
+    ctl.idle_wait = lambda: (wait(), ctl.stop_waiting())[0]  # the stop lands right after the wait
+    assert not ctl.touch_down(0, 960, 540, 1) and not ctl.touch_up(0)
+    assert inner.at == [] and ctl.problem is None
+
+
+def test_a_press_out_before_the_stop_is_still_released_and_the_window_put_back():
+    desk = Desk(game())
+    inner = Moving(desk)
+    ctl = watched(desk, inner)
+    assert ctl.touch_down(0, 960, 540, 1) and desk.look(HWND).rect != FULL_HD
+    ctl.stop_waiting()
+    assert not ctl.touch_move(0, 980, 560, 1)
+    assert ctl.touch_up(0)  # MaaFramework's auto release after its post_stop
+    assert inner.inputs() == [("down", 960, 540), ("up",), ("inactive",)]
+    assert desk.look(HWND).rect == FULL_HD and ctl.problem is None
+
+
+def test_a_release_from_the_runners_thread_waits_for_a_press_under_way_and_pairs_with_it():
+    # post_stop's auto release runs on the runner's thread while the action's thread sends the down
+    import threading
+    desk, inner = Desk(game()), Inner()
+    entered, go = threading.Event(), threading.Event()
+
+    def down(x, y, contact, pressure):
+        inner.calls.append(("down", x, y))
+        entered.set()
+        go.wait(5)
+        return Done()
+    inner.post_touch_down = down
+    ctl = watched(desk, inner)
+    pressing = threading.Thread(target=ctl.touch_down, args=(0, 960, 540, 1))
+    pressing.start()
+    assert entered.wait(5)
+    ctl.stop_waiting()
+    releasing = threading.Thread(target=ctl.touch_up, args=(0,))
+    releasing.start()
+    releasing.join(0.3)
+    assert releasing.is_alive() and ("up",) not in inner.calls  # held until the down is out
+    go.set()
+    pressing.join(5)
+    releasing.join(5)
+    assert inner.inputs() == [("down", 960, 540), ("up",), ("inactive",)] and ctl.problem is None
 
 
 def test_a_window_minimized_during_the_wait_gets_no_press():
@@ -764,12 +871,37 @@ def test_the_user_active_stop_fails_the_task_and_cancels_the_rest_with_its_code(
     assert summary in lines and lines.index(summary) < lines.index("[run] end failed")
 
 
-def test_a_stop_of_the_caller_ends_the_controllers_wait(tmp_path):
-    world = pc_world({"MirrorDungeon": (100, "succeeded"), "ExpLuxcavation": (2, "succeeded")}, Desk(game()))
+def test_a_stop_of_the_caller_during_a_wait_ends_the_run_stopped_with_nothing_sent(tmp_path):
+    # the bot's tap waits for the user; the runner's thread takes the caller's stop meanwhile; then MaaFramework's
+    # handle_click releases the contact whatever the down said (ControllerAgent.cpp)
+    desk = Desk(game())
+    inner, shots = Inner(), []
+
+    class Tapping(Pc):
+        def screencap(self):
+            shots.append(1)
+            if len(shots) == 3:
+                desk.idle = lambda: 0.0
+                self.touch_down(0, 960, 540, 1)
+                self.touch_up(0)
+            return super().screencap()
+
+    def make(hwnd, windows):
+        world.pc = Tapping(hwnd, windows, inner=lambda h: inner)
+
+        def sleep(s):  # a step of the wait, while the runner's thread looks at its commands
+            desk.now += s
+            if desk.now == 3.0:
+                run.commands.put('{"v": 1, "cmd": "stop"}')
+            run.session.poll()
+        world.pc.sleep, world.pc.clock = sleep, lambda: desk.now
+        return world.pc
+    world = World({"MirrorDungeon": (100, "succeeded"), "ExpLuxcavation": (2, "succeeded")}, desk=desk, make_pc=make)
     run = Run(tmp_path, world)
-    run.stop_at(1003.0)
     assert run.start(TWO, kind="pc") == "stopped"
-    assert world.pc.stopping
+    assert run.states()[2:] == [(0, "running"), (0, "stopped"), (1, "cancelled")] and run.codes() == []
+    assert inner.inputs() == [] and world.pc.problem is None and desk.now == 3.0
+    assert not run.of("error")
 
 
 def test_an_emulator_run_says_nothing_of_the_users_mouse(tmp_path):
