@@ -61,18 +61,21 @@ def test_the_boxes_read_ticked_or_not():
 def test_sweep_where_both_boxes_read_ticked():
     # CODING_STANDARDS: the brightness test's false positives over tests/screens. Harmless: it is read only once
     # UserAgreement hit, and a box reading ticked by mistake is only left untapped (Confirm stays dim).
-    hits = []
+    hits = set()
     for png in sorted(SCREENS.glob("*.png")):
         image = np.asarray(Image.open(png).convert("RGB"))[:, :, ::-1]
         if image.shape[:2] == (720, 1280) and all(actions.agree_ticked(image, *b) for b in actions.AGREE_BOXES):
-            hits.append(png.name)
-    assert hits == ["BattleTurnLit.png", "BossGiftTrialsHard.png", "EventNotices.png",
+            hits.add(png.name)
+    emulator_hits = {"BattleTurnLit.png", "BossGiftTrialsHard.png", "EventNotices.png",
                     "LuxConsecExp1.png", "LuxConsecExp10Open.png", "LuxConsecExp1Open.png", "LuxConsecExp2Open.png",
                     "LuxConsecExp9Open.png", "LuxConsecThread1.png", "LuxConsecThread10Open.png", "LuxConsecThread2Open.png",
                     "LuxConsecThread3Open.png", "LuxExp.png", "LuxExpLocked.png", "LuxExpStage10.png",
                     "LuxThread.png", "LuxThreadLust.png", "LuxThreadNoBox.synthetic.png", "LuxThreadScrolled.png", "Mailbox.png", "MailboxEmpty.png",
                     "RootWarning.png", "RunVictory.png", "SinnersTab.png", "SystemNotices.png", "TeamSelect.png", "Title.png",
-                    "UserAgreementTicked.png"]
+                    "UserAgreementTicked.png"}
+    # PC title artwork trips the brightness check. The PC resource's UserAgreement sweep rejects both frames.
+    pc_false_positives = {"pc-title-prompt-faded.png", "pc-title.png"}
+    assert hits == emulator_hits | pc_false_positives
 
 
 def test_both_boxes_are_ticked_then_confirm(game):

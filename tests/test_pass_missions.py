@@ -113,12 +113,15 @@ def test_each_claimed_row_drops_out():
 
 
 def test_no_other_screen_has_a_row_to_claim():
-    # Review T2, the thresholds' sweep over every 720p image of tests/screens: only the live capture of rows to claim
-    # hits. The margins are in pass_missions.py.
+    # Review T2: sweep the claimable-row thresholds over every 720p image of tests/screens.
     hits = {png.name: found for png in sorted(SCREENS.glob("*.png"))
             if (image := np.asarray(Image.open(png).convert("RGB"))[:, :, ::-1]).shape[:2] == (720, 1280)
             and (found := pass_missions.claimable(image))}
-    assert hits == {"PassMissionsDailyClaimable.png": CLAIMABLE, "PassMissionsDailyClaiming.png": CLAIMABLE}
+    assert hits == {
+        "PassMissionsDailyClaimable.png": CLAIMABLE,
+        "PassMissionsDailyClaiming.png": CLAIMABLE,
+        "pc-pass-missions.png": [(370, 487), (370, 575)],  # PC Daily tab: the 2/2 and 10/10 rows are ready to claim.
+    }
 
 
 def test_no_screen_has_a_row_to_claim_10_px_lower():

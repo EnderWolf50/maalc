@@ -20,7 +20,8 @@ PC_GEAR_MENU = "pc-gear-menu.png"
 PC_BATTLE_PASS = "pc-battle-pass.png"
 PC_PASS_MISSIONS = "pc-pass-missions.png"
 PC_SCREENS = (PC_TITLE, PC_TITLE_FADED, PC_GEAR_MENU, PC_BATTLE_PASS, PC_PASS_MISSIONS)
-NODES = (*TITLE_NODES, "SettingsMenu", "PassMissionsTab")
+AGREEMENT_SCREENS = ("UserAgreement.png", "UserAgreementTicked.png")
+NODES = (*TITLE_NODES, "SettingsMenu", "PassMissionsTab", "UserAgreement")
 
 
 def recognize(paths, nodes):
@@ -104,6 +105,11 @@ def test_the_pc_pass_missions_tab_reads_only_when_unlit(results):
     assert unlit["score"] - lit["score"] >= 0.10
 
 
+def test_user_agreement_only_reads_the_dialog_captures_with_the_pc_resource(results):
+    # The PC title artwork looks ticked to the brightness check in test_title_dialogs. AcceptTerms only runs on a dialog.
+    assert {shot for shot in results if results[shot]["UserAgreement"]["box"]} == set(AGREEMENT_SCREENS)
+
+
 @pytest.mark.parametrize(("node", "hits"), [
     ("NavTitle", {PC_TITLE, PC_TITLE_FADED}),
     ("SettingsMenu", {PC_GEAR_MENU}),
@@ -115,5 +121,5 @@ def test_each_override_hits_only_its_pc_pages(results, node, hits):
 
 if __name__ == "__main__":
     sys.path.insert(0, str(ROOT))
-    paths = [SCREENS / name for name in PC_SCREENS]
+    paths = [SCREENS / name for name in (*PC_SCREENS, *AGREEMENT_SCREENS)]
     print(json.dumps(recognize(paths, NODES)))
