@@ -191,12 +191,18 @@ async function browserUrl(profile) {
     throw new Error(`nothing answers on DevTools port ${opt.port}`);
   }
   const portFile = join(profile, "DevToolsActivePort");
-  let lines = [];
+  let lines = [], busy;
   for (let i = 0; i < 100 && lines.length < 2; i++) {
-    if (existsSync(portFile)) lines = readFileSync(portFile, "utf8").trim().split("\n");
+    // The browser may still hold the file open while it writes it (EBUSY on the Windows runner, 2026-11-30): read it again.
+    try {
+      if (existsSync(portFile)) lines = readFileSync(portFile, "utf8").trim().split("\n");
+    } catch (e) {
+      if (e.code !== "EBUSY") throw e;
+      busy = e;
+    }
     if (lines.length < 2) await sleep(100);
   }
-  if (lines.length < 2) throw new Error("the browser wrote no DevToolsActivePort");
+  if (lines.length < 2) throw busy ? new Error("DevToolsActivePort stayed locked (EBUSY)", { cause: busy }) : new Error("the browser wrote no DevToolsActivePort");
   return `ws://127.0.0.1:${lines[0].trim()}${lines[1].trim()}`;
 }
 
