@@ -61,7 +61,10 @@
                 "PopupButton",
                 "MailClaimAll"
             ],
-            "tail": []
+            "tail": [],
+            // After the last Claim All the box stays open (ClaimMailStuck's watchdog ends the task), so a late result
+            // still reads as MailEmpty; dropping the used-up entry let HomeText close the box first (#991 review).
+            "keep_used_up": true
         },
         "pre_delay": 0,
         "post_delay": 0,

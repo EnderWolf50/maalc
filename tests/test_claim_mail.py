@@ -70,12 +70,13 @@ def test_claim_mail_presses_claim_all_once_and_ends_at_the_main_window():
     assert inside(MAILBOX_CLOSE, *out["box_open"]["clicks"][0])
 
 
-def test_a_claim_all_that_does_nothing_is_pressed_three_times_then_the_task_fails():
-    # #991: MailText no longer picks MailClaimAll once its max_hit (3) is used up (hub_text.used_up): before, MailText hit
-    # on every look with nothing to act. Then GoHome's popups (HomeText) close the box, MailOpen opens it again, and the
-    # hub runs out of screens it knows into ClaimMailLost: the task fails, the list goes on.
+def test_a_claim_all_that_does_nothing_is_pressed_three_times_and_the_box_stays_open_until_the_watchdog():
+    # #991: other hubs drop an entry whose max_hit is used up (hub_text.used_up); MailText keeps it (keep_used_up), so
+    # after the third Claim All the box stays open, where a late result would still read as MailEmpty, and
+    # ClaimMailStuck's watchdog ends the task: it fails, the list goes on. The box is never closed in between.
     o = run_child(__file__)["claim_dead"]
-    assert o["succeeded"] is False and o["nodes"][-1] == "ClaimMailLost" and o["done"] is None, json.dumps(o)
+    assert o["succeeded"] is False and o["done"] is None, json.dumps(o)
+    assert not any(inside(MAILBOX_CLOSE, *c) for c in o["clicks"]), json.dumps(o)
     assert sum(inside(CLAIM_ALL, *c) for c in o["clicks"]) == 3, json.dumps(o)
 
 

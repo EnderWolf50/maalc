@@ -190,7 +190,9 @@ class HubText(CustomRecognition):
     The entries that may be up become this node's next list behind NoBatchOCR, then the tail: each checks with its
     own OCR, unbatched. None may be up: no hit, and the hub goes on to the tail itself. An entry whose max_hit is used
     up is not one (#991): MaaFramework would skip it, and this node would hit on every look with nothing to act,
-    the hub's timeout starting afresh each time (GoHome has no watchdog to end it).
+    the hub's timeout starting afresh each time (GoHome has no watchdog to end it). A hub with a watchdog of its own
+    may set "keep_used_up": MailText keeps the box open after its last Claim All, so a late result still reads as
+    MailEmpty before ClaimMailStuck ends the task.
     """
 
     def __init__(self):
@@ -203,7 +205,8 @@ class HubText(CustomRecognition):
         if argv.node_name not in self.lists:
             self.lists[argv.node_name] = screens(context, argv.node_name)
         nodes, rois = self.lists[argv.node_name]
-        picked = [n for n in pick(nodes, ocr_pass(context, argv.image, rois)) if not used_up(context, n)]
+        picked = [n for n in pick(nodes, ocr_pass(context, argv.image, rois))
+                  if param.get("keep_used_up") or not used_up(context, n)]
         if not picked:
             return None
         context.override_next(argv.node_name, ["NoBatchOCR", *picked, *param["tail"]])
