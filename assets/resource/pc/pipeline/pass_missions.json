@@ -1,0 +1,6 @@
+{
+    // Keep the tab's unlit frame and label, below the notification badge.
+    "PassMissionsTab": {
+        "threshold": 0.935
+    }
+}

@@ -1,0 +1,7 @@
+{
+    // Steam has no Change Account button. Clear all caches stays visible when TOUCH TO START blinks.
+    // The PC bundle supplies the same-named template. The midpoint is below 0.8, so keep the base threshold.
+    "NavTitle": {
+        "roi": [182, 626, 153, 57]
+    }
+}

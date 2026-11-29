@@ -38,6 +38,9 @@ ENTRY_BACK = (57, 21, 78, 52)
 # at most 0.3660 on the 186 with no top-left arrow (EventChoicesLitBottom.png). The threshold, 0.82, is the middle of
 # 0.9416 and 0.7011 (spec 07).
 ARROW_SCREENS = {image for image, hits in config_cases().items() if "BackArrow" in hits}
+# The PC client's Battle Pass pages (#945) carry the same top-left arrow; maatools.config.mts lists base-only cases, so
+# the PC captures that BackArrow reads are named here (tests/test_pc_recognition.py checks their PC nodes).
+ARROW_SCREENS |= {"pc-battle-pass.png", "pc-pass-missions.png"}
 # A top-left back arrow the templates do not read, so BackArrow misses it: the mirror's starting gift page
 # (StartingGift*.png, 0.7011, and GiftGet.png with it dimmed under the GET! window) and the starlight page
 # (Starlight*.png, 0.6199-0.6203, its arrow a size smaller). GoHome's back key alone acts there, as before #937.
