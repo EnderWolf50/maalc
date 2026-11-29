@@ -157,6 +157,14 @@ def test_the_24th_input_of_a_session_is_refused_before_anything_is_sent(tmp_path
     assert evs[-1]["event"] == "refused" and evs[-1]["action"] == "click" and evs[-1]["left"] == 0
 
 
+def test_the_probe_sends_while_the_user_uses_the_mouse(tmp_path):
+    # #943's condition D moves the mouse during the input: the run's wait for the user (#994) is not the probe's
+    desk = Desk()
+    desk.idle = lambda: 0.0
+    code, _, _, _, ctl = run(tmp_path, desk=desk, ctl=Ctl(list(TURNED)))
+    assert code == 0 and len(inputs(ctl)) == 1
+
+
 def test_an_input_is_counted_before_it_is_sent(tmp_path):
     seen = []
     run(tmp_path, ctl=Ctl(on_click=lambda: seen.append(ip.Session(tmp_path).left())))

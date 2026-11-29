@@ -23,6 +23,17 @@ tools/live/evidence.py reads from the run log. The screenshot tools make the inn
 Null, so MaaFramework builds no input unit for it (v5.14.3 Win32ControlUnitMgr.cpp: an unknown method, Null among them,
 gives none, and the connect still succeeds). The methods that move the cursor, take the foreground or need a driver are
 listed in FORBIDDEN and refused by name.
+
+The user's mouse and keyboard (#994): a WindowPos method aims at the user's real cursor, so a click sent while the user
+moves the mouse may land elsewhere. Before each press (a touch down, a click, a swipe; not a move inside one, not Esc,
+which is a keyboard message to the window) the controller waits until the Windows object says the user has left the
+mouse and keyboard alone IDLE_BEFORE s (GetLastInputInfo), logging the wait when it starts and how long it took. A press
+the user's input came during goes through as sent, logged and counted in the run's summary. One wait over IDLE_GIVE_UP
+holds PcUserActive. The bot's own input never reads as the user's: PostMessageWithWindowPos only posts messages and
+moves the window (SetWindowPos), with block_input and track_hardware_mouse off (Win32ControlUnitMgr.cpp), and neither
+call updates GetLastInputInfo (v5.14.3 and v5.16.1 MessageInput.cpp are the same file). The runner's stop ends a wait
+(stop_waiting). The wait blocks the bot's action that tapped, so the bot's clocks run on through it: a time limit that
+spans taps (a floor's 45 min, a battle's 20, an event's 180 s, a battle hold's 6 s) counts it.
 """
 from __future__ import annotations
 
@@ -54,6 +65,11 @@ NULL = 0  # MaaWin32InputMethodEnum.Null: no input unit
 MOUSE = 1 << 8  # MaaWin32InputMethodEnum.PostMessageWithWindowPos
 KEYBOARD = 1 << 2  # MaaWin32InputMethodEnum.PostMessage
 BACK_AFTER = 0.05  # s from a release to inactive (lc-helper device.py WINDOW_BACK_AFTER)
+# the user's mouse and keyboard (#994): a press waits until the user has left both alone IDLE_BEFORE s (Windows'
+# GetLastInputInfo); one wait over IDLE_GIVE_UP s holds PcUserActive. 5 s lets a run of the user's own clicks end; 10 min
+# is well under a floor's 45 (agent/recovery.py FLOOR_LIMIT). IDLE_STEP: s at most between two looks while it waits, so
+# the runner's stop ends a wait within it, well inside its STOP_LIMIT
+IDLE_BEFORE, IDLE_GIVE_UP, IDLE_STEP = 5.0, 600.0, 0.5
 FRAME_POOL, PRINT_WINDOW = 1 << 1, 1 << 4  # MaaWin32ScreencapMethodEnum's background methods
 BACKGROUND = FRAME_POOL | PRINT_WINDOW  # MaaWin32ScreencapMethodEnum.Background
 
@@ -161,18 +177,31 @@ def rect_text(rect) -> str:
     return f"{rect[0]},{rect[1]} {rect[2]}x{rect[3]}"
 
 
+def idle_seconds(now: int, last: int) -> float:
+    """Seconds from the tick count last (LASTINPUTINFO.dwTime, ms) to now (GetTickCount): both are 32-bit and wrap
+    after 49.7 days, so the difference is taken modulo 2^32."""
+    return ((now - last) & 0xFFFFFFFF) / 1000
+
+
 class Controller:
     """What the PC window controller does (D4), without MaaFramework: runner/pc_controller.py makes it a custom
     controller, and a test drives it as it is. It speaks through inner(hwnd), made at the connect. Each screencap and
     input looks at the window first (trouble); `problem` holds the first problem found, for the runner. After each
-    release (a touch up, a click, a swipe) it puts the window back (back); `say` prints each touch (D7). The #943 probe
-    (tools/live/pc_input_probe.py) checks the window itself, per method, and says nothing per touch: window_back False,
-    say a no-op."""
+    release (a touch up, a click, a swipe) it puts the window back (back); `say` prints each touch (D7). Each press (a
+    touch down, a click, a swipe) first waits for the user to leave the mouse and keyboard alone (idle_wait, #994), on
+    the clock `clock`; the runner's stop ends a wait (stop_waiting). The #943 probe (tools/live/pc_input_probe.py) checks
+    the window itself, per method, says nothing per touch and sends while the user moves the mouse (#943's condition
+    D): window_back False, say a no-op, wait_idle False."""
 
-    def __init__(self, hwnd, windows, inner=input_controller, sleep=time.sleep, say=None, window_back=True):
-        self.hwnd, self.windows, self.make_inner, self.sleep = hwnd, windows, inner, sleep
+    def __init__(self, hwnd, windows, inner=input_controller, sleep=time.sleep, say=None, window_back=True,
+                 wait_idle=True, clock=time.monotonic):
+        self.hwnd, self.windows, self.make_inner, self.sleep, self.clock = hwnd, windows, inner, sleep, clock
         self.say, self.window_back = say or (lambda line: print(line, flush=True)), window_back
         self.inner, self.problem, self.shape, self.pressed = None, None, (720, 1280, 3), None
+        # #994: whether a press waits for the user, the runner's stop (set from its thread), when the press under way
+        # went out, and for the run's summary the waits, their seconds and the presses the user's input came during
+        self.wait_idle, self.stopping, self.press_at = wait_idle, False, None
+        self.waits, self.waited, self.busy = 0, 0.0, 0
 
     def hold(self, problem: Problem) -> bool:
         if self.problem is None:
@@ -196,11 +225,61 @@ class Controller:
     def usable(self) -> bool:
         return self.ready() is not None
 
+    def idle_wait(self) -> float | None:
+        """Before a press (#994): the seconds it waited until the user had left the mouse and keyboard alone
+        IDLE_BEFORE s, 0.0 when they already had; None when the wait ended without that: the runner's stop, or over
+        IDLE_GIVE_UP s, which holds PcUserActive. The bot's own input does not count: MaaFramework's
+        PostMessageWithWindowPos posts window messages and moves the window by SetWindowPos (v5.14.3 and v5.16.1
+        MessageInput.cpp, the same file), and neither is an input event that GetLastInputInfo sees."""
+        if not self.wait_idle or (idle := self.windows.idle()) >= IDLE_BEFORE:
+            return 0.0
+        began = self.clock()
+        self.say(f"waiting for the user to leave the mouse and keyboard: last input {idle:.1f} s ago")
+        while idle < IDLE_BEFORE:
+            if self.stopping:
+                self.say("the wait for the user ended: the run is stopping")
+                return None
+            if self.clock() - began >= IDLE_GIVE_UP:
+                self.hold(Problem("PcUserActive", {}, f"the user used the mouse or keyboard for {IDLE_GIVE_UP / 60:g} "
+                                                      f"min on end: no input went out"))
+                return None
+            self.sleep(min(IDLE_STEP, IDLE_BEFORE - idle))
+            idle = self.windows.idle()
+        waited = self.clock() - began
+        self.waits, self.waited = self.waits + 1, self.waited + waited
+        self.say(f"the user left the mouse and keyboard {IDLE_BEFORE:g} s: waited {waited:.1f} s")
+        return waited
+
+    def pressing(self) -> Look | None:
+        """ready() for a press: the window looked at, the user waited for (idle_wait), and after a wait the window
+        looked at again."""
+        if (look := self.ready()) is None or (waited := self.idle_wait()) is None:
+            return None
+        return self.ready() if waited else look
+
+    def stop_waiting(self) -> None:
+        """The runner stops the run (its post_stop, from its own thread): a wait for the user under way ends."""
+        self.stopping = True
+
+    def felt(self) -> None:
+        """After a release (#994): when the user's input came since the press went out, the press went through all the
+        same (whether to send it again is #943's to say), logged and counted. Every press followed IDLE_BEFORE s with no
+        input, so the user's last input lies before the press by that much unless it came during it."""
+        at, self.press_at = self.press_at, None
+        if self.wait_idle and at is not None and self.windows.idle() <= self.clock() - at:
+            self.busy += 1
+            self.say("the user used the mouse or keyboard during this press: it went through as sent")
+
+    def summary(self) -> str:
+        """The run's line on the user's mouse and keyboard (#994), for the runner's end of the run."""
+        return (f"the user's mouse and keyboard: {self.waits} waits, {self.waited:.1f} s in all; "
+                f"{self.busy} presses with the user's input during them")
+
     def press(self, x: int, y: int, look: Look, start: bool = False) -> None:
         """A touch at x, y printed; the start of a gesture (or a move with none seen) notes the window rect it must be
-        back at after the release."""
+        back at after the release, and when it went out."""
         if start or self.pressed is None:
-            self.pressed = look.rect
+            self.pressed, self.press_at = look.rect, self.clock()
         self.say(touch_line(x, y, look))
 
     def back(self, look: Look) -> bool:
@@ -221,6 +300,7 @@ class Controller:
         """A release sent: the window put back whether or not the inner controller took it. The press ends here on
         every path, so a later touch up after a problem is no release of one."""
         taken = self.done(job)
+        self.felt()
         if not self.window_back:
             self.pressed = None
             return taken
@@ -262,20 +342,20 @@ class Controller:
     # MaaFramework splits a click and a swipe into touch_down, touch_move and touch_up for a custom controller
     # (CustomController.get_features: UseMouseDownAndUpInsteadOfClick); click and swipe answer a direct call
     def click(self, x: int, y: int) -> bool:
-        if (look := self.ready()) is None:
+        if (look := self.pressing()) is None:
             return False
         self.press(x, y, look, start=True)
         return self.released(self.inner.post_click(x, y), look)
 
     def swipe(self, x1: int, y1: int, x2: int, y2: int, duration: int) -> bool:
-        if (look := self.ready()) is None:
+        if (look := self.pressing()) is None:
             return False
         self.press(x1, y1, look, start=True)
         self.say(touch_line(x2, y2, look))
         return self.released(self.inner.post_swipe(x1, y1, x2, y2, duration), look)
 
     def touch_down(self, contact: int, x: int, y: int, pressure: int) -> bool:
-        if (look := self.ready()) is None:
+        if (look := self.pressing()) is None:
             return False
         self.press(x, y, look, start=True)
         return self.done(self.inner.post_touch_down(x, y, contact, pressure))
@@ -346,6 +426,24 @@ class Win32Windows:
             from ctypes import wintypes
 
             self.ctypes, self.wintypes, self.user32 = ctypes, wintypes, ctypes.windll.user32
+            self.kernel32 = ctypes.windll.kernel32
+
+    def idle(self) -> float:
+        """Seconds since the user's last keyboard or mouse input in this session (GetLastInputInfo against
+        GetTickCount, read only, #994); off Windows none came. A read that fails gives 0.0: no input can be ruled out,
+        so a press waits."""
+        if self.user32 is None:
+            return float("inf")
+        ct, wt = self.ctypes, self.wintypes
+
+        class LASTINPUTINFO(ct.Structure):
+            _fields_ = [("cbSize", wt.UINT), ("dwTime", wt.DWORD)]
+
+        info = LASTINPUTINFO(ct.sizeof(LASTINPUTINFO), 0)
+        if not self.user32.GetLastInputInfo(ct.byref(info)):
+            return 0.0
+        self.kernel32.GetTickCount.restype = wt.DWORD
+        return idle_seconds(self.kernel32.GetTickCount(), info.dwTime)
 
     def find(self) -> list:
         """(hwnd, class, title) of each top-level visible window, as MaaToolkit's finder lists them (v5.14.3

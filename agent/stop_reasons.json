@@ -39,6 +39,7 @@
     "PcNot16By9": {"zh_tw": "遊戲視窗的畫面是 {width}×{height}，不是 16:9。把視窗調成 16:9，或在設定選一個 PC 視窗大小，再按「開始」。", "en_us": "The game's window shows {width}x{height}, not 16:9. Make the window 16:9, or pick a PC window size in the settings, then press Start again."},
     "PcWindowGone": {"zh_tw": "遊戲視窗不見了。", "en_us": "The game's window is gone."},
     "PcRestartOff": {"zh_tw": "PC 版還不會自己重開遊戲。手動重開遊戲，再按「開始」。", "en_us": "The PC client cannot restart the game yet. Restart the game by hand, then press Start again."},
-    "PcInputFailed": {"zh_tw": "遊戲視窗沒有收下輸入，或點完沒有回到原位。", "en_us": "The game's window did not take an input, or did not return to its place after one."}
+    "PcInputFailed": {"zh_tw": "遊戲視窗沒有收下輸入，或點完沒有回到原位。", "en_us": "The game's window did not take an input, or did not return to its place after one."},
+    "PcUserActive": {"zh_tw": "滑鼠或鍵盤連續 10 分鐘都有人在用，bot 一直沒有送出點擊。不用電腦時再按「開始」。", "en_us": "The mouse or keyboard was in use for 10 minutes on end, so the bot sent no click. Press Start again when you leave the computer."}
   }
 }
