@@ -860,7 +860,7 @@ def test_a_stop_between_the_wait_and_the_press_sends_nothing():
     inner = Timed(desk)
     ctl = watched(desk, inner)
     wait = ctl.idle_wait
-    ctl.idle_wait = lambda: (wait(), ctl.stop_waiting())[0]  # the stop lands right after the wait
+    ctl.idle_wait = lambda end=None: (wait(end), ctl.stop_waiting())[0]  # the stop lands right after the wait
     assert not ctl.touch_down(0, 960, 540, 1) and not ctl.touch_up(0)
     assert inner.at == [] and ctl.problem is None
 
@@ -897,7 +897,8 @@ def test_the_users_input_during_the_presss_last_look_starts_the_wait_again():
     ctl = watched(desk, inner)
     looking(desk, lambda: desk.used.append(100.0))
     assert ctl.click(10, 20)
-    assert inner.at[0] == ("click", 105.0) and ctl.busy_presses == 0
+    assert ctl.busy_presses == 0  # main counted it: an input up to 2.5 s before the press read as during it
+    assert inner.at[0] == ("click", 105.0)
     assert ctl.said[0] == "waiting for the user to leave the mouse and keyboard: last input 0.5 s ago"
 
 
@@ -923,6 +924,22 @@ def test_the_runners_stop_waits_for_a_send_being_decided():
         assert stopping.is_alive() and not ctl.stopping
     stopping.join(5)
     assert ctl.stopping
+
+
+def test_reads_that_fail_at_each_send_give_up_on_the_first_ones_deadline_with_the_read_as_the_reason():
+    # the wait's read works and the send's fails, on and on: the press's 10 min run from the first time it was sent back
+    desk = Desk(game())
+    turn = []
+
+    def ticks():
+        turn.append(1)
+        return None if len(turn) % 2 == 0 else (round(desk.now * 1000) + 10_000, 0)
+    desk.input_ticks = ticks
+    inner = Timed(desk)
+    ctl = watched(desk, inner)
+    assert not ctl.click(10, 20)
+    assert inner.at == [] and desk.now == pytest.approx(600) and ctl.problem.code == "PcIdleUnknown"
+    assert ctl.said[-1] == "the wait for the user gave up: waited 0.0 s"
 
 
 def test_a_stop_during_a_keys_last_look_sends_no_key():

@@ -221,7 +221,7 @@ class Controller:
         # #994: whether a press waits for the user, the runner's stop (set from its thread), the Windows tick the press
         # under way went out at, and for the run's summary the waits, their seconds and the presses the user's input
         # came during
-        self.wait_idle, self.stopping, self.sent_at = wait_idle, False, None
+        self.wait_idle, self.stopping, self.sent_at, self.last_idle = wait_idle, False, None, None
         self.waits, self.waited, self.busy_presses = 0, 0.0, 0
         # lock: each press, move, release and key, from its last look to its inner call: MaaFramework's post_stop
         # releases a contact or a key on the runner's thread (ControllerAgent.cpp auto_release_pressed) while the
@@ -258,24 +258,29 @@ class Controller:
 
     def idle(self) -> float | None:
         """Seconds since the user's last keyboard or mouse input (the Windows object's input_ticks); None when the
-        read failed."""
+        read failed. The last read's is kept (last_idle), for a give-up's reason."""
         ticks = self.windows.input_ticks()
-        return None if ticks is None else idle_seconds(*ticks)
+        self.last_idle = None if ticks is None else idle_seconds(*ticks)
+        return self.last_idle
 
-    def idle_wait(self) -> float | None:
+    def idle_wait(self, end: float | None = None) -> float | None:
         """Before a press (#994): the seconds it waited until the user had left the mouse and keyboard alone
         IDLE_BEFORE s, 0.0 when they already had; None when the wait ended without that: the runner's stop, or
         IDLE_GIVE_UP s after it began, which holds PcUserActive (PcIdleUnknown when its last read failed). Each wake
         looks at the stop and that deadline before the read it woke to, and the last sleep ends at the deadline. Every
         wait, however it ends, logs how long it took and counts in the summary. The bot's own input does not count (the
-        module's docstring)."""
+        module's docstring). end: the deadline of a press whose wait starts again (pressing), which holds on to it."""
         if not self.wait_idle:
             return 0.0
+        if end is not None and self.clock() >= end:  # by the read at the send that sent it back here
+            began = self.clock()
+            self.hold(self.gave_up(self.last_idle))
+            return self.waited_for(began, "the wait for the user gave up")
         idle = self.idle()
         if idle is not None and idle >= IDLE_BEFORE:
             return 0.0
         began = self.clock()
-        end = began + IDLE_GIVE_UP
+        end = began + IDLE_GIVE_UP if end is None else end
         self.say("waiting for the user to leave the mouse and keyboard: "
                  + (f"last input {idle:.1f} s ago" if idle is not None else "GetLastInputInfo failed"))
         while True:
@@ -320,8 +325,10 @@ class Controller:
                 return None
             if look is not None:
                 ticks = self.windows.input_ticks() if self.wait_idle else None
-                if self.wait_idle and (ticks is None or idle_seconds(*ticks) < IDLE_BEFORE):
-                    return self.AGAIN
+                if self.wait_idle:
+                    self.last_idle = None if ticks is None else idle_seconds(*ticks)
+                    if self.last_idle is None or self.last_idle < IDLE_BEFORE:
+                        return self.AGAIN
                 self.pressed, self.sent_at = look.rect, None if ticks is None else ticks[0]
             return post()
 
@@ -330,9 +337,10 @@ class Controller:
         """A press (a touch down, a click, a swipe) at x, y: the window can take it and the user was waited for
         (idle_wait), then, under the lock, the window looked at again and the press sent (send). Yields (look, job),
         still under the lock, or None when the press must not go; the user back since the wait (or a read that failed
-        at the send) waits again, IDLE_STEP s on."""
+        at the send) waits again, IDLE_STEP s on, by the deadline IDLE_GIVE_UP s from the first time it was sent back."""
+        end = None
         while True:
-            if self.ready(sends=True) is None or self.idle_wait() is None:
+            if self.ready(sends=True) is None or self.idle_wait(end) is None:
                 yield None
                 return
             with self.lock:
@@ -344,7 +352,8 @@ class Controller:
                     yield None if job is None else (look, job)
                     return
             # one step before the wait starts again: a read that failed at the send and worked in the wait would
-            # otherwise turn this loop with no sleep
+            # otherwise turn this loop with no sleep, and with no deadline
+            end = self.clock() + IDLE_GIVE_UP if end is None else end
             self.sleep(IDLE_STEP)
 
     def stop_waiting(self) -> None:
