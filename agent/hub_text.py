@@ -3,8 +3,8 @@
 MaaFramework 5.14.3 batches a next list's OCR: one pass over all their rois, then each OCR re-reads every box of
 that pass crossing its roi edge (OCRer::handle_cached). A box 1 px into a roi is re-read as a 1 px sliver padded to
 48 px x (width / height): a battle skill text 443 x 1 took 7.6 s and the Tasker from 4 to 12 GB, any sliver ~4.4 GB.
-The fork DLL that tools/install.py puts in install/ no longer reads slivers (MaaXYZ/MaaFramework#1573), so memory
-is a reason only under the wheel the tests load. HubText stays for accuracy: a 5.14.3 batch dets the union of its
+Official MaaFramework since 5.16.0 reads those ROIs separately (MaaXYZ/MaaFramework#1573). HubText stays for
+accuracy: a 5.14.3 batch dets the union of its
 rois in one image and shrinks it (MaaXYZ/MaaFramework#1531, in 5.15.0), which the grouping below avoids (spec 01).
 HubText runs that one pass itself (run_recognition_direct has no batch cache) and judges each screen from its boxes:
 a box counts for a roi when at least half of it lies inside, so no sliver is ever read. The screens that pass then
@@ -15,8 +15,7 @@ span 1210 px: shrunk, a button read "✓Confirm" and an event's SKIP read nothin
 own OCR reads them. So the pass groups the rois left to right, each group at most DET_SIDE px wide, and stacks the
 groups on one canvas for one det call: each window is a det call of its own. Where the stack is taller than
 DET_SIDE (MirrorHub's HubText) it runs in windows of at most DET_SIDE px instead; for a 1210 px union two of them
-overlap by 710 px, and a box wider than the overlap may be cut. A larger max side in the fork DLL would rescale the
-det of every OCR node, not this pass alone, and the tests run PyPI's wheel; so the pass keeps to DET_SIDE.
+overlap by 710 px, and a box wider than the overlap may be cut. The pass uses the same DET_SIDE as the OCR nodes.
 A screen whose text only reads when det finds no box and the whole roi goes to rec (the battlefield's VICTORY) sits
 in the tail, where it always checks.
 """

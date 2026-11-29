@@ -895,8 +895,7 @@ def test_a_global_popup_over_the_page_hands_it_back(context, guarded):
 
 
 def test_hands_back_leaves_the_runtime_cache_of_a_long_task_alone():
-    """G1: a clear_cache drops the runner ids of the tasks queued after this one, so their wait() returns at once. The
-    MaaFramework fork (MAAFW_FIX in tools/install.py) keeps only a task's last 200 node details itself (MaaXYZ/MaaFramework#1578)."""
+    """Generic actions leave task history alone. PickThemePack clears it on a later floor (#183)."""
     class Act:
         @actions.hands_back
         def run(self, context, argv):

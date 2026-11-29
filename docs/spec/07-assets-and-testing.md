@@ -95,7 +95,7 @@
 - 不使用官方 `DbgController`：pip wheel 沒附它的動態庫。（#4）
 - 錄製檔容易隨改版失效。（#4）
 - 錄製的重播檔不放主 repo。第一批要進版本控制時，才建獨立的 testset repo，用 submodule 掛在重播檔自己的路徑，不和 `tests/screens` 混在一起。testset repo 的 CI 要對重播檔裡的畫面檢查同樣三個身分區域（`tests/test_screens_privacy.py`）。（#19，2026-10-19 使用者確認）
-- Tasker 端記憶體：`tools/ocr_memory_check.py` 用 `tests/screens` 輪流餵 `MirrorHub` 跑幾分鐘、記下行程記憶體；最後一分鐘的中位數比第二分鐘多 300 MB 以上，或任何時候超過 6 GB，就失敗。它 `import maa`，量的是 wheel 原版，不是 `install/` 的 fork DLL。要 OCR 模型，CI 不跑，改 pipeline 的 OCR 或升級 MaaFramework 時手動跑；`--screens` 可換成錄影抽出的畫面（例如戰鬥）。（#149、#157）
+- Tasker 端記憶體：`tools/ocr_memory_check.py` 用 `tests/screens` 輪流餵 `MirrorHub` 跑幾分鐘、記下行程記憶體；最後一分鐘的中位數比第二分鐘多 300 MB 以上，或任何時候超過 6 GB，就失敗。它 `import maa`，預設量的是官方 wheel；可用 `MAAFW_BINARY_PATH` 指定另一份二進位做比較。要 OCR 模型，CI 不跑，改 pipeline 的 OCR 或升級 MaaFramework 時手動跑；`--screens` 可換成錄影抽出的畫面（例如戰鬥）。（#149、#157）
 
 ### 只能實機
 
@@ -143,7 +143,7 @@
 | ADB 位址 | `127.0.0.1:16384` |
 | 模擬器解析度 | 1920×1080（任何 16:9 皆可；MaaFramework 縮成 1280×720） |
 | 遊戲 | `com.ProjectMoon.LimbusCompany`，英文 |
-| MaaFramework | `maafw` 5.14.3（Python） |
+| MaaFramework | `maafw` 5.16.1（Python） |
 | 截圖方式 | `MuMuPlayerExtras`，約 7 ms |
 | 觸控方式 | `MuMuPlayerExtras`，約 51 ms |
 

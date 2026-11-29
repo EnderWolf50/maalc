@@ -66,7 +66,7 @@ def strip(listed):
 
 
 def test_mirror_hub_reads_its_ocr_screens_through_hub_text():
-    # #149, #157: the reasons are accuracy and battle speed; the fork DLL fixed the memory (spec 01, MirrorHub).
+    # #149, #157: HubText is for accuracy and battle speed. Official MaaFramework has the OCR memory fix (spec 01).
     # MirrorHub lists no OCR; HubText (agent/hub_text.py) reads its screens and lists the ones that may be up behind
     # NoBatchOCR. BattleHUD, two templates, comes before HubText, and its own list does not batch. Victory is the one
     # OCR the hub lists: HubText's pass cannot read it (agent/hub_text.py); NoBatchOCR before it keeps it unbatched.

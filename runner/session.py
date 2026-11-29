@@ -3,8 +3,8 @@
 A start picks the device (starting MuMu when it is not running), connects, loads the install's resource, starts the
 bot (agent/main.py) as a child, posts the whole task list up front, as a client queues its list (an account-level
 stop's post_stop then leaves the rest unrun, #364), and follows each task by its detail until it is done or the tasker
-has stopped (G1: wait() and status go through a runner id a clear_cache drops). It returns once the tasker has
-stopped, so the bot is not closed under a task still running.
+has stopped. A terminal detail is kept once read because clear_cache can erase completed tasks (#183). The runner
+returns once the tasker has stopped, so the bot is not closed under a task still running.
 
 A task ends succeeded or failed as MaaFramework says; stopped when the caller's stop came while it ran, whatever
 MaaFramework says of it (#832); failed, with the reason the bot logged, when the bot stopped the whole list while it
@@ -564,21 +564,32 @@ class Session:
         ended before the runner took a stop: finish() then holds a stop against the task it follows only."""
         for i, job in enumerate(jobs):
             t0 = self.now()
+            after = jobs[i + 1] if i + 1 < len(jobs) else None
+            cleared = False
             while True:
-                detail = job.get()
+                detail = self.read_task_detail(job)
                 status = detail and detail.status
-                if (status and status.done) or not self.tasker.running:
+                if status and status.done:
+                    break
+                ended = not self.tasker.running
+                if ended:
+                    # The task may have ended between get() and the tasker's running check.
+                    detail = self.read_task_detail(job)
+                    status = detail and detail.status
+                if not (status and (status.done or status.running or status.pending)):
+                    cleared = any(self.task_started(later) for later in jobs[i + 1:])
+                if ended or cleared:
                     break
                 if status and status.running and self.states[i] == "pending":
                     self.task(i, "running")
                 self.tick()
                 self.sleep(TICK)
-            self.finish(i, job.get(), self.now() - t0, jobs[i + 1] if i + 1 < len(jobs) else None)
+            self.finish(i, detail, self.now() - t0, after, cleared=cleared)
         while self.tasker.running:
             self.tick()
             self.sleep(TICK)
 
-    def finish(self, i: int, detail, seconds: float, after=None) -> None:
+    def finish(self, i: int, detail, seconds: float, after=None, *, cleared: bool = False) -> None:
         """A task that ran ends as MaaFramework says; stopped when the caller's stop came first; failed, with the bot's
         reason, when the bot stopped the whole list in it. MaaFramework says succeeded of a task whose agent action
         returns normally after post_stop (#832), the bot's own post_stop too (#870). The runner decides it, not the
@@ -587,7 +598,11 @@ class Session:
         status = detail and detail.status
         ran = self.states[i] == "running" or bool(status and status.done)
         self.take_pc_problem()  # held in the task's last tick, after the runner's last look (a refused StopApp)
-        if ran and self.stop_at is None and self.pc_reason is not None:
+        if cleared:
+            reason = "its result was cleared from MaaFramework's cache before the runner read it"
+            self.task(i, "failed", reason)
+            self.say(f"{self.tasks[i]['entry']}: {reason}")
+        elif ran and self.stop_at is None and self.pc_reason is not None:
             self.task(i, "failed", self.pc_reason, self.pc_code)
         elif ran and self.stop_at is None and (halt := self.halt_reason(after)) is not None:
             self.task(i, "failed", halt, self.halt_code)
@@ -598,16 +613,31 @@ class Session:
         else:
             self.cancel(i, *((None, None) if self.stop_at is not None else self.why_unrun()))
         self.say(f"{self.tasks[i]['entry']} status={self.states[i]} t={seconds:.0f}s")
-        for n in (detail.nodes[-NODES:] if detail else []):
-            self.say(f"node {n.name} {n.completed}")
+        if detail is not None:
+            # TaskDetail.nodes loads lazily and raises if a later task cleared even one of its nodes.
+            for node_id in detail.node_id_list[-NODES:]:
+                if (node := self.tasker.get_node_detail(node_id)) is not None:
+                    self.say(f"node {node.name} {node.completed}")
+
+    @staticmethod
+    def read_task_detail(job):
+        try:
+            return job.get()
+        except IndexError:
+            # Maa v5.16.1 may see a zero-length history after a clear, then a new node before its second read.
+            return job.get()
+
+    def task_started(self, job) -> bool:
+        detail = self.read_task_detail(job)
+        status = detail and detail.status
+        return bool(status and (status.done or status.running))
 
     def halt_reason(self, after) -> str | None:
         """The bot's reason when it stopped the whole list in the task that just ended, else None. Not in it when the
         task after it ran: the runner looks every TICK, and that one may start and stop the list in between. The
         account-level stop line comes through a pipe the bot's post_stop does not wait for, so after a stop line of
         the bot (logged before its evidence, seconds ahead of the post_stop) it is waited for (await_halt)."""
-        status = after is not None and (detail := after.get()) and detail.status
-        if status and (status.done or status.running):
+        if after is not None and self.task_started(after):
             return None
         return self.await_halt() if self.last_stop is not None else self.halt
 

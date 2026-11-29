@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 import resource_package as rp
-from install import mirror_maafw, mirror_repo, write_resource_manifest
+from install import mirror, mirror_repo, write_resource_manifest
 
 INSTALL = Path(__file__).resolve().parent.parent / "tools/install.py"
 EXE = "./python/python.exe"
@@ -55,18 +55,18 @@ def test_the_install_gets_the_repos_runner_beside_agent(tmp_path):
     assert files(root) == {"agent/main.py", "interface.json", "runner/__main__.py", "runner/session.py"}
 
 
-def test_maafw_drops_what_the_wheel_dropped_and_keeps_the_fixed_dll(tmp_path):
+def test_maafw_drops_files_removed_from_the_wheel(tmp_path):
     wheel, root = tmp_path / "bin", tmp_path / "install"
     wheel.mkdir()
     for name in ("MaaFramework.dll", "MaaToolkit.dll", "Dropped.dll"):
         (wheel / name).write_bytes(f"wheel {name}".encode())
-    mirror_maafw(wheel, root, b"fixed")
+    mirror(wheel, root / "maafw")
 
     (wheel / "Dropped.dll").unlink()
-    mirror_maafw(wheel, root, b"fixed")
+    mirror(wheel, root / "maafw")
 
     assert files(root) == {"maafw/MaaFramework.dll", "maafw/MaaToolkit.dll"}
-    assert (root / "maafw/MaaFramework.dll").read_bytes() == b"fixed"
+    assert (root / "maafw/MaaFramework.dll").read_bytes() == b"wheel MaaFramework.dll"
     assert (root / "maafw/MaaToolkit.dll").read_bytes() == b"wheel MaaToolkit.dll"
 
 
@@ -82,16 +82,16 @@ def test_a_file_already_the_same_is_not_written_again(tmp_path):
         path.write_bytes(path.name.encode())
     (repo / "assets/interface.json").write_bytes(b'{\r\n    "child_exec": "python",\r\n}\r\n')
     mirror_repo(repo, root, EXE)
-    mirror_maafw(wheel, root, b"fixed")
+    mirror(wheel, root / "maafw")
     for path in root.rglob("*"):
         os.utime(path, (OLD, OLD))
 
     mirror_repo(repo, root, EXE)
-    mirror_maafw(wheel, root, b"fixed")
+    mirror(wheel, root / "maafw")
 
     written = {p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file() and p.stat().st_mtime != OLD}
     assert written == set()
-    assert (root / "maafw/MaaFramework.dll").read_bytes() == b"fixed"
+    assert (root / "maafw/MaaFramework.dll").read_bytes() == b"MaaFramework.dll"
     assert (root / "interface.json").read_bytes() == b'{\r\n    "child_exec": "./python/python.exe",\r\n}\r\n'
 
 
@@ -100,16 +100,15 @@ def test_a_file_that_differs_is_written_even_with_the_same_size_and_mtime(tmp_pa
     wheel.mkdir()
     (wheel / "MaaToolkit.dll").write_bytes(b"new toolkit")
     (wheel / "MaaFramework.dll").write_bytes(b"wheel framework")
-    mirror_maafw(wheel, root, b"fixed")
+    mirror(wheel, root / "maafw")
     (root / "maafw/MaaToolkit.dll").write_bytes(b"old toolkit")  # what an older wheel shipped, as long
     stat = (wheel / "MaaToolkit.dll").stat()
     os.utime(root / "maafw/MaaToolkit.dll", ns=(stat.st_atime_ns, stat.st_mtime_ns))
-    (root / "maafw/MaaFramework.dll").write_bytes(b"fixex")
 
-    mirror_maafw(wheel, root, b"fixed")
+    mirror(wheel, root / "maafw")
 
     assert (root / "maafw/MaaToolkit.dll").read_bytes() == b"new toolkit"
-    assert (root / "maafw/MaaFramework.dll").read_bytes() == b"fixed"
+    assert (root / "maafw/MaaFramework.dll").read_bytes() == b"wheel framework"
 
 
 @contextmanager
@@ -140,7 +139,7 @@ def maafw_installed(tmp_path: Path) -> tuple[Path, Path]:
     for name in ("MaaFramework.dll", "MaaToolkit.dll", "Dropped.dll"):
         (wheel / name).parent.mkdir(parents=True, exist_ok=True)
         (wheel / name).write_bytes(f"wheel {name}".encode())
-    mirror_maafw(wheel, root, b"fixed")
+    mirror(wheel, root / "maafw")
     return wheel, root
 
 
@@ -151,26 +150,23 @@ def test_held_files_that_stay_the_same_do_not_stop_the_install(tmp_path):
     (wheel / "MaaToolkit.dll").write_bytes(b"wheel MaaToolkit.dll, a new build")
     (root / "maafw/MaaToolkit.dll").unlink()  # not held, so it may change
     with held(root / "maafw/MaaFramework.dll", root / "maafw/Dropped.dll"):
-        mirror_maafw(wheel, root, b"fixed")
-    assert (root / "maafw/MaaFramework.dll").read_bytes() == b"fixed"
+        mirror(wheel, root / "maafw")
+    assert (root / "maafw/MaaFramework.dll").read_bytes() == b"wheel MaaFramework.dll"
     assert (root / "maafw/MaaToolkit.dll").read_bytes() == b"wheel MaaToolkit.dll, a new build"
 
 
 @windows_only
-@pytest.mark.parametrize("change", ["wheel file", "fixed DLL", "dropped file"])
+@pytest.mark.parametrize("change", ["wheel file", "dropped file"])
 def test_a_held_file_that_has_to_change_stops_with_one_line_naming_it(tmp_path, change):
     wheel, root = maafw_installed(tmp_path)
-    fixed = b"fixed"
     if change == "wheel file":
         name = "MaaToolkit.dll"
         (wheel / name).write_bytes(b"a newer wheel's MaaToolkit.dll")
-    elif change == "fixed DLL":
-        name, fixed = "MaaFramework.dll", b"a newer fix"
     else:
         name = "Dropped.dll"
         (wheel / name).unlink()
     with held(root / "maafw" / name), pytest.raises(SystemExit) as stop:
-        mirror_maafw(wheel, root, fixed)
+        mirror(wheel, root / "maafw")
     message = str(stop.value.code)
     assert len(message.splitlines()) == 1
     assert str(root / "maafw" / name) in message and "the bot" in message and "run" in message

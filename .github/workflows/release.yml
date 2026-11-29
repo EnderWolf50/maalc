@@ -42,7 +42,7 @@ jobs:
         working-directory: gui
       - run: uv run --frozen --no-dev python tools/fetch_ocr.py
       - run: uv run --frozen --no-dev python tools/install.py --release
-      - name: Check install/ (one copy of each MaaFramework binary, the fixed DLL where the clients load it, the resource package and its manifest)
+      - name: Check install/ (MaaFramework binaries from the wheel, the resource package and its manifest)
         run: uv run --frozen pytest tests/test_release_zip.py
       - name: Zip install/ as maalc/
         run: |

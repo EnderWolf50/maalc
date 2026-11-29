@@ -15,6 +15,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
+from maa.define import TaskDetail
 
 import memlog
 from agent_patch import patch_all
@@ -37,14 +38,20 @@ MANAGER = "C:/MuMu/nx_main/MuMuManager.exe"  # beside MuMu's adb
 
 
 class Job:
-    def __init__(self, entry):
+    def __init__(self, entry, node_id=None):
         self.entry, self.state, self.left = entry, "pending", 0
+        self.node_id = node_id
+
+    def node_detail(self, node_id):
+        assert node_id == self.node_id
+        return SimpleNamespace(name=f"{self.entry}Hub", completed=self.state == "succeeded")
 
     def get(self):
         s = self.state
         status = SimpleNamespace(done=s in ("succeeded", "failed"), succeeded=s == "succeeded", failed=s == "failed",
                                  running=s == "running", pending=s == "pending")
-        return SimpleNamespace(status=status, nodes=[SimpleNamespace(name=f"{self.entry}Hub", completed=s == "succeeded")])
+        node_ids = [self.node_id] if self.node_id is not None else []
+        return TaskDetail(self.node_id or 0, self.entry, node_ids, status, self.node_detail)
 
 
 class World:
@@ -167,6 +174,7 @@ class World:
 
     def tasker(self):
         world = self
+        posted = []
 
         class Tasker:
             inited = True
@@ -175,10 +183,14 @@ class World:
                 world.bound = ctl
 
             def post_task(self, entry):  # no pipeline override: each task reads the settings file (#813)
-                job = Job(entry)
+                job = Job(entry, len(posted) + 1)
+                posted.append(job)
                 world.posted.append(entry)
                 world.queue.append(job)
                 return job
+
+            def get_node_detail(self, node_id):
+                return posted[node_id - 1].node_detail(node_id)
 
             @property
             def running(self):
@@ -291,6 +303,77 @@ def test_the_bot_is_handed_the_runners_pid_for_its_memory_lines(tmp_path):
     run.session.agent_command = lambda root, identifier: [sys.executable, "-c", script]
     run.start(TWO[:1])
     assert f"[maalc] tasker {os.getpid()}" in run.lines("agent")
+
+
+def test_a_result_read_before_a_cache_clear_still_counts(tmp_path, monkeypatch):
+    world = World({"ExpLuxcavation": (1, "succeeded"), "MirrorDungeon": (3, "succeeded")})
+    get = Job.get
+    node_detail = Job.node_detail
+    first_done = False
+
+    def clear_after_done(job):
+        nonlocal first_done
+        detail = get(job)
+        if job.entry == "ExpLuxcavation" and detail.status.done:
+            if first_done:
+                return None
+            first_done = True
+        return detail
+
+    def cleared_node(job, node_id):
+        if job.entry == "ExpLuxcavation" and first_done:
+            return None
+        return node_detail(job, node_id)
+
+    monkeypatch.setattr(Job, "get", clear_after_done)
+    monkeypatch.setattr(Job, "node_detail", cleared_node)
+    run = Run(tmp_path, world)
+    assert run.start(list(reversed(TWO))) == "succeeded"
+    assert run.states()[-3:] == [(0, "succeeded"), (1, "running"), (1, "succeeded")]
+    assert "[run] node ExpLuxcavationHub True" not in run.lines("runner")
+    assert "[run] node MirrorDungeonHub True" in run.lines("runner")
+
+
+@pytest.mark.parametrize("missing", [None, "invalid"])
+def test_a_result_cleared_before_the_first_read_names_why_it_failed(tmp_path, monkeypatch, missing):
+    jobs = list(reversed(TWO))
+    world = World({"ExpLuxcavation": (1, "succeeded"), "MirrorDungeon": (3, "succeeded")})
+    world.at[1001.0] = world.step  # the first ends and the next starts within one runner tick
+    get = Job.get
+
+    def clear_before_done(job):
+        if job.entry == "ExpLuxcavation" and job.state == "succeeded" and world.queue == []:
+            if missing is None:
+                return None
+            job.state = missing
+        return get(job)
+
+    monkeypatch.setattr(Job, "get", clear_before_done)
+    run = Run(tmp_path, world)
+    assert run.start(jobs) == "failed"
+    assert run.states()[-3:] == [
+        (0, "failed", "its result was cleared from MaaFramework's cache before the runner read it"),
+        (1, "running"), (1, "succeeded"),
+    ]
+    assert any("its result was cleared from MaaFramework's cache" in line for line in run.lines("runner"))
+
+
+def test_a_growing_node_list_after_a_cache_clear_retries_the_task_read(tmp_path, monkeypatch):
+    world = World({"MirrorDungeon": (3, "succeeded"), "ExpLuxcavation": (1, "succeeded")})
+    get = Job.get
+    reads = []
+
+    def grow_between_size_and_data_reads(job):
+        if job.entry == "MirrorDungeon" and job.state == "running" and not reads:
+            reads.append(job.entry)
+            raise IndexError("invalid index")  # Maa's Python array had size 0 before the next node appended
+        return get(job)
+
+    monkeypatch.setattr(Job, "get", grow_between_size_and_data_reads)
+    run = Run(tmp_path, world)
+    assert run.start(TWO) == "succeeded"
+    assert reads == ["MirrorDungeon"]
+    assert run.states()[-2:] == [(1, "running"), (1, "succeeded")]
 
 
 def test_a_task_listed_twice_is_posted_twice_and_reports_each_entry_by_its_place(tmp_path):
@@ -932,8 +1015,21 @@ def test_the_real_runner_loads_maaframework_and_ends_a_scan_while_its_stdin_stay
     # the real `import maa` waited for the next command while the reader held stdin's pipe (cli.take_stdin). The runner
     # sits in tmp_path as an install lays it out, so its debug/ lands there
     shutil.copytree(REPO / "runner", tmp_path / "runner", ignore=shutil.ignore_patterns("__pycache__"))
+    # Device discovery in v5.16 can reconnect emulators. Exercise the native loader without the host's devices.
+    script = f"""
+import runpy
+runpy.run_path({str(tmp_path / "runner" / "__main__.py")!r}, run_name="bootstrap")
+from runner.cli import main
+from runner.framework import Framework
+
+class FrameworkWithoutDevices(Framework):
+    def devices(self):
+        return []
+
+raise SystemExit(main(FrameworkWithoutDevices))
+"""
     events, ended = [], threading.Event()
-    with scan_with_stdin_open([sys.executable, str(tmp_path / "runner" / "__main__.py")], stdout=subprocess.PIPE) as p:
+    with scan_with_stdin_open([sys.executable, "-c", script], stdout=subprocess.PIPE) as p:
 
         def read():
             for line in p.stdout:

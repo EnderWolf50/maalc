@@ -6,7 +6,7 @@ license = "PolyForm-Noncommercial-1.0.0"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "jsonschema>=4.26.0",
-    "maafw~=5.14.3",
+    "maafw~=5.16.1",
     "pyyaml>=6.0.3",
 ]
 

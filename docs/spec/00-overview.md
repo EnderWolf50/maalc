@@ -80,7 +80,7 @@
 
 | 項目 | 選擇 | 來源 |
 |---|---|---|
-| 框架 | MaaFramework 5.x（Python 綁定 `maafw`，實測 5.14.3） | #4、#7 |
+| 框架 | MaaFramework 5.16.1（Python 綁定 `maafw`，實機記憶體驗收見 #183） | #4、#7 |
 | 架構 | 流程寫在 Pipeline 的 `MirrorHub`，決策寫在 Python Agent（[ADR 0002](../adr/0002-pipeline-hub-and-agent-decisions.md)） | #8 |
 | Agent | Python。執行器（`runner/`）用它自己的 Python 啟動 `agent/main.py`（`runner/session.py` 的 `agent_command`）；`interface.json` 的 `agent.child_exec`／`child_args` 留給開發工具（MaaDebugger）啟動它 | #1、#4、#812 |
 | 專案骨架 | 以 MaaPracticeBoilerplate（MIT）為起點，手動搬入所需檔案，保留其版權聲明 | #4 |

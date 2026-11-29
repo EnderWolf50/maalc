@@ -6,7 +6,7 @@
     uv run python tools/live/bot.py awake [--minutes 240]
 
 **run** runs the tasks through the install's runner (`DIR/runner/`, #812), the one the settings window and the
-daily use: the install's resource/base, agent/main.py and maafw/ (its patched MaaFramework.dll), on the MuMu instance
+daily use: the install's resource/base, agent/main.py and maafw/, on the MuMu instance
 at `--port`. It writes every log line the runner sends to `--log` at the line's own wall time (`HH:MM:SS.fff <line>`):
 the runner's `[run]` lines, the bot's `[maalc]` lines and the controller's touch lines that `tools/live/evidence.py`
 reads; the runner keeps the same lines in DIR/logs/runner/. `--task A,B` posts several tasks up front, as a client
