@@ -1076,6 +1076,39 @@ def test_only_advancing_to_a_later_floor_clears_the_task_cache(context, monkeypa
     assert sum("cleared MaaFramework's runtime cache" in line for line in lines) == clears
 
 
+def test_a_floor_whose_pack_the_watchdog_never_sees_last_still_clears_once(context, monkeypatch):
+    # #999 review: a recovery (GlobalStuck) right after ThemePack must not skip the floor's clear or carry it into a
+    # later run's floor 1.
+    shown = 1
+    patch_all(monkeypatch, "text", lambda *a, **k: f"Floor {shown}")
+    monkeypatch.setattr(run_start_actions.PickThemePack, "set_difficulty", lambda *a: False)
+    monkeypatch.setattr(actions.StuckFlag, "see", lambda *a: None)
+    monkeypatch.setitem(actions.STUCK, "node", None)
+    monkeypatch.setitem(actions.STUCK, "away", recovery.Away())
+    actions.RUN.update(difficulty=None, floor=None)
+    lines = []
+    patch_all(monkeypatch, "log", lines.append)
+
+    def watch(node_id, name):
+        context.tasker.get_node_detail.return_value.name = name
+        actions.StuckFlag().analyze(context, SimpleNamespace(task_detail=SimpleNamespace(node_id_list=[node_id]),
+                                                            node_name="Stuck", image=PACK_LIT))
+
+    run_start_actions.PickThemePack().run(context, None)
+    watch(1, "ThemePack")
+    shown = 2
+    run_start_actions.PickThemePack().run(context, None)
+    watch(2, "GlobalStuck")
+    watch(3, "MapNode")
+    assert context.tasker.clear_cache.call_count == 1
+    assert [x for x in lines if "runtime cache" in x] == ["floor 2: cleared MaaFramework's runtime cache"]
+    shown = 1
+    actions.RUN.update(floor=None)
+    run_start_actions.PickThemePack().run(context, None)
+    watch(4, "ThemePack")
+    assert context.tasker.clear_cache.call_count == 1
+
+
 def theme_pack_cache_child(resource):
     from maa.tasker import Tasker
 
