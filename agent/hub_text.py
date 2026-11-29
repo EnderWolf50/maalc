@@ -86,6 +86,11 @@ def pick(nodes, results):
             if specs is None or (any if kind == "Or" else all)(reads(s, results) for s in specs)]
 
 
+def used_up(context, name):
+    """Whether the node has hit its max_hit times this task: MaaFramework skips it then, so its own check never hits."""
+    return context.get_hit_count(name) >= context.get_node_data(name)["max_hit"]
+
+
 def entries(name, params):
     """A HubText node's entries: those of its base first (custom_recognition_param "base", another HubText node, so the
     popups every hub reads are listed once), then its own. params(name) is that node's custom_recognition_param."""
@@ -183,7 +188,9 @@ class HubText(CustomRecognition):
     OCR; every hub's text node (MirrorHub's HubText, GoHome's HomeText, ...) uses it.
 
     The entries that may be up become this node's next list behind NoBatchOCR, then the tail: each checks with its
-    own OCR, unbatched. None may be up: no hit, and the hub goes on to the tail itself.
+    own OCR, unbatched. None may be up: no hit, and the hub goes on to the tail itself. An entry whose max_hit is used
+    up is not one (#991): MaaFramework would skip it, and this node would hit on every look with nothing to act,
+    the hub's timeout starting afresh each time (GoHome has no watchdog to end it).
     """
 
     def __init__(self):
@@ -196,7 +203,8 @@ class HubText(CustomRecognition):
         if argv.node_name not in self.lists:
             self.lists[argv.node_name] = screens(context, argv.node_name)
         nodes, rois = self.lists[argv.node_name]
-        if not (picked := pick(nodes, ocr_pass(context, argv.image, rois))):
+        picked = [n for n in pick(nodes, ocr_pass(context, argv.image, rois)) if not used_up(context, n)]
+        if not picked:
             return None
         context.override_next(argv.node_name, ["NoBatchOCR", *picked, *param["tail"]])
         return CustomRecognition.AnalyzeResult(box=(0, 0, 1, 1), detail={"picked": picked})

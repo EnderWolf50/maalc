@@ -43,7 +43,8 @@
             "[JumpBack]HomeBackArrow"
         ]
     },
-    // The mirror's map, its Dungeon Progress panel open over it too (the map's buttons read under it): the list stopped
+    // The mirror's map, its Dungeon Progress panel open over it too (the map's buttons read under it; HomeText's
+    // HomeProgressPanel reads that panel first, #991, and this node takes it once those tries are used up): the list stopped
     // mid-run (#958, live 2026-11-25). The map's back key only opens and closes the panel (spec 06), so HomeBack's 5 keys
     // went open, close, open, close, open, then GoHomeLost's L3. HomeMirror takes L2's way out instead (RecoverL2: the
     // gear, To Window, Pause Exploration's Confirm), to the main window with the run paused for the list's MirrorDungeon
@@ -56,6 +57,36 @@
         "recognition": "Or",
         "any_of": [
             "MirrorMap"
+        ],
+        "action": "Custom",
+        "custom_action": "HomeMirror",
+        "post_delay": 0,
+        "max_hit": 2
+    },
+    // The Dungeon Progress panel by its own text, whatever lies under it (#991): its title and its To Window button's
+    // label (the title alone reads on the entry page's Resume dialog too, ResumeDialog.png). An event page's back key opens it too
+    // (live 2026-11-29, tests/screens/EventProgressPanel.png), where the map template does not read, so HomeMirror missed
+    // it and HomeBack's keys went open, close ... then GoHomeLost's L3. HomeMirror's way out (RecoverL2, whose
+    // RecoverToWindow taps the panel's own To Window, no gear), the run paused for the list's MirrorDungeon task to
+    // Resume; never Forfeit. OCR, so one of HomeText's entries (#365), which come before HomeMirror: over the map it
+    // takes the panel first, the same taps as HomeMirror's. No gate on the page under it: an entry HubText picks that
+    // then misses its own check would hit HomeText on every look, GoHome's timeout restarting each time. Twice at most
+    // (max_hit), as HomeMirror; used up, HubText no longer picks it, and the map's HomeMirror or HomeBack comes next.
+    "HomeProgressPanel": {
+        "recognition": "And",
+        "all_of": [
+            {
+                "recognition": "OCR",
+                "sub_name": "DungeonProgressTitle",
+                "roi": [520, 212, 240, 30],
+                "expected": "Dungeon Progress"
+            },
+            {
+                "recognition": "OCR",
+                "sub_name": "DungeonProgressToWindow",
+                "roi": [698, 446, 84, 46],
+                "expected": "Window"
+            }
         ],
         "action": "Custom",
         "custom_action": "HomeMirror",
@@ -132,7 +163,7 @@
         ]
     },
     // The global popups the main window or the title can show (popups.json), read in one pass (hub_text.py): the
-    // server's (ServerPopups), then the main window's own.
+    // server's (ServerPopups), then the main window's own; then the mirror's Dungeon Progress panel (HomeProgressPanel).
     "HomeText": {
         "recognition": "Custom",
         "custom_recognition": "HubText",
@@ -142,7 +173,8 @@
                 "PopupButton",
                 "Notices",
                 "Mailbox",
-                "SettingsMenu"
+                "SettingsMenu",
+                "HomeProgressPanel"
             ],
             "tail": []
         },
