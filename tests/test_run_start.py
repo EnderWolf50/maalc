@@ -298,6 +298,8 @@ KNOWN = NAMES + ["Hell's Chicken", "Twining Threads", "Repressed Wrath", "Crawli
     (5, ["Crawling Abyss", "Twining Threads"], [False, False]),  # a plain pack, as rank_packs names a reversed read
     (3, ["Hell's Chicken", "Repressed Wrath"], [False, False]),  # another floor: an ended event's pack, by weight
     (4, ["Brand New Event Pack", "Repressed Wrath"], [False, False]),
+    # #854, live floor 7 (#853's run): an ended event's story pack among INFINITY packs is a plain pack, by weight
+    (7, ["Line 2", "Nocturnal Sweeping BokGak", "Twining Threads"], [False, False, False]),
     (5, [], []),
 ])
 def test_only_floor_5s_leftmost_event_or_new_pack_takes_the_event_mode(floor, titles, expected):

@@ -66,7 +66,21 @@ PAGES = {
     "ThemePackWedge": [("The Wedge in the Wake of Dawnbreak", "name"), ("Spring Cultivation", "name"), ("Line 2", "name")],
     "ThemePackWedgeRefreshed": [("The Wedge in the Wake of Dawnbreak", "name"), ("The Heartbreaking", "name"),
                                 ("Murder on the WARP Express BokGak", "name")],
+    # floors 6 and 7 of a Parallel Superposition run (#853's run, 2026-11-27; #854), read against the floor's list (PAGE_FLOOR):
+    # every card an INFINITY pack, each read as the bot read it live. Line 1 by its art's MADNESS: the EXTREME-only
+    # "Line 1 : MADNESS" is not on floors 6-10's list; Unbound Wrath's boss is a silhouette; Spring Cultivation and
+    # Twining Threads, event story packs, sit in the rightmost slot
+    "ThemePackInfinityFloor6": [("The Surrendered Witnessing", "name"), ("Line 1", "title_art"), ("Spring Cultivation", "name")],
+    "ThemePackInfinityFloor6Refreshed": [("Unbound Wrath", "name"), ("Mountain of Corpses, Sea of Blood", "name"),
+                                         ("Line 4 - Section #4", "name")],
+    "ThemePackInfinityFloor7": [("Abnormal Seismic Zone", "name"), ("Poised Breathing", "name"),
+                                ("The Surrendered Witnessing", "name")],
+    "ThemePackInfinityFloor7Refreshed": [("Line 2", "name"), ("Nocturnal Sweeping BokGak", "name"), ("Twining Threads", "name")],
 }
+# the floor of a page past floor 5: its cards are read against that floor's packs (run_start.floor_reads), as PickThemePack
+# does; every other page is a floor 1-5 page
+PAGE_FLOOR = {"ThemePackInfinityFloor6": 6, "ThemePackInfinityFloor6Refreshed": 6, "ThemePackInfinityFloor7": 7,
+              "ThemePackInfinityFloor7Refreshed": 7}
 # page, card whose title read is lost to the logo's noise ("WOPIS"): [(pack, how)] left to right
 BLANKED = {
     "ThemePackNormal/2": ("ThemePackNormal", 2, [("Automated Factory", "name"), ("The Outcast", "name"), ("The Unloving", "cover"),
@@ -77,6 +91,10 @@ BLANKED = {
     # a re-run whose title and BokGak line are lost: its own cover (another boss picture) names it
     "ThemePackRefresh0/4": ("ThemePackRefresh0", 4, [("Line 3", "name"), ("The Surrendered Witnessing", "name"), ("Sunk Gloom", "name"),
                                                      ("Spring Cultivation", "name"), ("Murder on the WARP Express BokGak", "cover")]),
+    # #854: floor 6's boss silhouette card (Unbound Wrath), its title lost, against floor 6's packs: the cover has the boss
+    # picture, the card a black shape, so the cover stays silent and the card unread, as on floors 1-5
+    "ThemePackInfinityFloor6Refreshed/0": ("ThemePackInfinityFloor6Refreshed", 0, [
+        ("WOPIS", "unread"), ("Mountain of Corpses, Sea of Blood", "name"), ("Line 4 - Section #4", "name")]),
     "ThemePackRefresh1/4": ("ThemePackRefresh1", 4, [("The Infinite Procession", "name"), ("Unrelenting Might", "name"),
                                                      ("Blade and Artwork", "name"), ("LCB Regular Check-up", "name"),
                                                      ("Nocturnal Sweeping BokGak", "cover")]),
@@ -154,6 +172,8 @@ def read_pages():
                     if blank is not None:
                         cards[blank] = (cards[blank][0], ["WOPIS"])
                     for reading, (names, art) in READS.items():
+                        if reading == "floor" and page in PAGE_FLOOR:
+                            names, art = rs.floor_reads(YAML["packs"], PLAN["weights"], ART, PAGE_FLOOR[page])[1:]
                         ranked = rs.rank_packs([lines for _, lines in cards], names, PLAN, art,
                                                lambda i, allowed: pc.read_cover(image, cards[i][0], allowed))
                         out[f"{reading}:{key}"] = [[title, how.split()[0]] for title, _, how in ranked]
@@ -194,6 +214,16 @@ def test_every_card_of_a_real_page_is_named_by_the_path_that_reads_it(read, page
     assert read[f"floor:{page}"] == [list(p) for p in PAGES[page]]
 
 
+def test_the_live_cards_of_floors_6_and_7_are_infinity_packs_of_the_floors_list():
+    # #601's inference (floors 6-10 match the packs the game data gives INFINITY, I) against #853's run: the 12 cards of
+    # floors 6 and 7 are each an I pack, on the floor's list, and none came by a NORMAL or HARD floor list
+    for page, floor in PAGE_FLOOR.items():
+        on = rs.floor_packs(YAML["packs"], floor)
+        for name, _ in PAGES[page]:
+            floors = YAML["packs"][name]
+            assert name in on and floors.get("I") is True and floor not in floors.get("N", []) + floors.get("H", []), (page, name)
+
+
 @pytest.mark.parametrize("key", list(BLANKED))
 def test_a_card_whose_title_is_lost_is_read_by_its_cover_or_left_unread(read, key):
     # real OCR on the other cards of a capture; one card's title replaced by the logo's noise. The cover names it where
@@ -221,7 +251,7 @@ def test_no_extreme_only_pack_takes_a_card_of_a_floor_1_to_5_page_but_line_1s_ca
     # #387: the same pages read against every pack of the file, as if floors 1-5 kept the EXTREME-only packs. The one card of
     # the 63 a new name takes is Line 1's where OCR reads its title art "LINE 1 MADNESS" whole (#266): it spells
     # "Line 1 : MADNESS". So floors 1-5 leave them out (run_start.floor_packs) and read every card as the tests above
-    pages = list(PAGES) + list(BLANKED)
+    pages = [p for p in PAGES if p not in PAGE_FLOOR] + [k for k, (p, _, _) in BLANKED.items() if p not in PAGE_FLOOR]
     assert sum(len(read[f"floor:{key}"]) for key in pages) == 63
     changed = sorted((key, i, got, want) for key in pages
                      for i, (got, want) in enumerate(zip(read[f"every:{key}"], read[f"floor:{key}"])) if got != want)

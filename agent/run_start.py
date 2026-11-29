@@ -100,8 +100,8 @@ def hard_only(floor):
 def difficulty_label(shown):
     """The theme pack page's difficulty label as HARD (True), NORMAL (False) or unread (None).
 
-    INFINITY (floors 6-10) and EXTREME (11-15) are the game data's uiConfig.difficultyLabel, no capture shows them yet
-    (#853, #855): either is a HARD run, since floor 6 takes floors 1-5 all HARD (#386).
+    INFINITY (floors 6-10) and EXTREME (11-15) are the game data's uiConfig.difficultyLabel: either is a HARD run, since
+    floor 6 takes floors 1-5 all HARD (#386). Floors 6 and 7 show HARD live (#854); past floor 7 no capture yet (#855).
     """
     return True if has(shown, "HARD", "INFINITY", "EXTREME") else False if has(shown, "NORMAL") else None
 

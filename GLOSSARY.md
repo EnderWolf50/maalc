@@ -12,7 +12,7 @@ _Avoid_: run（寫程式與英文介面時可用）、輪、場、執行（指�
 這一局打算打到第幾層，鏡牢任務的任務選項：5、10 或 15，預設 5。大於 5 時，第 6 層起要求這一局第 1–5 層每一層都是 HARD，所以所有輪替的隊伍都要從第 1 層起打 HARD。
 
 **Parallel Superposition（INFINITY、無限鏡牢）**：
-入口頁的 `Parallel Superposition Mode` 開著時，通過第 5 層後跳提示，按 Confirm 進入第 6 層；第 6–10 層是 INFINITY，結算視窗的標記推測是 `[INFINITY]`。進第 6 層要整局 HARD（見「目標層數」）。bot 依目標層數切這個開關：目標 5 關掉（#94），大於 5 打開（#434）。
+入口頁的 `Parallel Superposition Mode` 開著時，通過第 5 層後跳提示，按 Confirm 進入第 6 層；第 6–10 層是 INFINITY，結算視窗的標記是 `[INFINITY]`（2026-11-27 實機，#854）。進第 6 層要整局 HARD（見「目標層數」）。bot 依目標層數切這個開關：目標 5 關掉（#94），大於 5 打開（#434）。
 
 **EXTREME（極限）**：
 INFINITY 打完第 10 層後再跳 EXTREME 提示，按 Confirm 進入第 11 層；第 11–15 層是 EXTREME，結算視窗的標記推測是 `[EXTREME]`。
@@ -36,7 +36,7 @@ _Avoid_: 達到目標（沒說是可領還是達標）
 _Avoid_: 中斷的局、held run
 
 **難度**：
-每一層的 NORMAL 或 HARD，在該層的主題包頁切換。一局之中，不同層的難度可以不同。第 6 層起只有 HARD（進第 6 層要第 1–5 層全 HARD），沒有切換；主題包頁的標籤推測寫 INFINITY（第 6–10 層）或 EXTREME（第 11–15 層），bot 當成 HARD。
+每一層的 NORMAL 或 HARD，在該層的主題包頁切換。一局之中，不同層的難度可以不同。第 6 層起只有 HARD（進第 6 層要第 1–5 層全 HARD），沒有切換；主題包頁的標籤第 6、7 層實機照舊寫 HARD（#854），第 11–15 層推測寫 EXTREME；寫 INFINITY 或 EXTREME 時 bot 也當成 HARD。
 _Avoid_: 模式、困牢（指整局時）
 
 **復刻版**：
