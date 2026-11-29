@@ -1,12 +1,19 @@
 """A run's start actions (agent/run_start_actions.py): the plan, the team, starlight and its graces, the starting gift and its search, and the theme pack."""
 
 import json
+import sys
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import numpy as np
 import pytest
 from PIL import Image
+
+if __name__ == "__main__":
+    from daily_child import load
+
+    # Open the native framework before importing the agent modules (pytest normally uses AgentServer mode).
+    _, floor_resource = load()
 
 import actions
 import run_start_actions
@@ -1047,16 +1054,72 @@ def test_only_advancing_to_a_later_floor_clears_the_task_cache(context, monkeypa
     shown = before
     patch_all(monkeypatch, "text", lambda *a, **k: f"Floor {shown}")
     monkeypatch.setattr(run_start_actions.PickThemePack, "set_difficulty", lambda *a: False)
+    monkeypatch.setattr(actions.StuckFlag, "see", lambda *a: None)
+    monkeypatch.setitem(actions.STUCK, "node", None)
+    monkeypatch.setitem(actions.STUCK, "away", recovery.Away())
+    context.tasker.get_node_detail.return_value.name = "ThemePack"
     actions.RUN.update(difficulty=None, floor=before)
     lines = []
     patch_all(monkeypatch, "log", lines.append)
-    if saw_pack:
+
+    def pick_and_watch(node_id):
         run_start_actions.PickThemePack().run(context, None)
+        actions.StuckFlag().analyze(context, SimpleNamespace(task_detail=SimpleNamespace(node_id_list=[node_id]),
+                                                            node_name="Stuck", image=PACK_LIT))
+
+    if saw_pack:
+        pick_and_watch(1)
     shown = after
-    run_start_actions.PickThemePack().run(context, None)
-    run_start_actions.PickThemePack().run(context, None)
+    pick_and_watch(2)
+    pick_and_watch(3)
     assert context.tasker.clear_cache.call_count == clears
     assert sum("cleared MaaFramework's runtime cache" in line for line in lines) == clears
+
+
+def theme_pack_cache_child(resource):
+    from maa.tasker import Tasker
+
+    from daily_child import bind, game_class, screen
+
+    game = game_class()()
+    game.screen = "pack"
+    game.images = {"pack": screen("ThemePack.png")}
+    tasker = bind(resource, game)
+
+    actions.RUN.update(settings={}, team={}, difficulty=None, floor=1)
+    actions.TASK["saw_theme_pack"] = True
+    override = {
+        "MirrorHub": {"next": ["Stuck", "[JumpBack]ThemePack"]},
+        "ThemePack": {"recognition": "DirectHit"},
+        "Stuck": {"action": "DoNothing", "next": []},
+    }
+    read_node = Tasker.get_node_detail
+    pack_reads = []
+
+    def read(tasker, node_id):
+        node = read_node(tasker, node_id)
+        if node and node.name == "ThemePack":
+            pack_reads.append(node.recognition is not None)
+        return node
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch_all(patch, "text", lambda *a, **k: "Floor 2")
+        patch.setattr(run_start_actions.PickThemePack, "set_difficulty", lambda *a: False)
+        patch.setattr(Tasker, "get_node_detail", read)
+        result = tasker.post_task("MirrorHub", override).wait().get()
+        assert result.status.succeeded
+        assert pack_reads == [True], pack_reads
+        assert actions.STUCK["flag"][0] == "ThemePack"
+        assert [node.name for node in result.nodes] == ["Stuck"]
+
+
+def test_theme_pack_recognition_is_available_when_the_watchdog_reads_it(tmp_path):
+    from daily_child import run_script
+
+    run = run_script([sys.executable, "-X", "faulthandler", __file__], cwd=tmp_path, encoding="utf-8",
+                     errors="replace", timeout=30)
+    assert run.returncode == 0, run.stdout[-4000:] + run.stderr
+    assert "MaaTaskerGetRecognitionDetail" not in run.stdout + run.stderr
 
 
 def test_a_new_floor_forgets_the_shop_left_before_the_boss(context, monkeypatch):
@@ -1254,3 +1317,7 @@ def test_the_adversity_page_is_a_mirror_hub_page_read_by_its_title():
     assert node["recognition"] == "OCR" and node["expected"] == "Set Adversit"
     assert node["custom_action"] == "PassAdversity"
     assert "AdversityPage" in nodes["HubText"]["custom_recognition_param"]["entries"]
+
+
+if __name__ == "__main__":
+    theme_pack_cache_child(floor_resource)

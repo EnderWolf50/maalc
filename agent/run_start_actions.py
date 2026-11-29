@@ -790,10 +790,7 @@ class PickThemePack(CustomAction):
             # Upstream still has no history limit for long tasks (MaaXYZ/MaaFramework#1578).
             # A resumed run may carry its old floor from another task, so wait for a floor advance in this task (#183).
             if saw_pack and previous_floor is not None and floor > previous_floor and floor > 1:
-                if context.tasker.clear_cache():
-                    log(f"floor {floor}: cleared MaaFramework's runtime cache")
-                else:
-                    log(f"floor {floor}: MaaFramework could not clear its runtime cache")
+                TASK["cache_clear_floor"] = floor  # StuckFlag clears it after reading the completed ThemePack node (#999).
         want = None if run["difficulty"] is None else run_start.hard_wanted(floor, run["difficulty"] == "hard", run["team"]["hard_from_floor"])
         if not self.set_difficulty(context, floor, want):
             return stuck(f"floor {floor} difficulty did not switch to {'HARD' if want else 'NORMAL'}")
