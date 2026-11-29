@@ -130,3 +130,44 @@ def test_an_and_naming_another_node_judges_that_nodes_ocr():
     named = {"type": "And", "param": {"all_of": ["Label", gate]}}
     assert ht.ocr_specs(named, {"Label": ENTER_RECO}.get) == ht.ocr_specs(ENTER_RECO)
     assert ht.ocr_specs(named) is None  # no way to look the name up: the node checks itself
+
+
+class Hub(Det):
+    """Det with a hub's HubText node (entries "Panel", then "Popup", each an OCR of one patch) and the task's hit
+    counts: what HubText.analyze asks of its context."""
+
+    def __init__(self, hits):
+        super().__init__()
+        self.hits, self.next = hits, None
+        self.nodes = {"HomeText": {"recognition": {"type": "Custom", "param": {"custom_recognition_param": {
+                          "entries": ["Panel", "Popup"], "tail": []}}}},
+                      "Panel": {"recognition": ocr([100, 100, 100, 40], "^v100$"), "max_hit": 2},
+                      "Popup": {"recognition": ocr([400, 100, 100, 40], "^v110$"), "max_hit": 4294967295}}
+
+    def get_node_data(self, name):
+        return self.nodes[name]
+
+    def get_hit_count(self, name):
+        return self.hits.get(name, 0)
+
+    def override_next(self, name, names):
+        self.next = (name, names)
+        return True
+
+
+def analyze(context, image):
+    argv = types.SimpleNamespace(node_name="HomeText", image=image, custom_recognition_param={"tail": []})
+    return ht.HubText().analyze(context, argv)
+
+
+def test_an_entry_whose_max_hit_is_used_up_is_not_picked():
+    # #991: GoHome's HomeText picks HomeProgressPanel (max_hit 2) whenever the Dungeon Progress panel reads. Once its
+    # tries are used up MaaFramework skips it, so HomeText would hit on every look with nothing to act, GoHome's timeout
+    # restarting each time: for ever, as GoHome has no watchdog. Used up, it is not picked; the others still are.
+    both = lit((110, 110, 50, 20), (410, 110, 50, 20))
+    fresh = Hub({"Panel": 1})
+    assert analyze(fresh, both) and fresh.next == ("HomeText", ["NoBatchOCR", "Panel", "Popup"])
+    used = Hub({"Panel": 2})
+    assert analyze(used, both) and used.next == ("HomeText", ["NoBatchOCR", "Popup"])
+    alone = Hub({"Panel": 2})
+    assert analyze(alone, lit((110, 110, 50, 20))) is None and alone.next is None

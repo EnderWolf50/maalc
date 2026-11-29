@@ -60,16 +60,28 @@ MAP_SCREENS = {
     "GiftGetOverMap.png", "HiddenBattleOverMap.synthetic.png", "ParallelModePromptOverMap.png",
     "ParallelModeExtremeOverMap.synthetic.png"}
 
+# Every capture of tests/screens the Dungeon Progress panel's own text reads on (HomeProgressPanel, #991): the panel over
+# the map, and over an event page (live 2026-11-29). ResumeDialog.png's title reads Dungeon Progress too, its buttons
+# no To Window.
+PANEL_SCREENS = {"DungeonProgress.png", "DungeonProgressNormal.png", "ProgressPanel.png", "EventProgressPanel.png"}
+
 # screen name -> tests/screens image (None: black, the game is not up)
 SCREENS = {"main": "MainWindow.png", "drive": "Drive.png", "sinners": "SinnersTab.png", "mailbox": "Mailbox.png",
            "settings": "SettingsMenu.png", "entry": "EntryNewRun.png", "title": "Title.png", "black": None,
            "battle": "LuxBattleTurn.png", "event": "LuxEventStory.png", "pressed": "WindowTabPressed.png",
            "rooted": "RootWarning.png", "map": "MirrorMap.png", "panel": "ProgressPanel.png",
-           "pause": "PauseExploration.png", "thread": "LuxThread.png"}
+           "pause": "PauseExploration.png", "thread": "LuxThread.png", "eventpanel": "EventProgressPanel.png"}
 # where a tap moves: (screens it works on, its box, the screen it shows)
 TAPS = [(("drive", "sinners"), WINDOW_TAB, "main"), (("mailbox",), MAILBOX_CLOSE, "main"),
         (("settings",), SETTINGS_RETURN, "main"), (("title",), TITLE_TAP, "main"), (("map",), MAP_GEAR, "panel"),
-        (("panel",), TO_WINDOW, "pause"), (("pause",), PAUSE_CONFIRM, "main"), (("thread",), LUX_BACK, "drive")]
+        (("panel", "eventpanel"), TO_WINDOW, "pause"), (("pause",), PAUSE_CONFIRM, "main"),
+        (("thread",), LUX_BACK, "drive")]
+
+
+def limited_nodes(nodes):
+    """GoHome's nodes with a max_hit: in its next list, and among HomeText's entries (HomeProgressPanel, #991)."""
+    hub = strip(nodes["GoHome"]["next"]) + nodes["HomeText"]["custom_recognition_param"]["entries"]
+    return {n for n in hub if "max_hit" in nodes[n]}
 
 
 class SleptClock:
@@ -102,7 +114,8 @@ QUICK_BACK = {"HomeBack": {"custom_recognition_param": {"hub": "GoHome", "timeou
 
 # The GoHome scenarios whose back key changes nothing keep the real clock: each of their waits runs out, and on a
 # SleptClock it would last its timeout in sleeps alone, its screenshots on top. Their tests count keys, not seconds.
-WALL = ("stuck", "restart", "restarts_used", "event", "rooted_restart", "thread_back_dead", "thread_stuck")
+WALL = ("stuck", "restart", "restarts_used", "event", "rooted_restart", "thread_back_dead", "thread_stuck",
+        "mirror_event_panel_dead")
 
 
 def child():
@@ -185,9 +198,9 @@ def child():
     holder = HoldsTheStop()
     tasker.add_sink(holder)
     out = {"error": None}
-    def sweep(context):  # #958: every capture HomeMirror's recognition hits, read by MaaFramework itself
+    def sweep(context, node="HomeMirror"):  # #958, #991: every capture the node's recognition hits, by MaaFramework itself
         shots = sorted(p.name for p in (ROOT / "tests" / "screens").glob("*.png"))
-        return [name for name in shots if actions.seen(context, screen(name), "HomeMirror") is not None]
+        return [name for name in shots if actions.seen(context, screen(name), node) is not None]
 
     def arrow_sweep(context):  # #937: every capture BackArrow reads, by MaaFramework itself
         shots = sorted(p.name for p in (ROOT / "tests" / "screens").glob("*.png"))
@@ -202,7 +215,7 @@ def child():
                 "keys": game.keys[keys:], "clicks": game.clicks[clicks:], "starts": game.starts}
 
     calls = {"go_home": actions.go_home, "finish": lambda context: actions.finish(context, "nothing left"), "sweep": sweep,
-             "arrow_sweep": arrow_sweep, "twice": twice}
+             "arrow_sweep": arrow_sweep, "twice": twice, "panel_sweep": lambda context: sweep(context, "HomeProgressPanel")}
     returned = {}
 
     class RunsGoHome(CustomAction):
@@ -217,6 +230,7 @@ def child():
         "go_home_main": ("main", "RunsGoHome", "go_home"), "go_home_battle": ("battle", "RunsGoHome", "go_home"),
         "finish_battle": ("battle", "RunsGoHome", "finish"), "lux_home_battle": ("battle", "ThreadHome", None),
         "sweep": ("main", "RunsGoHome", "sweep"), "arrow_sweep": ("main", "RunsGoHome", "arrow_sweep"),
+        "panel_sweep": ("main", "RunsGoHome", "panel_sweep"),
         "twice": ("thread", "RunsGoHome", "twice"),
     }.items():
         game.set(start)
@@ -247,8 +261,12 @@ def child():
         "mailbox_late": ("mailbox", GAME, 3),
         # #958: the list stopped mid-run and started again on the mirror's map, or on its Dungeon Progress panel
         "mirror_map": ("map", GAME), "mirror_panel": ("panel", GAME),
+        # #991 (live 2026-11-29): the same panel over an event page, where the map template does not read
+        "mirror_event_panel": ("eventpanel", GAME),
         # these last: they change the model's methods
         "stuck": ("entry", GAME), "restart": ("entry", GAME), "restarts_used": ("entry", GAME), "event": ("event", GAME),
+        # #991: the panel over an event page takes no tap: To Window does nothing, nor does the back key
+        "mirror_event_panel_dead": ("eventpanel", GAME),
         # the Window tab shows its tap but the page never changes: tapped up to its limit (the taps stay ignored after it)
         "tab_stuck": ("drive", GAME),
         # the same, with a game restart left: the restarted game opens on the Drive page and takes the Window tab's tap again
@@ -277,6 +295,9 @@ def child():
             game.on_tap = lambda x, y: True
             override["GoHome"]["timeout"] = 8000
             override["HomeWindowTab"] = {"custom_action_param": {"until": "HomeReached", "timeout": 0.1}}
+        if scenario == "mirror_event_panel_dead":  # each L2's wait for Pause Exploration cut short
+            game.on_tap = lambda x, y: True
+            override.update(QUICK_BACK, RecoverToWindow={"timeout": 500})
         if scenario in ("tab_restart", "restarts_used"):  # no title after the restart: its 180 s wait cut short
             override["RecoverStartApp"] = {"timeout": 3000}
         if scenario == "tab_restart":
@@ -506,7 +527,7 @@ def test_go_home_clears_the_hit_count_of_every_limited_node_of_its_hub():
     # #937 review: one list of GoHome's limited nodes, for go_home() and L3 alike; a node given a max_hit later joins it.
     import actions  # here, not at the top: the child imports the agent only after patching it (daily_child.load)
     nodes = load_nodes()
-    limited = {n for n in strip(nodes["GoHome"]["next"]) if "max_hit" in nodes[n]}
+    limited = limited_nodes(nodes)
     assert set(actions.GO_HOME_MAX_HIT) == limited, limited
 
 
@@ -536,20 +557,58 @@ def test_go_home_taps_the_window_tab_again_after_the_game_restarted():
     assert len(o["clicks"]) == 11 and all(inside(WINDOW_TAB, *c) for c in o["clicks"]), o
 
 
-@pytest.mark.parametrize("name, taps", [("mirror_map", [MAP_GEAR, TO_WINDOW, PAUSE_CONFIRM]),
-                                         ("mirror_panel", [TO_WINDOW, PAUSE_CONFIRM])])
-def test_go_home_on_the_mirrors_map_pauses_the_run_without_a_restart(name, taps):
+@pytest.mark.parametrize("name, taps, node", [("mirror_map", [MAP_GEAR, TO_WINDOW, PAUSE_CONFIRM], "HomeMirror"),
+                                               ("mirror_panel", [TO_WINDOW, PAUSE_CONFIRM], "HomeProgressPanel"),
+                                               ("mirror_event_panel", [TO_WINDOW, PAUSE_CONFIRM], "HomeProgressPanel")])
+def test_go_home_on_the_mirrors_map_or_its_panel_pauses_the_run_without_a_restart(name, taps, node):
     # #958 (live 2026-11-25): the list stopped mid-run and started again on the map. The map's back key only opens and
     # closes Dungeon Progress (spec 06), so GoHome's 5 back keys went open, close, open, close, open, then its L3. Now
     # L2's way out: the gear (on the map), To Window, Pause Exploration's Confirm, and the main window with the run paused
     # for the list's MirrorDungeon task to Resume. No back key, no restart, never Forfeit. The restarts in a row are used
     # up here (as in every scenario but the restart ones): an L3 would have run the stop procedure.
+    # #991: the panel by its own text (HomeText's HomeProgressPanel), over the map (the same taps as HomeMirror's) and
+    # over an event page (live 2026-11-29), where the map template does not read and the back keys went to L3.
     o = run_child(__file__)[name]
-    assert o["succeeded"] and o["nodes"][-1] == "HomeReached" and "HomeMirror" in o["nodes"], json.dumps(o)
+    assert o["succeeded"] and o["nodes"][-1] == "HomeReached" and node in o["nodes"], json.dumps(o)
     assert (o["keys"], o["starts"], o["stops"], o["stopped"]) == ([], 0, 0, 0), json.dumps(o)
     assert len(o["clicks"]) == len(taps) and all(inside(box, *c) for box, c in zip(taps, o["clicks"])), json.dumps(o)
     assert not any(inside(FORFEIT, *c) for c in o["clicks"]), json.dumps(o)
-    assert any("HomeMirror: run paused" in line for line in o["log"]), json.dumps(o)
+    assert any(f"{node}: run paused" in line for line in o["log"]), json.dumps(o)
+
+
+def test_a_dungeon_progress_panel_that_takes_no_tap_is_tried_twice_then_left_to_the_back_key_and_l3():
+    # #991: To Window that does nothing. HomeProgressPanel's two tries, then HomeText no longer picks it (hub_text.used_up):
+    # without that, HomeText would hit on every look with nothing to act, and GoHome would never time out. Then the back
+    # key and GoHomeLost's L3 as on any page GoHome does not know; the restarts are used up, so L3 runs the stop procedure.
+    o = run_child(__file__)["mirror_event_panel_dead"]
+    assert o["succeeded"] is False and o["nodes"][-1] == "GoHomeLost" and o["stopped"] == 1, json.dumps(o)
+    assert o["nodes"].count("HomeProgressPanel") == 2 and "HomeMirror" not in o["nodes"], json.dumps(o)
+    assert len(o["clicks"]) == 2 and all(inside(TO_WINDOW, *c) for c in o["clicks"]), json.dumps(o)
+    assert o["keys"] == [4] * 5, json.dumps(o)
+    assert sum("HomeProgressPanel: To Window did not go through" in line for line in o["log"]) == 2, json.dumps(o)
+
+
+def test_go_home_reads_the_dungeon_progress_panel_by_its_text_after_the_popups():
+    # #991: the panel by OCR whatever lies under it (an event page's back key opens it too), so one of HomeText's
+    # entries (#365), after the popups; its title and its To Window label (the title alone reads on the entry page's
+    # Resume dialog too). L2's way out as HomeMirror's: RecoverL2 tries the panel's own To Window before the map's gear.
+    nodes = load_nodes()
+    node = nodes["HomeProgressPanel"]
+    title, label = node["all_of"]
+    assert node["recognition"] == "And" and title == "RecoverToWindow" and nodes[title]["expected"] == "Dungeon Progress"
+    assert label["recognition"] == "OCR" and label["expected"] == "Window"
+    assert node["custom_action"] == "HomeMirror" and node["max_hit"] == 2
+    entries = nodes["HomeText"]["custom_recognition_param"]["entries"]
+    assert entries[-1] == "HomeProgressPanel" and "PopupButton" in entries
+    assert strip(nodes["RecoverL2"]["next"]) == ["RecoverToWindow", "RecoverGear"]
+
+
+def test_the_panel_node_reads_the_dungeon_progress_panel_and_nothing_else():
+    # #991: HomeProgressPanel through MaaFramework and the agent's seen(), on every capture of tests/screens (261 on
+    # 2026-11-29): the panel over the map and over an event page (PANEL_SCREENS); no Resume dialog, Forfeit or Pause
+    # Exploration dialog, map, event or other page.
+    hits = set(run_child(__file__)["panel_sweep"]["returned"])
+    assert hits == PANEL_SCREENS, f"read on: {sorted(hits - PANEL_SCREENS)}; missed: {sorted(PANEL_SCREENS - hits)}"
 
 
 def test_go_home_pauses_the_run_the_way_l2_does_and_reads_no_ocr_of_its_own():
@@ -578,7 +637,7 @@ def test_a_restart_lets_go_home_use_each_of_its_limited_nodes_afresh(monkeypatch
     import actions
 
     nodes = load_nodes()
-    limited = {n for n in strip(nodes["GoHome"]["next"]) if "max_hit" in nodes[n]}
+    limited = limited_nodes(nodes)
     context = MagicMock()
     context.run_task.return_value.status.succeeded = True
     monkeypatch.setitem(actions.STUCK, "restarts", recovery.Restarts())

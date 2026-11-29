@@ -734,7 +734,7 @@ class StopTask(CustomAction):
 # GoHome's nodes with a max_hit: MaaFramework counts their hits for the whole task, so each go_home() and each L3
 # (restart_game) clears them (#937 review: a task runs GoHome two or three times, and the back arrow brings it home
 # without an L3, so the 5 back keys of its first GoHome were gone in the next).
-GO_HOME_MAX_HIT = ("HomeBack", "HomeBackArrow", "HomeGameAway", "HomeWindowTab", "HomeMirror")
+GO_HOME_MAX_HIT = ("HomeBack", "HomeBackArrow", "HomeGameAway", "HomeWindowTab", "HomeMirror", "HomeProgressPanel")
 
 
 def go_home(context):
@@ -838,8 +838,9 @@ class HomeLost(CustomAction):
 
 @AgentServer.custom_action("HomeMirror")
 class HomeMirror(CustomAction):
-    """GoHome on the mirror's map or its Dungeon Progress panel (#958): L2's way out (RecoverL2), which pauses the run
-    and lands on the main window. GoHome goes on from wherever it left the game: HomeReached, or the node's second try."""
+    """GoHome on the mirror's map (HomeMirror, #958) or its Dungeon Progress panel, whatever lies under it
+    (HomeProgressPanel, #991): L2's way out (RecoverL2), which pauses the run and lands on the main window. GoHome goes
+    on from wherever it left the game: HomeReached, or the node's second try."""
 
     def run(self, context: Context, argv: CustomAction.RunArg) -> bool:
         detail = context.run_task("RecoverL2")

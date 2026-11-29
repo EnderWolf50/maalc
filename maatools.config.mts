@@ -179,7 +179,8 @@ const screens: [image: string, hits: string[]][] = [
   // Live 2026-11-08 (#94): a paused run with Parallel Superposition Mode ON. ChargePrice: the glowing "! Exploring !"
   // panel reads `95` in its roi; the price is read only on the Use Lunacy tab (ChargeCount).
   ['EntryParallelOn.png', ['ParallelModeOn', 'MirrorEntryPaused', 'ChargePrice', 'BackArrow']],
-  ['ResumeDialog.png', ['ResumeDialog', 'MirrorEntryPaused', 'RecoverToWindow', 'ParallelModeOff', 'BackArrow']],  // the entry page reads through it
+  // the entry page reads through it; its title reads Dungeon Progress (RecoverToWindow), its buttons no To Window
+  ['ResumeDialog.png', ['ResumeDialog', 'MirrorEntryPaused', 'RecoverToWindow', 'ParallelModeOff', 'BackArrow']],
   ['EnterDialog.png', ['MirrorEnterDialog', 'MirrorEntryNewRun', 'ParallelModeOff', 'BackArrow']],
   ['TeamSelect.png', ['TeamSelect', 'BackArrow']],
   // Live 2026-10-26 (#366): Enter on the EXP tab opens the same page, To Battle! for Confirm (LuxTeamSelect needs both).
@@ -290,14 +291,16 @@ const screens: [image: string, hits: string[]][] = [
   ['Victory.png', ['Victory']],
   // AssembleBefore reads its "1/12": it is read only in the Enkephalin window (AssemblePanel).
   ['WipeDialog.png', ['WipeDialog', 'AssembleBefore']],
-  ['DungeonProgress.png', ['MirrorMap', 'HomeMirror', 'ProgressPanel', 'RecoverToWindow']],
-  // Live 2026-10-22 (#215): the back key on the map, NORMAL floor 2. Synthetic: the same panel over a dimmed event
-  // result page (live the back key opens it there too, #118); the page's own Continue button still reads.
-  ['DungeonProgressNormal.png', ['MirrorMap', 'HomeMirror', 'MapBus', 'ProgressPanel', 'RecoverToWindow']],
-  ['EventProgressPanel.synthetic.png', ['Event', 'ProgressPanel', 'RecoverToWindow']],
+  ['DungeonProgress.png', ['MirrorMap', 'HomeMirror', 'ProgressPanel', 'RecoverToWindow', 'HomeProgressPanel']],
+  // Live 2026-10-22 (#215): the back key on the map, NORMAL floor 2.
+  ['DungeonProgressNormal.png', ['MirrorMap', 'HomeMirror', 'MapBus', 'ProgressPanel', 'RecoverToWindow', 'HomeProgressPanel']],
+  // Live 2026-11-29 (#991): the back key on an event page, floor 1; the map template misses, the panel's own text reads
+  // (HomeProgressPanel), and so does the event's SKIP under it (Event: the button is there; ProgressPanel comes
+  // first in MirrorHub's HubText, #215).
+  ['EventProgressPanel.png', ['Event', 'ProgressPanel', 'RecoverToWindow', 'HomeProgressPanel']],
   ['ForfeitDialog.png', ['MirrorMap', 'HomeMirror']],
   // Recovery L2 (run by Recover, not the hub): Dungeon Progress -> To Window -> Pause Exploration.
-  ['ProgressPanel.png', ['MirrorMap', 'HomeMirror', 'ProgressPanel', 'RecoverToWindow']],
+  ['ProgressPanel.png', ['MirrorMap', 'HomeMirror', 'ProgressPanel', 'RecoverToWindow', 'HomeProgressPanel']],
   ['PauseExploration.png', ['MirrorMap', 'HomeMirror', 'RecoverPauseConfirm']],
   // The mirror's run end reads Victory / Defeat where the Luxcavation results page does: LuxWon and LuxLost are read
   // only on a page LuxResult already matched (Clear Rewards, Module Cost), which these are not.
