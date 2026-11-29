@@ -263,6 +263,8 @@ class Desk:
         self.look_ = pc.Look(w, h, rect=(10, 10, w + 16, h + 39))
     def place(self, hwnd, rect):
         note(place=[hwnd, *rect])
+    def idle(self):  # the user has not touched the mouse or keyboard (#994)
+        return float("inf")
 
 class Job:
     def __init__(self, ok=True, value=None):
