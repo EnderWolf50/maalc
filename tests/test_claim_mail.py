@@ -26,15 +26,15 @@ def child():
 
         images = {name: screen(png) for name, png in SCREENS.items()}
 
-        def set(self, start, mail=True):
-            self.screen, self.mail, self.clicks, self.keys = start, mail, [], []
+        def set(self, start, mail=True, dead=False):
+            self.screen, self.mail, self.clicks, self.keys, self.dead = start, mail, [], [], dead  # dead: Claim All does nothing
 
         def on_tap(self, x, y):
             if self.screen == "drive" and inside(WINDOW_TAB, x, y):
                 self.screen = "main"
             elif self.screen == "main" and inside(MAIL_ICON, x, y):
                 self.screen = "mailbox" if self.mail else "empty"
-            elif self.screen == "mailbox" and inside(CLAIM_ALL, x, y):
+            elif self.screen == "mailbox" and inside(CLAIM_ALL, x, y) and not self.dead:
                 self.screen, self.mail = "empty", False
             elif self.screen in ("mailbox", "empty") and inside(MAILBOX_CLOSE, x, y):
                 self.screen = "main"
@@ -44,10 +44,11 @@ def child():
     game.set("main")
     tasker = bind(resource, game)
     out = {"error": None}
-    for scenario, (start, mail) in {
+    for scenario, (start, mail, *dead) in {
         "main": ("main", True), "drive": ("drive", True), "box_open": ("mailbox", True), "no_mail": ("main", False),
+        "claim_dead": ("main", True, True),
     }.items():
-        game.set(start, mail)
+        game.set(start, mail, *dead)
         out[scenario] = result(tasker.post_task("ClaimMail", {"ClaimMailHub": {"timeout": 20000}}).wait().get(), game, actions)
     print(json.dumps(out))
 
@@ -67,6 +68,15 @@ def test_claim_mail_presses_claim_all_once_and_ends_at_the_main_window():
     # The first step is GoHome (spec 01): from Drive its Window tab, from a stray open box that box's Close.
     assert inside(WINDOW_TAB, *out["drive"]["clicks"][0])
     assert inside(MAILBOX_CLOSE, *out["box_open"]["clicks"][0])
+
+
+def test_a_claim_all_that_does_nothing_is_pressed_three_times_then_the_task_fails():
+    # #991: MailText no longer picks MailClaimAll once its max_hit (3) is used up (hub_text.used_up): before, MailText hit
+    # on every look with nothing to act. Then GoHome's popups (HomeText) close the box, MailOpen opens it again, and the
+    # hub runs out of screens it knows into ClaimMailLost: the task fails, the list goes on.
+    o = run_child(__file__)["claim_dead"]
+    assert o["succeeded"] is False and o["nodes"][-1] == "ClaimMailLost" and o["done"] is None, json.dumps(o)
+    assert sum(inside(CLAIM_ALL, *c) for c in o["clicks"]) == 3, json.dumps(o)
 
 
 def test_claim_mail_with_no_mail_ends_a_success_without_pressing_claim_all():

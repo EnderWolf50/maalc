@@ -198,7 +198,7 @@ def child():
     holder = HoldsTheStop()
     tasker.add_sink(holder)
     out = {"error": None}
-    def sweep(context, node="HomeMirror"):  # #958: every capture HomeMirror's recognition hits, read by MaaFramework itself
+    def sweep(context, node="HomeMirror"):  # #958, #991: every capture the node's recognition hits, by MaaFramework itself
         shots = sorted(p.name for p in (ROOT / "tests" / "screens").glob("*.png"))
         return [name for name in shots if actions.seen(context, screen(name), node) is not None]
 
@@ -560,7 +560,7 @@ def test_go_home_taps_the_window_tab_again_after_the_game_restarted():
 @pytest.mark.parametrize("name, taps, node", [("mirror_map", [MAP_GEAR, TO_WINDOW, PAUSE_CONFIRM], "HomeMirror"),
                                                ("mirror_panel", [TO_WINDOW, PAUSE_CONFIRM], "HomeProgressPanel"),
                                                ("mirror_event_panel", [TO_WINDOW, PAUSE_CONFIRM], "HomeProgressPanel")])
-def test_go_home_on_the_mirrors_map_pauses_the_run_without_a_restart(name, taps, node):
+def test_go_home_on_the_mirrors_map_or_its_panel_pauses_the_run_without_a_restart(name, taps, node):
     # #958 (live 2026-11-25): the list stopped mid-run and started again on the map. The map's back key only opens and
     # closes Dungeon Progress (spec 06), so GoHome's 5 back keys went open, close, open, close, open, then its L3. Now
     # L2's way out: the gear (on the map), To Window, Pause Exploration's Confirm, and the main window with the run paused
@@ -594,9 +594,9 @@ def test_go_home_reads_the_dungeon_progress_panel_by_its_text_after_the_popups()
     # Resume dialog too). L2's way out as HomeMirror's: RecoverL2 tries the panel's own To Window before the map's gear.
     nodes = load_nodes()
     node = nodes["HomeProgressPanel"]
-    assert node["recognition"] == "And" and [p["recognition"] for p in node["all_of"]] == ["OCR", "OCR"]
-    assert [p["expected"] for p in node["all_of"]] == ["Dungeon Progress", "Window"]
-    assert node["all_of"][0]["roi"] == nodes["RecoverToWindow"]["roi"]
+    title, label = node["all_of"]
+    assert node["recognition"] == "And" and title == "RecoverToWindow" and nodes[title]["expected"] == "Dungeon Progress"
+    assert label["recognition"] == "OCR" and label["expected"] == "Window"
     assert node["custom_action"] == "HomeMirror" and node["max_hit"] == 2
     entries = nodes["HomeText"]["custom_recognition_param"]["entries"]
     assert entries[-1] == "HomeProgressPanel" and "PopupButton" in entries
