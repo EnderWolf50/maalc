@@ -633,8 +633,8 @@ def test_a_move_and_esc_do_not_wait():
     assert ctl.touch_move(0, 980, 560, 1) and ctl.touch_up(0)
     desk.used.append(desk.now)
     assert ctl.click_key(4) and ctl.key_down(4) and ctl.key_up(4)
-    assert [c for c, _ in inner.at] == ["down", "move", "up", "inactive", "key", "kd", "ku"]
-    assert len({t for _, t in inner.at}) <= 2  # no wait: only the 50 ms after the release moved the clock
+    assert inner.at == [("down", 0.0), ("move", 0.0), ("up", 0.0), ("inactive", 0.05), ("key", 0.05), ("kd", 0.05),
+                        ("ku", 0.05)]  # no wait: only the 50 ms after the release moved the clock
 
 
 def test_a_press_the_users_input_came_during_goes_through_is_logged_and_counted():
@@ -655,7 +655,7 @@ def test_a_press_the_users_input_came_during_goes_through_is_logged_and_counted(
     inner.during = clicked
     desk.now += 10
     assert ctl.click(10, 20)
-    assert ctl.busy == 2
+    assert ctl.busy_presses == 2
     assert ctl.summary() == ("the user's mouse and keyboard: 0 waits, 0.0 s in all; "
                              "2 presses with the user's input during them")
 
@@ -665,7 +665,7 @@ def test_a_press_with_no_input_during_it_is_not_counted():
     ctl = watched(desk, Timed(desk))
     assert ctl.touch_down(0, 960, 540, 1)
     desk.now += 2.0
-    assert ctl.touch_up(0) and ctl.click(1, 1) and ctl.busy == 0
+    assert ctl.touch_up(0) and ctl.click(1, 1) and ctl.busy_presses == 0
     assert not any("during this press" in line for line in ctl.said)
 
 
@@ -678,7 +678,7 @@ def test_a_wait_over_ten_minutes_holds_the_user_active_problem_and_sends_nothing
     assert desk.now == pc.IDLE_GIVE_UP == 600
     assert ctl.problem == pc.Problem("PcUserActive", {}, "the user used the mouse or keyboard for 10 min on end: "
                                                          "no input went out")
-    assert inner.at == []
+    assert inner.at == [] and ctl.said[-1] == "the wait for the user gave up: waited 600.0 s"
     desk.idle = lambda: float("inf")
     assert not ctl.click(1, 1) and inner.at == []  # held: nothing more goes to the window
 
@@ -696,7 +696,8 @@ def test_a_stop_ends_the_wait_with_nothing_sent_and_no_problem_held():
     ctl.sleep = sleep
     assert not ctl.touch_down(0, 960, 540, 1)
     assert desk.now == 2.0 and inner.at == [] and ctl.problem is None
-    assert ctl.said[-1] == "the wait for the user ended: the run is stopping"
+    assert ctl.said[-1] == "the wait for the user ended, the run is stopping: waited 2.0 s"
+    assert (ctl.waits, ctl.waited) == (1, 2.0)
 
 
 def test_a_window_minimized_during_the_wait_gets_no_press():
@@ -731,7 +732,7 @@ def test_the_probes_controller_does_not_wait():
     inner = Timed(desk)
     ctl = watched(desk, inner, wait_idle=False, window_back=False)
     assert ctl.touch_down(0, 960, 540, 1) and ctl.touch_up(0)
-    assert inner.at == [("down", 0.0), ("up", 0.0)] and ctl.busy == 0
+    assert inner.at == [("down", 0.0), ("up", 0.0)] and ctl.busy_presses == 0
 
 
 def test_the_user_active_stop_fails_the_task_and_cancels_the_rest_with_its_code(tmp_path):
@@ -759,7 +760,7 @@ def test_the_user_active_stop_fails_the_task_and_cancels_the_rest_with_its_code(
     assert run.codes() == [(0, "failed", "PcUserActive", {}), (1, "cancelled", "PcUserActive", {})]
     assert ("down", 960, 540) not in inner.calls
     lines = run.lines("runner")
-    summary = "[run] the user's mouse and keyboard: 0 waits, 0.0 s in all; 0 presses with the user's input during them"
+    summary = "[run] the user's mouse and keyboard: 1 waits, 600.0 s in all; 0 presses with the user's input during them"
     assert summary in lines and lines.index(summary) < lines.index("[run] end failed")
 
 
