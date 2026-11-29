@@ -2,6 +2,7 @@
 World) with a fake desk of windows and a fake inner controller; no real window is looked at or sent anything. The PC
 window controller on the real MaaFramework, wrapped around a game model, is tests/test_pc_controller.py."""
 
+import threading
 from types import SimpleNamespace
 
 import maa.controller
@@ -780,9 +781,55 @@ def test_a_press_out_before_the_stop_is_still_released_and_the_window_put_back()
     assert desk.look(HWND).rect == FULL_HD and ctl.problem is None
 
 
+def test_a_release_from_the_runners_thread_waits_for_a_move_under_way():
+    # handle_swipe's move on the action's thread, post_stop's auto release on the runner's: the move cannot go out
+    # after the release, which puts the window back and ends the press
+    desk, inner = Desk(game()), Inner()
+    entered, go = threading.Event(), threading.Event()
+
+    def move(x, y, contact, pressure):
+        inner.calls.append(("move", x, y))
+        entered.set()
+        go.wait(5)
+        return Done()
+    inner.post_touch_move = move
+    ctl = watched(desk, inner)
+    assert ctl.touch_down(0, 960, 540, 1)
+    moving = threading.Thread(target=ctl.touch_move, args=(0, 980, 560, 1))
+    moving.start()
+    assert entered.wait(5)
+    ctl.stop_waiting()
+    releasing = threading.Thread(target=ctl.touch_up, args=(0,))
+    releasing.start()
+    releasing.join(0.3)
+    assert releasing.is_alive() and ("up",) not in inner.calls
+    go.set()
+    moving.join(5)
+    releasing.join(5)
+    assert inner.inputs() == [("down", 960, 540), ("move", 980, 560), ("up",), ("inactive",)] and ctl.pressed is None
+
+
+def test_a_key_down_out_before_the_stop_is_still_released():
+    # handle_click_key: key_down, 50 ms, key_up; post_stop's auto release sends that key_up from the runner's thread
+    inner = Inner()
+    ctl = watched(Desk(game()), inner)
+    assert ctl.key_down(4)
+    ctl.stop_waiting()
+    assert not ctl.key_down(4) and not ctl.click_key(4)  # nothing new
+    assert ctl.key_up(4) and not ctl.key_up(4)  # the release of the key that went down, once
+    assert inner.inputs() == [("kd", 27), ("ku", 27)]
+
+
+def test_a_key_down_out_before_a_problem_is_still_released():
+    desk, inner = Desk(game()), Inner()
+    ctl = watched(desk, inner)
+    assert ctl.key_down(4)
+    ctl.start_app(GAME)  # a problem held: PcRestartOff
+    assert ctl.key_up(4) and inner.inputs() == [("kd", 27), ("ku", 27)]
+
+
 def test_a_release_from_the_runners_thread_waits_for_a_press_under_way_and_pairs_with_it():
     # post_stop's auto release runs on the runner's thread while the action's thread sends the down
-    import threading
     desk, inner = Desk(game()), Inner()
     entered, go = threading.Event(), threading.Event()
 
