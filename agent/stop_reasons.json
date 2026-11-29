@@ -40,6 +40,7 @@
     "PcWindowGone": {"zh_tw": "遊戲視窗不見了。", "en_us": "The game's window is gone."},
     "PcRestartOff": {"zh_tw": "PC 版還不會自己重開遊戲。手動重開遊戲，再按「開始」。", "en_us": "The PC client cannot restart the game yet. Restart the game by hand, then press Start again."},
     "PcInputFailed": {"zh_tw": "遊戲視窗沒有收下輸入，或點完沒有回到原位。", "en_us": "The game's window did not take an input, or did not return to its place after one."},
-    "PcUserActive": {"zh_tw": "滑鼠或鍵盤連續 10 分鐘都有人在用，bot 一直沒有送出點擊。不用電腦時再按「開始」。", "en_us": "The mouse or keyboard was in use for 10 minutes on end, so the bot sent no click. Press Start again when you leave the computer."}
+    "PcUserActive": {"zh_tw": "滑鼠或鍵盤連續 10 分鐘都有人在用，bot 一直沒有送出點擊。不用電腦時再按「開始」。", "en_us": "The mouse or keyboard was in use for 10 minutes on end, so the bot sent no click. Press Start again when you leave the computer."},
+    "PcIdleUnknown": {"zh_tw": "等使用者離開滑鼠鍵盤等了 10 分鐘，最後讀不到 Windows 的最後輸入時間，bot 一直沒有送出點擊。再按「開始」；常發生的話請回報。", "en_us": "The bot waited 10 minutes for the mouse and keyboard to go unused and could not read Windows' last-input time at the end, so it sent no click. Press Start again; report it if it keeps happening."}
   }
 }

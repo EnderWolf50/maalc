@@ -23,7 +23,8 @@ class Desk:
     """The windows as Windows says (runner/pc.py Win32Windows): `windows` maps a handle to (class, title, Look). A
     resize keeps the frame and the top-left corner unless `fixed` (a window that will not change size); each resize and
     place is noted. The user's mouse and keyboard (#994): `used` the times on the desk's clock `now` the user used
-    them; none by default."""
+    them, none by default; idle() the seconds since the last (None: the read fails), which input_ticks gives as
+    Windows' ticks (ms, the desk's clock), as runner/pc.py Win32Windows does."""
 
     def __init__(self, *windows, fixed=False):
         self.windows = {hwnd: (cls, title, look) for hwnd, cls, title, look in windows}
@@ -33,6 +34,12 @@ class Desk:
     def idle(self):
         past = [t for t in self.used if t <= self.now]
         return self.now - max(past) if past else float("inf")
+
+    def input_ticks(self):
+        if (idle := self.idle()) is None:
+            return None
+        now = round(self.now * 1000)
+        return now & 0xFFFFFFFF, (now - round(min(idle * 1000, 0x7FFFFFFF))) & 0xFFFFFFFF
 
     def find(self):
         return [(hwnd, cls, title) for hwnd, (cls, title, _) in self.windows.items()]
@@ -661,16 +668,6 @@ def test_a_press_the_users_input_came_during_goes_through_is_logged_and_counted(
                              "2 presses with the user's input during them")
 
 
-def test_input_in_the_first_tick_of_a_press_is_counted():
-    # GetLastInputInfo counts in ticks of about 15.6 ms: an input just as the press went out reads up to a tick early
-    desk = Desk(game())
-    ctl = watched(desk, Timed(desk))
-    assert ctl.touch_down(0, 960, 540, 1)
-    desk.now += 0.05
-    desk.idle = lambda: 0.05 + 0.0156
-    assert ctl.touch_up(0) and ctl.busy_presses == 1
-
-
 def test_a_press_right_after_five_idle_seconds_with_no_input_during_it_is_not_counted():
     desk = Desk(game())
     desk.used = [-5.0]  # idle exactly IDLE_BEFORE at the press
@@ -688,7 +685,27 @@ def test_a_failed_read_of_the_last_input_waits_and_its_give_up_names_the_read():
     assert not ctl.touch_down(0, 960, 540, 1)
     assert ctl.said[0] == "waiting for the user to leave the mouse and keyboard: GetLastInputInfo failed"
     assert desk.now == 600 and inner.at == []
-    assert ctl.problem == pc.Problem("PcUserActive", {}, "GetLastInputInfo failed for 10 min on end: no input went out")
+    assert ctl.problem == pc.Problem("PcIdleUnknown", {}, "GetLastInputInfo failed at the end of a 10 min wait for "
+                                                          "the user: no input went out")
+
+
+def test_a_give_up_after_one_read_that_saw_the_user_and_failed_reads_since_says_the_read_failed():
+    # one read that worked says nothing of the user ten minutes on: the stop's reason is the read, not the user
+    desk = Desk(game())
+    reads = iter([1.0])
+    desk.idle = lambda: next(reads, None)
+    ctl = watched(desk, Timed(desk))
+    assert not ctl.touch_down(0, 960, 540, 1)
+    assert ctl.said[0] == "waiting for the user to leave the mouse and keyboard: last input 1.0 s ago"
+    assert ctl.problem.code == "PcIdleUnknown" and desk.now == pytest.approx(600)
+
+
+def test_a_give_up_whose_last_read_saw_the_user_says_the_user_was_on_the_mouse():
+    desk = Desk(game())
+    desk.idle = lambda: None if desk.now < 599 else 0.2  # reads failed, then the user is seen at the end
+    ctl = watched(desk, Timed(desk))
+    assert not ctl.touch_down(0, 960, 540, 1)
+    assert ctl.problem.code == "PcUserActive"
 
 
 def test_a_wait_with_one_read_that_failed_gives_up_on_the_user():
@@ -711,7 +728,7 @@ def test_a_failed_read_after_a_release_counts_nothing():
 def test_the_real_windows_object_gives_none_when_the_read_fails():
     windows = pc.Win32Windows()
     windows.user32 = SimpleNamespace(GetLastInputInfo=lambda info: 0)
-    assert windows.idle() is None
+    assert windows.input_ticks() is None
 
 
 def test_a_press_with_no_input_during_it_is_not_counted():
@@ -721,6 +738,42 @@ def test_a_press_with_no_input_during_it_is_not_counted():
     desk.now += 2.0
     assert ctl.touch_up(0) and ctl.click(1, 1) and ctl.busy_presses == 0
     assert not any("during this press" in line for line in ctl.said)
+
+
+@pytest.mark.parametrize("last, during", [
+    (9_984, False),  # a tick before the press went out
+    (10_000, True),  # the tick it went out at: after the read that let it go, so with it
+    (10_100, True),  # in the middle of a drag
+    (10_250, True),  # the tick of the release: the tick cannot put it before or after
+], ids=["before", "the tick of the send", "during", "the tick of the release"])
+def test_an_input_counts_as_during_a_press_from_the_tick_it_went_out_at_to_the_tick_of_its_release(last, during):
+    # the press goes out at tick 10 000 (the read under the gate, the user gone 6 s), its release reads tick 10 250
+    desk = Desk(game())
+    reads = iter([(10_000, 4_000), (10_000, 4_000), (10_250, last)])
+    desk.input_ticks = lambda: next(reads)
+    ctl = watched(desk, Timed(desk))
+    assert ctl.touch_down(0, 960, 540, 1) and ctl.touch_up(0)
+    assert ctl.busy_presses == int(during)
+
+
+def test_an_input_after_the_release_is_not_one_during_the_press():
+    # the user moves the mouse in the 50 ms the window takes to come back, and again before the next press
+    desk = Desk(game())
+    inner = Timed(desk, during=lambda call: call[0] == "inactive" and desk.used.append(desk.now))
+    ctl = watched(desk, inner)
+    assert ctl.touch_down(0, 960, 540, 1) and ctl.touch_up(0)
+    desk.now += 6.0
+    assert ctl.click(1, 1) and ctl.busy_presses == 0
+
+
+@pytest.mark.parametrize("sent, released, last, during", [
+    (0xFFFFFF00, 0x40, 0xFFFFFF80, True),  # the tick count wrapped during the press
+    (0xFFFFFF00, 0x40, 0x10, True),
+    (0xFFFFFF00, 0x40, 0x41, False),  # after the release
+    (0xFFFFFF00, 0x40, 0xFFFFFEFF, False),  # before the press
+], ids=["wrapped, before the wrap", "wrapped, after the wrap", "after", "before"])
+def test_the_window_of_a_press_counts_the_tick_counts_32_bit_wrap(sent, released, last, during):
+    assert pc.came_during(sent, released, last) is during
 
 
 def test_a_wait_over_ten_minutes_holds_the_user_active_problem_and_sends_nothing():
@@ -735,6 +788,49 @@ def test_a_wait_over_ten_minutes_holds_the_user_active_problem_and_sends_nothing
     assert inner.at == [] and ctl.said[-1] == "the wait for the user gave up: waited 600.0 s"
     desk.idle = lambda: float("inf")
     assert not ctl.click(1, 1) and inner.at == []  # held: nothing more goes to the window
+
+
+def test_a_wait_that_wakes_at_its_ten_minutes_gives_up_even_when_the_user_just_left():
+    # the deadline is looked at on each wake before the read it woke to: 600 s on, the user gone 5 s does not send
+    desk = Desk(game())
+    desk.idle = lambda: 0.0 if desk.now < 600 else 6.0
+    inner = Timed(desk)
+    ctl = watched(desk, inner)
+    assert not ctl.touch_down(0, 960, 540, 1)
+    assert ctl.problem.code == "PcUserActive" and inner.at == [] and desk.now == 600
+
+
+def test_a_wait_that_oversleeps_its_ten_minutes_gives_up():
+    desk = Desk(game())
+    desk.idle = lambda: 0.0 if desk.now < 600 else 6.0
+    inner = Timed(desk)
+    ctl = watched(desk, inner)
+    sleep = ctl.sleep
+
+    def late(s):  # the machine wakes the last sleep 0.2 s late
+        sleep(s + (0.2 if desk.now + s >= 600 else 0.0))
+    ctl.sleep = late
+    assert not ctl.touch_down(0, 960, 540, 1)
+    assert ctl.problem.code == "PcUserActive" and inner.at == [] and desk.now == pytest.approx(600.2)
+
+
+def test_the_last_sleep_of_a_wait_ends_at_its_ten_minutes():
+    desk = Desk(game())
+    desk.used = [-4.7]  # 4.7 s before the press: its first sleep is the 0.3 s short of 5, so the steps fall off 0.5 s
+    slept = []
+    inner = Timed(desk)
+    ctl = watched(desk, inner)
+    sleep = ctl.sleep
+
+    def noted(s):
+        slept.append(s)
+        sleep(s)
+        desk.used.append(desk.now)  # the user goes on
+    ctl.sleep = noted
+    assert not ctl.touch_down(0, 960, 540, 1)
+    assert desk.now == pytest.approx(600) and slept[0] == pytest.approx(0.3) and max(slept) <= pc.IDLE_STEP
+    assert slept[-1] == pytest.approx(0.2)
+    assert ctl.said[-1] == "the wait for the user gave up: waited 600.0 s"
 
 
 def test_a_stop_ends_the_wait_with_nothing_sent_and_no_problem_held():
@@ -769,6 +865,63 @@ def test_a_stop_between_the_wait_and_the_press_sends_nothing():
     assert inner.at == [] and ctl.problem is None
 
 
+def looking(desk, then, at=2):
+    """desk.look that runs then() at its `at`th look and after, as the window is looked at: a press looks at it once
+    before its wait and again under the lock, its last look before the send."""
+    looks, look = [], desk.look
+
+    def hooked(hwnd):
+        looks.append(1)
+        found = look(hwnd)
+        if len(looks) >= at:
+            then()
+        return found
+    desk.look = hooked
+
+
+def test_a_stop_during_the_presss_last_look_sends_nothing():
+    # the stop lands on the runner's thread while the press looks at the window under the lock, after its wait
+    desk = Desk(game())
+    inner = Timed(desk)
+    ctl = watched(desk, inner)
+    looking(desk, ctl.stop_waiting)
+    assert not ctl.touch_down(0, 960, 540, 1) and not ctl.touch_up(0)
+    assert inner.at == [] and ctl.problem is None and not any(line.startswith("x: ") for line in ctl.said)
+
+
+def test_the_users_input_during_the_presss_last_look_starts_the_wait_again():
+    # the user is back after the wait ended: the press waits 5 s more, and the input before it is not one during it
+    desk = Desk(game())
+    desk.now = 100.0
+    inner = Timed(desk)
+    ctl = watched(desk, inner)
+    looking(desk, lambda: desk.used.append(100.0))
+    assert ctl.click(10, 20)
+    assert inner.at[0] == ("click", 105.0) and ctl.busy_presses == 0
+    assert ctl.said[0] == "waiting for the user to leave the mouse and keyboard: last input 0.0 s ago"
+
+
+def test_the_runners_stop_waits_for_a_send_being_decided():
+    # stop_waiting and the press's decision to send share one short lock: a stop either comes before it (nothing goes)
+    # or after the job is posted
+    ctl = watched(Desk(game()), Inner())
+    with ctl.gate:
+        stopping = threading.Thread(target=ctl.stop_waiting)
+        stopping.start()
+        stopping.join(0.2)
+        assert stopping.is_alive() and not ctl.stopping
+    stopping.join(5)
+    assert ctl.stopping
+
+
+def test_a_stop_during_a_keys_last_look_sends_no_key():
+    desk, inner = Desk(game()), Inner()
+    ctl = watched(desk, inner)
+    looking(desk, ctl.stop_waiting, at=1)
+    assert not ctl.click_key(4) and not ctl.key_down(4) and not ctl.key_up(4)
+    assert inner.inputs() == [] and ctl.keys_down == set()
+
+
 def test_a_press_out_before_the_stop_is_still_released_and_the_window_put_back():
     desk = Desk(game())
     inner = Moving(desk)
@@ -781,6 +934,19 @@ def test_a_press_out_before_the_stop_is_still_released_and_the_window_put_back()
     assert desk.look(HWND).rect == FULL_HD and ctl.problem is None
 
 
+class Held:
+    """A job of the inner controller that takes until go is set: a post queues it at once (MaaFramework's post_*), its
+    wait sets entered and waits."""
+
+    def __init__(self, entered, go):
+        self.entered, self.go = entered, go
+
+    def wait(self):
+        self.entered.set()
+        self.go.wait(5)
+        return Done()
+
+
 def test_a_release_from_the_runners_thread_waits_for_a_move_under_way():
     # handle_swipe's move on the action's thread, post_stop's auto release on the runner's: the move cannot go out
     # after the release, which puts the window back and ends the press
@@ -789,9 +955,7 @@ def test_a_release_from_the_runners_thread_waits_for_a_move_under_way():
 
     def move(x, y, contact, pressure):
         inner.calls.append(("move", x, y))
-        entered.set()
-        go.wait(5)
-        return Done()
+        return Held(entered, go)
     inner.post_touch_move = move
     ctl = watched(desk, inner)
     assert ctl.touch_down(0, 960, 540, 1)
@@ -835,9 +999,7 @@ def test_a_release_from_the_runners_thread_waits_for_a_press_under_way_and_pairs
 
     def down(x, y, contact, pressure):
         inner.calls.append(("down", x, y))
-        entered.set()
-        go.wait(5)
-        return Done()
+        return Held(entered, go)
     inner.post_touch_down = down
     ctl = watched(desk, inner)
     pressing = threading.Thread(target=ctl.touch_down, args=(0, 960, 540, 1))
@@ -951,6 +1113,56 @@ def test_a_stop_of_the_caller_during_a_wait_ends_the_run_stopped_with_nothing_se
     assert not run.of("error")
 
 
+def test_a_release_that_hangs_in_the_stop_leaves_the_runner_ticking_to_its_stop_limit(tmp_path):
+    # MaaFramework's post_stop releases a held contact on the thread that calls it (Tasker.cpp post_stop,
+    # ControllerAgent.cpp auto_release_pressed): here the release's inactive waits on a hung game window
+    # (MessageInput.cpp restore_window_pos, a SetWindowPos with no SWP_ASYNCWINDOWPOS) until 75 s on the runner's clock
+    desk, answered, go = Desk(game()), [], threading.Event()
+    shots = []
+
+    class Hung(Inner):
+        def post_inactive(self):
+            self.calls.append(("inactive",))
+            return SimpleNamespace(wait=lambda: (answered.append(go.wait(5)), Done())[1])
+
+    inner = Hung()
+
+    class Pressing(Pc):
+        def screencap(self):
+            shots.append(1)
+            if len(shots) == 3:
+                self.touch_down(0, 960, 540, 1)  # a drag under way: its release is MaaFramework's to send
+            return super().screencap()
+
+    class Releasing(World):
+        def tasker(self):
+            t = super().tasker()
+            stop = t.post_stop
+
+            def post_stop():
+                stop()
+                if world.pc.pressed is not None:
+                    world.pc.touch_up(0)  # auto_release_pressed, on post_stop's caller's thread
+            t.post_stop = post_stop
+            return t
+
+    def make(hwnd, windows):
+        world.pc = Pressing(hwnd, windows, inner=lambda h: inner)
+        return world.pc
+    world = Releasing({"MirrorDungeon": (1000, "succeeded"), "ExpLuxcavation": (2, "succeeded")}, desk=desk,
+                      make_pc=make, stop_ticks=None)
+    run = Run(tmp_path, world)
+    run.stop_at(1005.0)
+    world.at[1005.0 + 75] = lambda: (go.set(), world.free())  # the window answers, the stop takes
+    assert run.start(TWO, kind="pc") == "stopped"
+    assert answered == [True]  # the window answered on the runner's clock: the runner did not wait on the release
+    (error,) = run.of("error")
+    assert error["kind"] == "stop_timeout"
+    assert "[run] MaaFramework's post_stop has not returned in 1 s: the runner goes on" in run.lines("runner")
+    assert len(world.stops) == 1  # a re-post waits for the one under way
+    assert inner.inputs() == [("down", 960, 540), ("up",), ("inactive",)]
+
+
 def test_an_emulator_run_says_nothing_of_the_users_mouse(tmp_path):
     run = Run(tmp_path, World(ONE))
     assert run.start(TWO) == "succeeded"
@@ -965,9 +1177,10 @@ def test_idle_seconds_count_the_tick_counts_32_bit_wrap(now, last, seconds):
 
 def test_the_real_windows_object_reads_the_last_input_and_off_windows_none_came():
     windows = pc.Win32Windows()
-    assert 0.0 <= windows.idle() < float("inf")
+    now, last = windows.input_ticks()
+    assert 0.0 <= pc.idle_seconds(now, last) < 0x7FFFFFFF / 1000
     windows.user32 = None
-    assert windows.idle() == float("inf")
+    assert windows.input_ticks() == pc.NO_INPUT and pc.idle_seconds(*pc.NO_INPUT) > 24 * 86400
 
 
 # the screenshot tools' inner controller: no input (D6)

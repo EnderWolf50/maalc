@@ -459,6 +459,24 @@ def test_a_stop_that_does_not_take_is_posted_again_each_second_and_reported_afte
     assert world.disconnected and not world.running_at_disconnect  # the bot closes only once the tasker has stopped
 
 
+def test_a_post_stop_that_raises_fails_the_runner_as_on_its_own_thread(tmp_path):
+    # the tasker's post_stop runs on a thread of its own (#994, STOP_CALL); what it raises still reaches the runner
+    class Raising(World):
+        def tasker(self):
+            t = super().tasker()
+
+            def post_stop():
+                raise RuntimeError("no stop")
+            t.post_stop = post_stop
+            return t
+    world = Raising({"MirrorDungeon": (1000, "succeeded"), "ExpLuxcavation": (2, "succeeded")})
+    run = Run(tmp_path, world)
+    run.stop_at(1003.0)
+    run.start(TWO)
+    (error,) = run.of("error")
+    assert (error["kind"], error["message"]) == ("internal", "RuntimeError: no stop")
+
+
 def test_a_stop_while_mumu_boots_ends_the_run_before_it_connects(tmp_path):
     world = World({"MirrorDungeon": (2, "succeeded")}, found=())
     run = Run(tmp_path, world)
