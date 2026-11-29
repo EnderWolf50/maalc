@@ -1040,6 +1040,25 @@ def test_a_new_floor_logs_the_memory_of_the_tasker_and_the_agent_once(context, m
         "floor 6 memory: tasker 1800 MB (private 1900 MB), agent 540 MB (private 510 MB), 125 min into the run"]
 
 
+@pytest.mark.parametrize("before, after, saw_pack, clears", [
+    (None, 1, False, 0), (None, 2, False, 0), (1, 2, False, 0), (1, 2, True, 1), (5, 1, True, 0), (2, 2, True, 0),
+])
+def test_only_advancing_to_a_later_floor_clears_the_task_cache(context, monkeypatch, before, after, saw_pack, clears):
+    shown = before
+    patch_all(monkeypatch, "text", lambda *a, **k: f"Floor {shown}")
+    monkeypatch.setattr(run_start_actions.PickThemePack, "set_difficulty", lambda *a: False)
+    actions.RUN.update(difficulty=None, floor=before)
+    lines = []
+    patch_all(monkeypatch, "log", lines.append)
+    if saw_pack:
+        run_start_actions.PickThemePack().run(context, None)
+    shown = after
+    run_start_actions.PickThemePack().run(context, None)
+    run_start_actions.PickThemePack().run(context, None)
+    assert context.tasker.clear_cache.call_count == clears
+    assert sum("cleared MaaFramework's runtime cache" in line for line in lines) == clears
+
+
 def test_a_new_floor_forgets_the_shop_left_before_the_boss(context, monkeypatch):
     # #279: the boss' floor ends with the boss; the next floor's first map is read by its marks again.
     patch_all(monkeypatch, "text", lambda *a, **k: "Floor 3")

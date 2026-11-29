@@ -6,21 +6,21 @@ The window's state comes from a Windows object (Win32Windows, or a test's fake):
 (spec #922 "Testing Decisions"). Before each screencap and each input the controller looks at the window: gone,
 minimized or a client area not 16:9 and it calls nothing of the inner controller, answers with a black frame or a
 failure, and holds the problem, which the runner reads each tick and stops the run by (D10). A minimized window is
-the point: MaaFramework's background screencap makes a minimized window transparent and shows it unactivated (v5.14.3
+the point: MaaFramework's background screencap makes a minimized window transparent and shows it unactivated (v5.16.1
 PseudoMinimizeHelper.cpp), which changes the user's window. A minimize between the look and the screencap is a known
 gap.
 
 Input (D6, #946): the run's inner controller takes the methods #943 selected live, MOUSE (PostMessageWithWindowPos)
 and KEYBOARD (PostMessage, for Esc); they are not a setting. A WindowPos method moves the window under the user's cursor
-for each message and MaaFramework v5.14.3 does not move it back on the release (it does on inactive), so after each
+for each message and MaaFramework v5.16.1 does not move it back on a successful release (it does on inactive), so after each
 release the controller waits BACK_AFTER, sends inactive and looks at the window rect again, as lc-helper does (device.py
 WINDOW_BACK_AFTER, window_back): a window not back where it was at the press holds PcInputFailed, as an input the inner
-controller did not take does. The root-cause fix, MaaFramework moving the window back on the release, is upstream's
-MessageInput and was not tried (the fork changes no controller code). A held problem ends the controller's use: no
+controller did not take does. Restoring the window on release would require a change to upstream MessageInput,
+which still restores on inactive, destruction or failure. A held problem ends the controller's use: no
 screencap or input goes to the inner controller after it. Each touch is
 printed as the emulator's console prints it, `x: X, y: Y, width: W, height: H` in the client area's pixels (D7), which
 tools/live/evidence.py reads from the run log. The screenshot tools make the inner controller with mouse and keyboard
-Null, so MaaFramework builds no input unit for it (v5.14.3 Win32ControlUnitMgr.cpp: an unknown method, Null among them,
+Null, so MaaFramework builds no input unit for it (v5.16.1 Win32ControlUnitMgr.cpp: an unknown method, Null among them,
 gives none, and the connect still succeeds). The methods that move the cursor, take the foreground or need a driver are
 listed in FORBIDDEN and refused by name.
 
@@ -59,7 +59,7 @@ KEYS = {4: 27}  # Android keycode -> Windows virtual key: back is Esc
 FORBIDDEN = {
     "Seize": 1,  # takes the foreground and the cursor
     "LegacyEvent": 1 << 3,  # moves the cursor
-    "PostThreadMessage": 1 << 4,  # not implemented in MaaFramework v5.14.3 (Win32ControlUnitMgr.cpp)
+    "PostThreadMessage": 1 << 4,  # not implemented in MaaFramework v5.16.1 (Win32ControlUnitMgr.cpp)
     "SendMessageWithCursorPos": 1 << 5,  # moves the cursor (MessageInput.cpp prepare_mouse_position)
     "PostMessageWithCursorPos": 1 << 6,
     "Interception": 1 << 9,  # a driver

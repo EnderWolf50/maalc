@@ -774,7 +774,10 @@ class PickThemePack(CustomAction):
         floor = floor_number(text(context, image, [480, 100, 320, 40]))
         if floor is None:
             return True  # page fading in or out: let MirrorHub look again
-        if floor != RUN.get("floor"):
+        previous_floor = RUN.get("floor")
+        saw_pack = TASK.get("saw_theme_pack", False)
+        TASK["saw_theme_pack"] = True
+        if floor != previous_floor:
             RUN.pop("after_shop", None)
             if floor == 1:
                 RUN.pop("floors_hard", None)  # a floor 1 after a later floor is a new run's: no difficulty of the last one stays (#382)
@@ -784,6 +787,13 @@ class PickThemePack(CustomAction):
             restart_floor_clock()
             STUCK["ladder"].floor(floor, option("target_floor", 5))  # floors 6 and 11 refill L2/L3 (#435)
             log(memlog.floor_memory(floor, RUN.get("start"), settlement.now()))  # #391: a long run's memory curve
+            # Upstream still has no history limit for long tasks (MaaXYZ/MaaFramework#1578).
+            # A resumed run may carry its old floor from another task, so wait for a floor advance in this task (#183).
+            if saw_pack and previous_floor is not None and floor > previous_floor and floor > 1:
+                if context.tasker.clear_cache():
+                    log(f"floor {floor}: cleared MaaFramework's runtime cache")
+                else:
+                    log(f"floor {floor}: MaaFramework could not clear its runtime cache")
         want = None if run["difficulty"] is None else run_start.hard_wanted(floor, run["difficulty"] == "hard", run["team"]["hard_from_floor"])
         if not self.set_difficulty(context, floor, want):
             return stuck(f"floor {floor} difficulty did not switch to {'HARD' if want else 'NORMAL'}")

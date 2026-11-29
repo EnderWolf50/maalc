@@ -7,9 +7,8 @@ recognitions just miss). The Tasker runs in this process, so this process's memo
 
     uv run --with opencv-python-headless python tools/ocr_memory_check.py --minutes 3 --csv mem.csv
 
-`--clear-nodes N` calls `tasker.clear_cache()` from the action of the node that hit once the task has N nodes, as
-the Agent's hands_back did before the MaaFramework fork capped the details itself (#176, G1): a clear between nodes
-leaves the task without a detail, and custom recognitions miss until a node ends.
+`--clear-nodes N` calls `tasker.clear_cache()` from the action of the node that hit once the task has N nodes.
+This gives the offline replay a repeatable clear point. The real Agent clears on floor advances (#183).
 The summary adds the slope after minute 5 (least squares, MB/h) and the round time (one screencap to the next).
 
 Prints a line every 10 s and a summary. Exits 1 when the memory passes --cap-mb (it stops there), or when the median
@@ -160,8 +159,7 @@ def main():
     sampler.start()
     tasker.post_task("MirrorHub", override)
     end = t0 + args.minutes * 60
-    # tasker.running, not the job's status: a clear drops the task's id. Before the first round the runner may
-    # not run yet; a task that gives no first screencap in 30 s has failed.
+    # Before the first round the runner may not run yet; a task that gives no first screencap in 30 s has failed.
     while (time.monotonic() < end and sampler.is_alive()
            and (tasker.running or (not frames[0] and time.monotonic() - t0 < 30))):
         time.sleep(0.5)

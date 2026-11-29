@@ -10,8 +10,8 @@ from pathlib import Path
 import pytest
 
 import resource_package as rp
-from install import fixed_framework_dll
 from install import install as TREE
+from install import wheel_bin
 
 PYTHON = TREE / "python" / "python.exe"
 pytestmark = pytest.mark.skipif(not PYTHON.exists(), reason="install/ is not a --release build")
@@ -35,9 +35,9 @@ def test_the_release_ships_no_mxu():
     assert not [p.name for p in TREE.iterdir() if "mxu" in p.name.lower()]
 
 
-def test_maafw_holds_the_fixed_framework_dll():
-    """The agent loads MaaFramework from <root>/maafw/ (agent/main.py)."""
-    assert (TREE / "maafw" / "MaaFramework.dll").read_bytes() == fixed_framework_dll()
+def test_maafw_holds_the_wheels_framework_dll():
+    """The release ships MaaFramework.dll from the locked wheel (#183)."""
+    assert (TREE / "maafw" / "MaaFramework.dll").read_bytes() == (wheel_bin / "MaaFramework.dll").read_bytes()
 
 
 def test_bundled_python_loads_the_agent_server_from_maafw():

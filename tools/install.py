@@ -1,7 +1,6 @@
 """Assemble a runnable <root> in install/: interface.json, resource/, agent/, runner/ (the runner that
 tools/live/bot.py run and the settings window start: `python runner/__main__.py`),
-maafw/ (the MaaFramework DLLs the runner and the agent load, taken from the installed maafw;
-on Windows MaaFramework.dll comes from MAAFW_FIX), and
+maafw/ (the MaaFramework DLLs the runner and the agent load, taken from the installed maafw wheel), and
 the settings GUI maalc-gui.exe when it has been built, which runs the tasks (ADR 0015).
 
 interface.json's child_exec, which a tool that starts the agent from it reads (MaaDebugger), is pinned to the
@@ -23,7 +22,6 @@ import subprocess
 import sys
 import zipfile
 from contextlib import contextmanager
-from importlib.metadata import version
 from pathlib import Path
 from time import sleep
 from urllib.error import HTTPError
@@ -35,15 +33,6 @@ import build_resource_package
 
 PYTHON = ("https://www.python.org/ftp/python/3.12.10/python-3.12.10-embed-amd64.zip",
           "4acbed6dd1c744b0376e3b1cf57ce906f9dc9e95e68824584c8099a63025a3c3")
-# MaaFramework.dll from the EnderWolf50/MaaFramework fork: v5.14.3 plus two fixes. Batch OCR no longer
-# re-recognizes a cached box cut to less than half its height at a roi edge, a sliver down to 1 px (GBs of memory,
-# MaaXYZ/MaaFramework#1568, #157): that roi runs its own det+rec, as it does unbatched. A task keeps
-# only the details of its last 200 nodes, so a whole dungeon run as one task stays flat without clear_cache, which also
-# dropped the runner ids of the queued tasks (MaaXYZ/MaaFramework#1578, #176, G1). Windows only; the rest of
-# maafw/ stays the wheel's. Drop both once a maafw release has both fixes (MaaXYZ/MaaFramework#1573, #1578).
-MAAFW_FIX_VERSION = "5.14.3"
-MAAFW_FIX = ("https://github.com/EnderWolf50/MaaFramework/releases/download/v5.14.3-maalc.4/MaaFramework-v5.14.3-maalc.4-win-x64.zip",
-             "5f606362da84fbaf94ef1753bf04cafc023bccb53da0efd6faf2fdb43c25da81")
 # GitHub's release downloads answered 504, some after about 2 minutes, five times on 2026-11-08 (#571).
 DOWNLOAD_TIMEOUT = 60
 DOWNLOAD_WAITS = (10, 20, 40)
@@ -77,11 +66,6 @@ def fetch_zip(url: str, sha256: str) -> zipfile.ZipFile:
     return zipfile.ZipFile(io.BytesIO(data))
 
 
-def fixed_framework_dll() -> bytes:
-    """MAAFW_FIX's MaaFramework.dll, the one maafw/ ships on Windows."""
-    return fetch_zip(*MAAFW_FIX).read("MaaFramework.dll")
-
-
 @contextmanager
 def exit_if_held(path: Path):
     """A file another process holds cannot be written or deleted: the bot and what runs its tasks load maafw/'s DLLs,
@@ -109,13 +93,12 @@ def write_file(dst: Path, data: bytes) -> None:
             dst.write_bytes(data)
 
 
-def mirror(src: Path, dst: Path, caller_writes: str | None = None) -> None:
-    """Make dst hold what src holds, but for `caller_writes` (a path relative to dst), which is neither copied nor
-    deleted: the caller writes it."""
+def mirror(src: Path, dst: Path) -> None:
+    """Make dst hold what src holds."""
     dst.mkdir(parents=True, exist_ok=True)
     for path in sorted(src.rglob("*")):  # a folder before what it holds
         name = path.relative_to(src)
-        if "__pycache__" in name.parts or name.as_posix() == caller_writes:
+        if "__pycache__" in name.parts:
             continue
         if path.is_dir():
             (dst / name).mkdir(exist_ok=True)
@@ -123,7 +106,7 @@ def mirror(src: Path, dst: Path, caller_writes: str | None = None) -> None:
             copy_file(path, dst / name)
     for path in sorted(dst.rglob("*"), reverse=True):  # a folder after what it holds, so it is empty by then
         name = path.relative_to(dst)
-        if (src / name).exists() or name.as_posix() == caller_writes:
+        if (src / name).exists():
             continue
         with exit_if_held(path):
             if path.is_dir():
@@ -155,16 +138,6 @@ def write_resource_manifest(root: Path, release: bool) -> None:
     print(f"Resource package {manifest['version']}: {len(manifest['files'])} files, {len(sources)} sources")
 
 
-def mirror_maafw(wheel_bin: Path, root: Path, fixed_dll: bytes | None) -> None:
-    maafw = root / "maafw"
-    if fixed_dll is None:
-        mirror(wheel_bin, maafw)
-        return
-    # The wheel's MaaFramework.dll is not copied in first: the fixed one a running bot holds would have to change twice.
-    mirror(wheel_bin, maafw, caller_writes="MaaFramework.dll")
-    write_file(maafw / "MaaFramework.dll", fixed_dll)
-
-
 def bundle_python() -> None:
     python = install / "python"
     fetch_zip(*PYTHON).extractall(python)
@@ -193,16 +166,9 @@ def parse_args(argv=None) -> argparse.Namespace:
 
 if __name__ == "__main__":
     release = parse_args().release  # before anything changes: --help and a typo leave install/ alone
-    fixed_dll = None
-    if sys.platform == "win32":
-        if version("maafw").lstrip("v") != MAAFW_FIX_VERSION:  # the wheel's metadata says "v5.14.3"
-            sys.exit(f"maafw {version('maafw')} installed, MAAFW_FIX is built for {MAAFW_FIX_VERSION}: update or drop it")
-        # Fetched before anything is copied: a failed download or hash leaves install/ as it was,
-        # never with the wheel's unpatched DLL.
-        fixed_dll = fixed_framework_dll()
     mirror_repo(repo, install, "./python/python.exe" if release else Path(sys.executable).as_posix())
     write_resource_manifest(install, release)
-    mirror_maafw(wheel_bin, install, fixed_dll)
+    mirror(wheel_bin, install / "maafw")
     for name in ("LICENSE", "NOTICE.md"):
         copy_file(repo / name, install / name)
     # The settings GUI finds <root> from its own folder, so it sits next to agent/.

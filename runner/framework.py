@@ -1,4 +1,4 @@
-"""MaaFramework as the runner uses it: the install's maafw/ (its patched MaaFramework.dll), imported once the install is
+"""MaaFramework as the runner uses it: the install's maafw/ (the official wheel's binaries), imported once the install is
 known. The runner's tests hand Session a fake with the same methods."""
 from __future__ import annotations
 
