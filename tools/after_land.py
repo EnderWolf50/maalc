@@ -4,7 +4,10 @@
 
 Run it from the main checkout. It refuses while a task holds the emulator queue (a live run is using
 `install/`), fast-forwards the checkout to `origin/main` (refusing off main, with local changes, or when
-it cannot fast-forward), then builds the settings GUI, assembles `install/` and checks that `install/config/settings.json` still loads. Stops at the first failing step.
+it cannot fast-forward), syncs the venv to the new lock (the `uv run` that started this script synced it before the
+fast-forward, and install/ takes MaaFramework from it, #995; `--inexact` keeps what a `uv run --group` added,
+`--locked` stops on a lock that disagrees with pyproject.toml instead of rewriting it), then builds the settings GUI,
+assembles `install/` and checks that `install/config/settings.json` still loads. Stops at the first failing step.
 """
 import shutil
 import subprocess
@@ -58,6 +61,7 @@ def main() -> None:
     if held := holders(queue_dir("emulator", REPO)):
         sys.exit(f"after_land: the emulator queue holds {len(held)} ticket(s); install/ is in use. Run tools/live/queue.py status.")
     sync_main()
+    step("sync the venv to the new lock", "uv", "sync", "--inexact", "--locked")
     step("build the settings GUI", "pnpm", "--dir", "gui", "tauri", "build", "--no-bundle")
     step("assemble install/", sys.executable, "tools/install.py")
     step("install/config/settings.json loads", sys.executable, "-c",

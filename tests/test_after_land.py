@@ -78,6 +78,19 @@ def test_main_refuses_on_emulator_ticket_before_touching_git(tmp_path, monkeypat
         after_land.main()
 
 
+def test_main_syncs_the_venv_to_the_new_lock_before_it_assembles_install(tmp_path, monkeypatch):
+    # #995 bumped maafw; install/ was assembled by the venv uv run had synced before the fast-forward, so it kept the old DLL.
+    ran = []
+    monkeypatch.setattr(after_land, "REPO", tmp_path)
+    monkeypatch.setattr(after_land, "sync_main", lambda: ran.append(("git sync",)))
+    monkeypatch.setattr(after_land, "step", lambda label, *cmd: ran.append(cmd))
+    after_land.main()
+    uv = next(i for i, cmd in enumerate(ran) if cmd[:2] == ("uv", "sync"))
+    assemble = next(i for i, cmd in enumerate(ran) if "tools/install.py" in cmd)
+    assert ran[0] == ("git sync",) and 0 < uv < assemble
+    assert "--inexact" in ran[uv]
+
+
 def test_main_goes_on_past_the_ticket_of_a_dead_process(tmp_path, monkeypatch):
     # #667: the queue's own reading, as `queue.py status` shows it: a dead process's ticket holds nothing.
     gone = subprocess.Popen([sys.executable, "-c", "pass"])
