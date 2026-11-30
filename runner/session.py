@@ -278,8 +278,7 @@ class Session:
                                               own("RunnerFailed", error=type(e).__name__))
                 finally:
                     self.close_agent()
-                    if self.pc_ctl is not None:
-                        self.pc_ctl.release_held()
+                    self.release_held()
                     self.restore_window()
                     if self.pc_ctl is not None:  # the user's mouse and keyboard over the run (#994)
                         self.say(self.pc_ctl.summary())
@@ -394,6 +393,15 @@ class Session:
         self.out.send("connection", state="connected", address=pc.TITLE)
         self.say(f"connected the {pc.TITLE} window {look.width}x{look.height}")
         return ctl
+
+    def release_held(self) -> None:
+        """A touch the bot left down on the PC window goes up (runner/pc.py release_held)."""
+        if self.pc_ctl is None:
+            return
+        try:
+            self.pc_ctl.release_held()
+        except Exception as e:  # the run is over either way
+            self.say(f"the touch left down was not released: {type(e).__name__}: {e}")
 
     def restore_window(self) -> None:
         """The PC window back where and as large as it was before the run, when the run changed it."""

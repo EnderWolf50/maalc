@@ -41,8 +41,8 @@ each press, move and release in order with the release MaaFramework's post_stop 
 (ControllerAgent.cpp auto_release_pressed). That release covers only the touches of MaaFramework's own clicks and swipes
 (auto_up): a touch down the bot sends itself (agent/actions.py drag, ControllerAgent.h TouchParam auto_up false) the
 runner's end releases (release_held). A press the user's input came during is one whose last input falls between the
-Windows ticks of its send (for a touch down, the read once its job returned) and of its release (the read once the
-release's job returned). A failed read of the last input waits on, and a give-up whose last read failed says so
+Windows ticks of its send (the read under the gate, before its job goes out, so an input in the gap below counts) and of
+its release (the read once the release's job returned). A failed read of the last input waits on, and a give-up whose last read failed says so
 (PcIdleUnknown). The wait blocks the bot's action that tapped, so the bot's clocks run on through it: a time limit that
 spans taps (a floor's 45 min, a battle's 20, an event's 180 s, a battle hold's 6 s) counts it.
 
@@ -339,7 +339,9 @@ class Controller:
             if self.stopping:
                 return None
             if end is not None and self.clock() >= end:
-                return self.hold(self.gave_up(self.last_idle)) or None
+                self.hold(self.gave_up(self.last_idle))
+                self.say("the wait for the user gave up: its deadline passed during the press's last look")
+                return None
             if look is not None:
                 ticks = self.windows.input_ticks() if self.wait_idle else None
                 if self.wait_idle:
@@ -469,18 +471,11 @@ class Controller:
             return self.released(sent[1], sent[0])
 
     def touch_down(self, contact: int, x: int, y: int, pressure: int) -> bool:
-        """A touch down; its press starts at the tick read once its job returned, the down out by then (the read at the
-        send when this one fails)."""
         def down():
             self.contact = contact
             return self.inner.post_touch_down(x, y, contact, pressure)
         with self.pressing(x, y, down) as sent:
-            if sent is None:
-                return False
-            taken = self.done(sent[1])
-            if self.sent_at is not None and (ticks := self.windows.input_ticks()) is not None:
-                self.sent_at = ticks[0]
-            return taken
+            return sent is not None and self.done(sent[1])
 
     def touch_move(self, contact: int, x: int, y: int, pressure: int) -> bool:
         """A move inside a press already out (none seen: the window rect at this look is the one to come back to)."""
@@ -505,18 +500,21 @@ class Controller:
         """At the run's end, however it ends (runner/session.py): a touch the bot put down and never released goes up
         (touch_up, the window put back after it), on a thread waited limit s (RELEASE_LIMIT), as the window may not
         answer; logged. MaaFramework's post_stop leaves such a touch down: an explicit touch down has auto_up off
-        (ControllerAgent.h TouchParam), so auto_release_pressed skips it. Whether a release went out or none was
-        needed."""
+        (ControllerAgent.h TouchParam), so auto_release_pressed skips it. Whether the release went out and the window
+        came back (or none was needed); one that did not, or did not return, logged."""
         if (contact := self.contact) is None or self.inner is None:
             return True
         limit = RELEASE_LIMIT if limit is None else limit
         self.say(f"a touch is still down at the run's end: releasing contact {contact}")
-        up = threading.Thread(target=self.touch_up, args=(contact,), name="release_held", daemon=True)
+        taken = []
+        up = threading.Thread(target=lambda: taken.append(self.touch_up(contact)), name="release_held", daemon=True)
         up.start()
         up.join(limit)
         if up.is_alive():
             self.say(f"the release did not return in {limit:g} s: the run ends without it")
-        return not up.is_alive()
+        elif taken != [True]:
+            self.say("the release did not go out, or the window did not come back after it")
+        return taken == [True]
 
     def click_key(self, keycode: int) -> bool:
         with self.lock:

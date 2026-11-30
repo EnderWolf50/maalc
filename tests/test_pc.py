@@ -741,7 +741,7 @@ def test_a_press_with_no_input_during_it_is_not_counted():
 
 
 @pytest.mark.parametrize("at, during", [
-    (-0.016, False),  # a tick before the press went out (main counted up to 2.5 s before it)
+    (-0.016, False),  # a tick before the press went out (a margin of 2.5 s before it counted it, #994)
     (0.0, True),  # the tick it went out at
     (0.1, True),  # in the middle of a drag
     (0.25, True),  # the tick of the release: the tick cannot put it before or after
@@ -957,6 +957,7 @@ def test_a_press_whose_look_crosses_the_ten_minutes_gives_up():
     looking(desk, slow)
     assert not ctl.touch_down(0, 960, 540, 1)
     assert inner.at == [] and ctl.problem.code == "PcUserActive" and desk.now == pytest.approx(601)
+    assert ctl.said[-1] == "the wait for the user gave up: its deadline passed during the press's last look"
 
 
 def test_a_press_that_went_out_as_the_stop_came_is_still_released():
@@ -993,10 +994,10 @@ def explicit_down(tmp_path, *, code=None, releases=False, stop=True):
     class Stopping(World):
         def tasker(self):
             t = super().tasker()
-            stop = t.post_stop
+            posted = t.post_stop
 
             def post_stop():
-                stop()
+                posted()
                 if releases and world.pc.pressed is not None:
                     world.pc.touch_up(0)  # auto_release_pressed, for a touch with auto_up
             t.post_stop = post_stop
@@ -1038,6 +1039,16 @@ def test_a_release_at_the_runs_end_that_does_not_return_is_given_up_on():
     assert not ctl.release_held(limit=0.2)
     assert ctl.said[-1] == "the release did not return in 0.2 s: the run ends without it"
     go.set()
+
+
+def test_a_release_at_the_runs_end_on_a_window_gone_says_it_did_not_go_out():
+    desk, inner = Desk(game()), Inner()
+    ctl = watched(desk, inner)
+    assert ctl.touch_down(0, 960, 540, 1)
+    desk.gone(HWND)
+    assert not ctl.release_held()
+    assert ctl.said[-1] == "the release did not go out, or the window did not come back after it"
+    assert inner.inputs() == [("down", 960, 540)]
 
 
 def test_a_stop_during_a_keys_last_look_sends_no_key():
