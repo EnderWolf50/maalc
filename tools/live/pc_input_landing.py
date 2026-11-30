@@ -1,20 +1,38 @@
 """Condition D's visual evidence from two Settings captures, in 1280×720 game coordinates."""
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 import cv2
 import numpy as np
 
 GAME_SIZE = (1280, 720)
 TAB_LEFT, TAB_RIGHT = 220, 360
 TAB_CENTRES = (250, 306, 361, 417, 473)  # General, Graphics, Audio, Account, Misc.
+ACCOUNT_TAB = 3
 TAB_HALF_HEIGHT = 22
 LIST_LEFT, LIST_MIDDLE, LIST_RIGHT = 390, 700, 1020
 LIST_TOP, LIST_BOTTOM = 225, 489  # exclude the scrollbar and Confirm / Cancel
 ANCHOR_HALF_HEIGHT = 18
 
 
-def grey(image):
-    return cv2.resize(cv2.cvtColor(image, cv2.COLOR_BGR2GRAY), GAME_SIZE, interpolation=cv2.INTER_AREA)
+@dataclass(frozen=True)
+class SettingsView:
+    grey: np.ndarray
+    tab: int | None
+
+    @classmethod
+    def read(cls, image):
+        grey = cv2.resize(cv2.cvtColor(image, cv2.COLOR_BGR2GRAY), GAME_SIZE, interpolation=cv2.INTER_AREA)
+        return cls(grey, selected_tab(grey))
+
+    def panel(self):
+        return self.grey[195:588, 375:1090]  # Settings controls, clear of the tabs and animated background
+
+
+def tab_at(x, y) -> int | None:
+    return next((i for i, cy in enumerate(TAB_CENTRES)
+                 if TAB_LEFT <= x < TAB_RIGHT and abs(y - cy) < TAB_HALF_HEIGHT), None)
 
 
 def selected_tab(image) -> int | None:
@@ -64,26 +82,23 @@ def list_shift(before, after, start, end) -> int | None:
     return round((from_start - to_end) / 2)
 
 
-def check(action, points, before, after) -> dict:
+def check(action, points, before: SettingsView, after: SettingsView) -> dict:
     """Report what the images establish about the requested landing and include the observed selection or shift."""
-    before, after = grey(before), grey(after)
-    first, last = selected_tab(before), selected_tab(after)
+    first, last = before.tab, after.tab
     evidence = {"before_tab": first, "after_tab": last}
     result = "uncertain"
     if action == "click":
-        (x, y), = points
-        target = next((i for i, cy in enumerate(TAB_CENTRES)
-                       if TAB_LEFT <= x < TAB_RIGHT and abs(y - cy) < TAB_HALF_HEIGHT), None)
+        target = tab_at(*points[0])
         evidence["target_tab"] = target
         if None not in (target, first, last):
             if first != last:
                 result = "landed" if last == target else "missed"
-            elif first != target:
+            elif first != target and np.array_equal(before.panel(), after.panel()):
                 result = "unchanged"
     elif first is not None and first == last:
         start, end = points
         expected = end[1] - start[1]
-        shift = list_shift(before, after, start, end)
+        shift = list_shift(before.grey, after.grey, start, end)
         evidence.update(expected_dy=expected, observed_dy=shift)
         if shift is not None:
             if shift == 0:

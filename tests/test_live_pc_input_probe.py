@@ -149,7 +149,23 @@ def test_condition_d_refuses_a_still_cursor_without_opening_a_window_or_counting
 def moving_desk(**kwargs):
     desk = Desk(**kwargs)
     positions = count(500)
-    desk.cursor_pos = lambda: (next(positions), 400)
+    sampled = threading.Condition()
+    reads = 0
+
+    def cursor_pos():
+        nonlocal reads
+        with sampled:
+            reads += 1
+            sampled.notify_all()
+        return next(positions), 400
+
+    def wait_for_cursor_samples():
+        with sampled:
+            target = reads + 3  # two finished observations plus the next one waking the sender
+            assert sampled.wait_for(lambda: reads >= target, timeout=2)
+
+    desk.cursor_pos = cursor_pos
+    desk.wait_for_cursor_samples = wait_for_cursor_samples
     return desk
 
 
@@ -198,6 +214,7 @@ def test_condition_d_samples_inside_the_input_and_ignores_only_the_cursor(tmp_pa
     def click():
         during.set()
         assert observed.wait(2), "no cursor sample while the controller was sending"
+        desk.wait_for_cursor_samples()
         desk.cursor = (720, 400)
 
     desk.cursor_pos = cursor_pos
@@ -220,7 +237,7 @@ def test_condition_d_keeps_the_other_window_state_checks(tmp_path, field, value)
 
 
 def settings_frame(tab):
-    path = Path(__file__).parent / "screens" / f"PcInputSettings{tab}.png"
+    path = Path(__file__).parent / "screens" / f"pc-input-settings-{tab.lower()}.png"
     with Image.open(path) as image:
         return np.ascontiguousarray(np.asarray(image)[..., ::-1])
 
@@ -232,7 +249,9 @@ def settings_frame(tab):
 ])
 def test_condition_d_click_distinguishes_the_target_tab_from_a_neighbour(tmp_path, point, verdict, code):
     frames = [settings_frame("General"), settings_frame("Graphics")]
-    actual, _, evs, _, ctl = run(tmp_path, desk=moving_desk(), ctl=Ctl(frames), condition="D", points=(point,))
+    desk = moving_desk()
+    ctl = Ctl(frames, on_click=desk.wait_for_cursor_samples)
+    actual, _, evs, _, ctl = run(tmp_path, desk=desk, ctl=ctl, condition="D", points=(point,))
     assert actual == code and evs[-1]["verdict"] == verdict
     assert len(inputs(ctl)) == 1
     assert evs[-1]["landing"]["after_tab"] == 1  # Graphics
@@ -256,6 +275,14 @@ def test_condition_d_click_on_an_unselected_tab_that_stays_unselected_has_no_eff
     assert evs[-1]["landing"]["result"] == "unchanged"
 
 
+def test_condition_d_click_with_a_changed_panel_but_the_same_tab_needs_review(tmp_path):
+    before = settings_frame("General")
+    after = before.copy()
+    after[225:489, 390:1020] = 160
+    code, _, evs, _, _ = run(tmp_path, desk=moving_desk(), ctl=Ctl([before, after]), condition="D", points=((290, 306),))
+    assert code == 5 and evs[-1]["verdict"] == "需人工確認"
+
+
 def test_condition_d_cannot_pass_when_cursor_motion_ends_before_the_input(tmp_path):
     desk = moving_desk()
     ctl = Ctl([settings_frame("General"), settings_frame("Graphics")])
@@ -265,6 +292,46 @@ def test_condition_d_cannot_pass_when_cursor_motion_ends_before_the_input(tmp_pa
     desk.cursor_pos = lambda: next(positions, (510, 400))
     code, _, evs, _, _ = run(tmp_path, desk=desk, ctl=ctl, condition="D", points=((290, 306),))
     assert code == 5 and evs[-1]["verdict"] == "需人工確認" and not evs[-1]["cursor_moved_during"]
+
+
+def test_condition_d_cannot_pass_using_motion_seen_only_after_the_send(tmp_path):
+    desk = Desk()
+    before_send = iter([(x, 400) for x in range(500, 511)])
+    returned = threading.Event()
+
+    def cursor_pos():
+        # Motion observed on the main thread after the controller completes is outside the gesture.
+        return next(before_send, (900 if returned.is_set() and threading.current_thread() is
+                                  threading.main_thread() else 510, 400))
+
+    desk.cursor_pos = cursor_pos
+    ctl = Ctl([settings_frame("General"), settings_frame("Graphics")], on_click=returned.set)
+    code, _, evs, _, _ = run(tmp_path, desk=desk, ctl=ctl, condition="D", points=((290, 306),))
+    assert code == 5 and evs[-1]["verdict"] == "需人工確認" and not evs[-1]["cursor_moved_during"]
+
+
+def account_frame():
+    general, graphics = settings_frame("General"), settings_frame("Graphics")
+    general[228:273, 220:360] = graphics[228:273, 220:360]
+    general[395:440, 220:360] = graphics[284:329, 220:360]
+    return general
+
+
+@pytest.mark.parametrize("point, tab", [((290, 306), "Account"), ((290, 417), "General")])
+def test_condition_d_refuses_to_probe_account(tmp_path, point, tab):
+    before = account_frame() if tab == "Account" else settings_frame(tab)
+    code, said, _, _, ctl = run(tmp_path, desk=moving_desk(), ctl=Ctl([before]), condition="D", points=(point,))
+    assert code == 2 and "Settings > Account" in said[-1] and inputs(ctl) == []
+    assert list(tmp_path.glob("*.png")) == []
+
+
+def test_condition_d_halts_without_saving_an_unexpected_account_shot(tmp_path):
+    ctl = Ctl([settings_frame("General"), account_frame()])
+    code, _, evs, _, _ = run(tmp_path, desk=moving_desk(), ctl=ctl, condition="D", points=((290, 306),))
+    assert code == 4 and evs[-1]["verdict"] == "未落在目標"
+    assert ip.Session(tmp_path).summary()["halted"]
+    assert evs[-1]["shots"] == ["001-before.png"]
+    assert [p.name for p in tmp_path.glob("*.png")] == ["001-before.png"]
 
 
 @pytest.mark.parametrize("shift, verdict, code", [
@@ -278,7 +345,15 @@ def test_condition_d_drag_checks_the_distance_and_direction(tmp_path, shift, ver
     if shift is not None:
         top, bottom = max(225, 225 + shift), min(489, 489 + shift)
         after[top:bottom, 390:1020] = before[top - shift:bottom - shift, 390:1020]
-    actual, _, evs, _, ctl = run(tmp_path, desk=moving_desk(), ctl=Ctl([before, after]), condition="D", action="drag",
+    desk = moving_desk()
+
+    class DragCtl(Ctl):
+        def post_swipe(self, *args):
+            self.calls.append(("post_swipe", *args))
+            desk.wait_for_cursor_samples()
+            return Job()
+
+    actual, _, evs, _, ctl = run(tmp_path, desk=desk, ctl=DragCtl([before, after]), condition="D", action="drag",
                                 points=((530, 394), (530, 334)), method="AnchoredTouch")
     assert actual == code and evs[-1]["verdict"] == verdict
     assert len(inputs(ctl)) == 1

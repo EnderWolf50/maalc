@@ -78,6 +78,7 @@ whether the screen changed (agent/recovery.py same_screen on thumb). The verdict
 - 沒有效果: the input went out, every state stayed as it was and the screen did not change: the game ignored it.
 - ok in A/B/C: every state stayed as it was and the screen changed. Only an ok input passes.
 - D uses the Settings shots for landing: a click must select the previously unselected tab at its aim point.
+  Skip Settings > Account. An unexpected Account capture is withheld and halts the session.
   A drag must translate identifiable list content between the start and end in the requested direction and by
   roughly the requested distance. Use near-vertical drags inside the visible list, clear of its edges, with room
   to scroll. The event records the tab indices (zero based) or the signed list displacement in game pixels.
@@ -551,20 +552,21 @@ class CursorTrace:
     def __init__(self, read):
         self.read, self.started = read, time.monotonic()
         self.samples = []
+        self.send_started = False
 
-    def sample(self, phase):
-        xy = self.read()
-        self.samples.append({"phase": phase, "ms": round((time.monotonic() - self.started) * 1000, 3), "xy": xy})
+    def record(self, phase, observed, xy):
+        self.samples.append({"phase": phase, "ms": round((observed - self.started) * 1000, 3), "xy": xy})
 
     def moved(self, phase) -> bool:
         points = {s["xy"] for s in self.samples if s["phase"] == phase and s["xy"] is not None}
         return len(points) > 1
 
     def before(self, sleep):
-        for _ in range(CURSOR_PRE_SAMPLES - 1):
-            self.sample("before")
-            sleep(CURSOR_INTERVAL)
-        self.sample("before")
+        for index in range(CURSOR_PRE_SAMPLES):
+            if index:
+                sleep(CURSOR_INTERVAL)
+            xy = self.read()
+            self.record("before", time.monotonic(), xy)
         if not self.moved("before"):
             reason = "the cursor is still" if all(s["xy"] is not None for s in self.samples) else "could not read cursor motion"
             raise Refused(f"condition D is unavailable: {reason}")
@@ -572,20 +574,27 @@ class CursorTrace:
     @contextmanager
     def during(self):
         stopped = threading.Event()
+        samples = []
 
         def sample_until_stopped():
             while not stopped.wait(CURSOR_INTERVAL):
-                self.sample("during")
+                starting = time.monotonic()
+                xy = self.read()
+                samples.append((starting, time.monotonic(), xy))
 
-        self.sample("during")
         worker = threading.Thread(target=sample_until_stopped, daemon=True)
         worker.start()
+        self.send_started = True
+        sending = time.monotonic()
         try:
             yield
         finally:
+            returned = time.monotonic()
             stopped.set()
             worker.join()
-            self.sample("during")
+            for starting, observed, xy in samples:
+                if sending <= starting <= observed <= returned:
+                    self.record("during", observed, xy)
 
 
 class Probe:
@@ -605,6 +614,8 @@ class Probe:
         try:
             mouse = pc.NULL if action == "esc" else method_value(method)
             key = KEYBOARDS[keyboard][1] if action == "esc" else pc.NULL
+            if condition == "D" and action == "click" and pc_input_landing.tab_at(*points[0]) == pc_input_landing.ACCOUNT_TAB:
+                raise Refused("condition D skips Settings > Account")
             if action == "drag" and math.dist(*points) > DRAG_MAX:
                 raise Refused(f"a drag goes at most {DRAG_MAX} game pixels, not {math.dist(*points):.0f}")
             with SessionLock(self.out):
@@ -617,7 +628,7 @@ class Probe:
             return 2
 
     def _run(self, action, condition, name, mouse, key, points, ms, dry_run, base) -> int:
-        desk, ctl = self.desk, None
+        desk, ctl, cursor = self.desk, None, None
         try:
             hwnd = pc_shots.one_window(desk)
             look = desk.look(hwnd)
@@ -637,7 +648,9 @@ class Probe:
                 if name == "AnchoredTouch" and (top := cond.info.get("covered_by")) is not None:
                     raise Refused(covered_refusal(top))
                 aim = Aim((look.width, look.height), (ox, oy), screen)
-                return self._input(ctl, hwnd, action, name, client, ms, dry_run, aim, base, cond.info)
+                if condition == "D":
+                    cursor = CursorTrace(desk.cursor_pos)
+                return self._input(ctl, hwnd, action, name, client, ms, dry_run, aim, base, cond.info, cursor)
         except Refused:
             raise
         except pc_shots.StateStop as stop:
@@ -649,16 +662,18 @@ class Probe:
             self.say(f"stop: {stop}")
             return 1
         finally:
-            if ctl is not None and (condition != "D" or "cursor_moved_during" in base):
+            if ctl is not None and (condition != "D" or cursor is not None and cursor.send_started):
                 ctl.inactive()
 
-    def _input(self, ctl, hwnd, action, name, client, ms, dry_run, aim, base, setup) -> int:
+    def _input(self, ctl, hwnd, action, name, client, ms, dry_run, aim, base, setup, cursor) -> int:
         desk, attempt = self.desk, self.session.attempt()
         image, _, _, _ = pc_shots.shot(ctl, desk, hwnd)
+        settings_before = pc_input_landing.SettingsView.read(image) if cursor is not None else None
+        if settings_before is not None and settings_before.tab == pc_input_landing.ACCOUNT_TAB:
+            raise Refused("condition D is unavailable on Settings > Account")
         before_png = f"{attempt:03d}-before.png"
         pc_shots.save(image, self.out / before_png)
         before = self._state(hwnd)
-        cursor = CursorTrace(desk.cursor_pos) if base["condition"] == "D" else None
         if cursor is not None:
             base["cursor_samples"] = cursor.samples
             cursor.before(self.sleep)
@@ -698,8 +713,18 @@ class Probe:
                 event["problem"], ctl.problem = ctl.problem.message, None
         self.sleep(SETTLE)
         after_image, _, _, _ = pc_shots.shot(ctl, desk, hwnd)
-        after_png = f"{attempt:03d}-after.png"
-        pc_shots.save(after_image, self.out / after_png)
+        settings_after = pc_input_landing.SettingsView.read(after_image) if cursor is not None else None
+        unexpected_account = settings_after is not None and settings_after.tab == pc_input_landing.ACCOUNT_TAB
+        shots = [before_png]
+        if unexpected_account:
+            event["shot_withheld"] = "Settings > Account"
+            if dry_run:
+                raise pc_shots.Stop("Settings > Account opened during the dry run")
+            self.session.halted = "the game opened Settings > Account"
+        else:
+            after_png = f"{attempt:03d}-after.png"
+            pc_shots.save(after_image, self.out / after_png)
+            shots.append(after_png)
         after = self._state(hwnd)
         differ = differs(before, after)
         if cursor is not None:
@@ -710,10 +735,12 @@ class Probe:
         verdict = (Verdict.VIOLATED if reason else Verdict.NOT_TAKEN if event.get("problem") else Verdict.DRY_RUN
                    if dry_run else Verdict.OK if changed else Verdict.NO_EFFECT)
         if cursor is not None and reason is None and not dry_run and not event.get("problem"):
-            landing = pc_input_landing.check(action, base["game"], image, after_image)
+            landing = pc_input_landing.check(action, base["game"], settings_before, settings_after)
             event["landing"] = landing
             verdict = D_LANDING_VERDICT[landing["result"]]
-            if verdict == Verdict.MISSED and action == "click":
+            if unexpected_account:
+                verdict, reason = Verdict.MISSED, self.session.halted
+            elif verdict == Verdict.MISSED and action == "click":
                 reason = self.session.halted = "the click selected another Settings tab"
             elif verdict == Verdict.OK and not base["cursor_moved_during"]:
                 verdict, reason = Verdict.REVIEW, "cursor motion was not observed during the input"
@@ -723,7 +750,7 @@ class Probe:
             self.session.finish(n, verdict, changed)
         self.log(action, event="input", **base, **event, n=n, attempt=attempt, before=asdict(before), after=asdict(after),
                  differs=differ, back_in_place=back, screen_changed=changed, verdict=verdict, reason=reason,
-                 shots=[before_png, after_png], left=self.session.left())
+                 shots=shots, left=self.session.left())
         word = "dry run" if dry_run else f"input {n}/{self.session.cap}"
         self.say(f"{word}: {action} {name} under {base['condition']}: {verdict}"
                  f"{f' ({reason})' if reason else ''}, screen {'changed' if changed else 'unchanged'}; "
