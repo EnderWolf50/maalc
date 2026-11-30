@@ -377,8 +377,8 @@ class Controller:
             self.sleep(max(0.0, min(IDLE_STEP, end - self.clock())))
 
     def stop_waiting(self) -> None:
-        """The runner stops the run (its post_stop, from its own thread): a wait for the user under way ends, and no
-        new input goes once this returns (send)."""
+        """The runner stops the run (its post_stop, and its end's release_held, from its own thread): a wait for the
+        user under way ends, and no new input goes once this returns (send)."""
         with self.gate:
             self.stopping = True
 
@@ -497,18 +497,20 @@ class Controller:
             return self.lift(contact)
 
     def lift(self, contact: int) -> bool:
-        """touch_up under the lock. The release of a press of ours goes as it is, after a stop or a problem too; a
-        touch up with none of ours down is new input, which the stop decides (send)."""
-        paired = self.pressed is not None
-        if (look := self.ready(release=paired, sends=True)) is None:
-            return False
-        if (job := self.inner.post_touch_up(contact) if paired else self.send(
-                lambda: self.inner.post_touch_up(contact))) is None:
-            return False
+        """touch_up under the lock. The release of a press of ours (one under way, or this contact put down by a touch
+        down) goes as it is, after a stop or a problem too; a touch up with none of ours down is new input, which the
+        stop decides (send). The contact is ours no more once its release was tried."""
+        paired = self.pressed is not None or self.contact == contact
         try:
+            if (look := self.ready(release=paired, sends=True)) is None:
+                return False
+            post = lambda: self.inner.post_touch_up(contact)  # noqa: E731
+            if (job := post() if paired else self.send(post)) is None:
+                return False
             return self.released(job, look)
         finally:
-            self.contact = None
+            if self.contact == contact and paired:
+                self.contact = None
 
     def release_held(self, limit: float | None = None) -> bool:
         """At the run's end, however it ends (runner/session.py): a touch the bot put down and never released goes up
@@ -525,7 +527,7 @@ class Controller:
         def release():  # MaaFramework's own release may be under way: the touch looked at again under the lock
             try:
                 with self.lock:
-                    out["taken"] = self.contact != contact or self.lift(contact)
+                    out["taken"] = self.contact != contact or self.lift(contact)  # gone: released meanwhile
             except Exception as e:  # said on the caller's thread
                 out["raised"] = e
         up = threading.Thread(target=release, name="release_held", daemon=True)
@@ -537,9 +539,9 @@ class Controller:
         if (raised := out.get("raised")) is not None:
             self.say(f"the release raised {type(raised).__name__}: {raised}")
             return False
-        if not out["taken"]:
+        if not (taken := out.get("taken", False)):
             self.say("the release did not go out, or the window did not come back after it")
-        return out["taken"]
+        return taken
 
     def click_key(self, keycode: int) -> bool:
         with self.lock:

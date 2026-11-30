@@ -992,11 +992,12 @@ def test_a_press_that_went_out_as_the_stop_came_is_still_released():
     assert inner.inputs() == [("down", 960, 540), ("up",), ("inactive",)] and desk.look(HWND).rect == FULL_HD
 
 
-def explicit_down(tmp_path, *, code=None, releases=False, stop=True, size="keep", hook=None, broken=False):
+def explicit_down(tmp_path, *, code=None, releases=False, stop=True, size="keep", hook=None, broken=False,
+                  seen=None):
     """A run whose bot puts a touch down itself (agent/actions.py drag: auto_up off) and is stopped (stop) or exits
     (code) before it lifts it; releases: MaaFramework's post_stop releases it anyway, as it does a click's; broken: the
-    runner fails while the task runs; size: the start's pc_size; hook(desk, inner) before the run. The run (its pc and
-    desk) and the inner controller."""
+    runner fails while the task runs; size: the start's pc_size; hook(desk, inner) before the run; seen.pc the
+    controller once made. The run (its pc and desk) and the inner controller."""
     desk, inner, shots = Desk(game()), Inner(), []
 
     class Dragging(Pc):
@@ -1022,6 +1023,8 @@ def explicit_down(tmp_path, *, code=None, releases=False, stop=True, size="keep"
 
     def make(hwnd, windows):
         world.pc = Dragging(hwnd, windows, inner=lambda h: inner)
+        if seen is not None:
+            seen.pc = world.pc
         return world.pc
     ticks = UNTIL_THE_BOT_EXITS if code is not None else 1000
     world = Stopping({"MirrorDungeon": (ticks, "succeeded"), "ExpLuxcavation": (2, "succeeded")}, desk=desk,
@@ -1078,18 +1081,34 @@ def test_a_release_at_the_runs_end_waits_for_the_frameworks_own_and_does_not_rel
     ctl = watched(desk, inner)
     assert ctl.touch_down(0, 960, 540, 1)
     up = inner.post_touch_up
-    inner.post_touch_up = lambda contact: (up(contact), Held(entered, go))[1]
+
+    def held_up(contact):  # the release is noted, its job takes until go
+        up(contact)
+        return Held(entered, go)
+    inner.post_touch_up = held_up
     framework = threading.Thread(target=ctl.touch_up, args=(0,))
     framework.start()
     assert entered.wait(5)
-    end = threading.Thread(target=ctl.release_held)
+    ended = []
+    end = threading.Thread(target=lambda: ended.append(ctl.release_held()))
     end.start()
     end.join(0.2)
     assert end.is_alive()
     go.set()
     framework.join(5)
     end.join(5)
-    assert inner.inputs() == [("down", 960, 540), ("up",), ("inactive",)]
+    assert ended == [True] and inner.inputs() == [("down", 960, 540), ("up",), ("inactive",)]
+    assert ctl.said[-1] == "a touch is still down at the run's end: releasing contact 0"
+
+
+def test_a_touch_left_down_under_a_click_is_still_released_at_the_runs_end():
+    # a click's release ends the press it made, not the touch the bot put down before it
+    desk, inner = Desk(game()), Inner()
+    ctl = watched(desk, inner)
+    assert ctl.touch_down(0, 960, 540, 1) and ctl.click(10, 20)
+    ctl.stop_waiting()
+    assert ctl.release_held()
+    assert inner.inputs()[-2:] == [("up",), ("inactive",)] and ctl.contact is None
 
 
 def test_a_release_at_the_runs_end_that_raises_says_so():
@@ -1107,8 +1126,17 @@ def test_a_release_at_the_runs_end_that_raises_says_so():
 def test_the_runs_end_stops_new_input_before_its_release(tmp_path):
     # the runner failed (follow() raised) while the tasker still ran: no stop was posted, so the end stops new input
     # first, then releases the bot's touch
-    run, inner = explicit_down(tmp_path, stop=False, hook=lambda desk, inner: None, broken=True)
-    assert run.result == "failed" and run.pc.stopping
+    stopping, seen = [], SimpleNamespace(pc=None)
+
+    def noted(desk, inner):
+        up = inner.post_touch_up
+
+        def lifted(contact):
+            stopping.append(seen.pc.stopping)  # at the release: new input already stopped
+            return up(contact)
+        inner.post_touch_up = lifted
+    run, inner = explicit_down(tmp_path, stop=False, hook=noted, broken=True, seen=seen)
+    assert run.result == "failed" and stopping == [True]
     assert inner.inputs() == [("down", 960, 540), ("up",), ("inactive",)]
 
 
