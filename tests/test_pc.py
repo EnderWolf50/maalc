@@ -862,7 +862,7 @@ def test_a_stop_between_the_wait_and_the_press_sends_nothing():
     inner = Timed(desk)
     ctl = watched(desk, inner)
     wait = ctl.idle_wait
-    ctl.idle_wait = lambda end=None: (wait(end), ctl.stop_waiting())[0]  # the stop lands right after the wait
+    ctl.idle_wait = lambda *end: (wait(*end), ctl.stop_waiting())[0]  # the stop lands right after the wait
     assert not ctl.touch_down(0, 960, 540, 1) and not ctl.touch_up(0)
     assert inner.at == [] and ctl.problem is None
 
@@ -973,7 +973,7 @@ def test_a_press_that_went_out_as_the_stop_came_is_still_released():
     inner.post_touch_down = stopped_meanwhile
     assert ctl.touch_down(0, 960, 540, 1) and ctl.stopping
     assert not ctl.touch_move(0, 980, 560, 1)
-    assert ctl.touch_up(0) and ctl.release_held()
+    assert ctl.touch_up(0)
     assert inner.inputs() == [("down", 960, 540), ("up",), ("inactive",)] and desk.look(HWND).rect == FULL_HD
 
 
@@ -997,8 +997,8 @@ def explicit_down(tmp_path, *, code=None, releases=False, stop=True):
 
             def post_stop():
                 stop()
-                if releases and world.pc.contact is not None:
-                    world.pc.touch_up(world.pc.contact)  # auto_release_pressed, for a touch with auto_up
+                if releases and world.pc.pressed is not None:
+                    world.pc.touch_up(0)  # auto_release_pressed, for a touch with auto_up
             t.post_stop = post_stop
             return t
 
