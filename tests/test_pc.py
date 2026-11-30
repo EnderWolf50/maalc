@@ -10,7 +10,7 @@ import numpy as np
 import pytest
 from maa.define import MaaWin32InputMethodEnum, MaaWin32ScreencapMethodEnum
 from recovery import GAME, focused_package
-from test_runner import TWO, Run, World
+from test_runner import TWO, UNTIL_THE_BOT_EXITS, Run, World
 
 from live import evidence
 from runner import pc, protocol
@@ -740,19 +740,21 @@ def test_a_press_with_no_input_during_it_is_not_counted():
     assert not any("during this press" in line for line in ctl.said)
 
 
-@pytest.mark.parametrize("last, during", [
-    (9_984, False),  # a tick before the press went out
-    (10_000, True),  # the tick it went out at: after the read that let it go, so with it
-    (10_100, True),  # in the middle of a drag
-    (10_250, True),  # the tick of the release: the tick cannot put it before or after
+@pytest.mark.parametrize("at, during", [
+    (-0.016, False),  # a tick before the press went out (main counted up to 2.5 s before it)
+    (0.0, True),  # the tick it went out at
+    (0.1, True),  # in the middle of a drag
+    (0.25, True),  # the tick of the release: the tick cannot put it before or after
 ], ids=["before", "the tick of the send", "during", "the tick of the release"])
-def test_an_input_counts_as_during_a_press_from_the_tick_it_went_out_at_to_the_tick_of_its_release(last, during):
-    # the press goes out at tick 10 000 (the read under the gate, the user gone 6 s), its release reads tick 10 250
+def test_an_input_counts_as_during_a_press_from_the_tick_it_went_out_at_to_the_tick_of_its_release(at, during):
+    # the press goes out at 10 s (the user gone 6 s), its release at 10.25 s; the user's input at 10 s + at
     desk = Desk(game())
-    reads = iter([(10_000, 4_000), (10_000, 4_000), (10_250, last)])
-    desk.input_ticks = lambda: next(reads)
+    desk.now, desk.used = 10.0, [4.0]
     ctl = watched(desk, Timed(desk))
-    assert ctl.touch_down(0, 960, 540, 1) and ctl.touch_up(0)
+    assert ctl.touch_down(0, 960, 540, 1)
+    desk.now = 10.25
+    desk.used.append(10.0 + at)
+    assert ctl.touch_up(0)
     assert ctl.busy_presses == int(during)
 
 
@@ -905,8 +907,8 @@ def test_the_users_input_during_the_presss_last_look_starts_the_wait_again():
 def test_a_read_that_fails_at_the_send_steps_before_the_wait_starts_again():
     # the wait's read works and the send's fails, by turns: each turn sleeps, so the loop cannot spin
     desk = Desk(game())
-    reads = iter([(10_000, 0), None] * 3 + [(20_000, 0)] * 3)
-    desk.input_ticks = lambda: next(reads)
+    reads = iter([10.0, None] * 3 + [10.0] * 3)  # seconds since the user's last input; None: the read failed
+    desk.idle = lambda: next(reads)
     inner = Timed(desk)
     ctl = watched(desk, inner)
     assert ctl.click(10, 20)
@@ -931,15 +933,111 @@ def test_reads_that_fail_at_each_send_give_up_on_the_first_ones_deadline_with_th
     desk = Desk(game())
     turn = []
 
-    def ticks():
+    def idle():
         turn.append(1)
-        return None if len(turn) % 2 == 0 else (round(desk.now * 1000) + 10_000, 0)
-    desk.input_ticks = ticks
+        return None if len(turn) % 2 == 0 else 10.0
+    desk.idle = idle
     inner = Timed(desk)
     ctl = watched(desk, inner)
     assert not ctl.click(10, 20)
     assert inner.at == [] and desk.now == pytest.approx(600) and ctl.problem.code == "PcIdleUnknown"
     assert ctl.said[-1] == "the wait for the user gave up: waited 0.0 s"
+
+
+def test_a_press_whose_look_crosses_the_ten_minutes_gives_up():
+    # the user leaves at 594 s, so the wait ends at 599 s; the last look takes 2 s, past the wait's deadline
+    desk = Desk(game())
+    desk.idle = lambda: 0.0 if desk.now < 594 else desk.now - 594
+    inner = Timed(desk)
+    ctl = watched(desk, inner)
+
+    def slow():
+        if desk.now >= 599:
+            desk.now += 2.0
+    looking(desk, slow)
+    assert not ctl.touch_down(0, 960, 540, 1)
+    assert inner.at == [] and ctl.problem.code == "PcUserActive" and desk.now == pytest.approx(601)
+
+
+def test_a_press_that_went_out_as_the_stop_came_is_still_released():
+    # the stop lands after the gate let the down go, while its job goes out (the module's known limits): it is a press
+    # like any other, and MaaFramework's auto release (or the run's end) sends its release
+    desk, inner = Desk(game()), Moving(Desk(game()))
+    inner.desk = desk
+    ctl = watched(desk, inner)
+    down = inner.post_touch_down
+
+    def stopped_meanwhile(x, y, contact, pressure):
+        job = down(x, y, contact, pressure)
+        return SimpleNamespace(wait=lambda: (ctl.stop_waiting(), job)[1])
+    inner.post_touch_down = stopped_meanwhile
+    assert ctl.touch_down(0, 960, 540, 1) and ctl.stopping
+    assert not ctl.touch_move(0, 980, 560, 1)
+    assert ctl.touch_up(0) and ctl.release_held()
+    assert inner.inputs() == [("down", 960, 540), ("up",), ("inactive",)] and desk.look(HWND).rect == FULL_HD
+
+
+def explicit_down(tmp_path, *, code=None, releases=False, stop=True):
+    """A run whose bot puts a touch down itself (agent/actions.py drag: auto_up off) and is stopped (stop) or exits
+    (code) before it lifts it; releases: MaaFramework's post_stop releases it anyway, as it does a click's. The run and
+    the inner controller."""
+    desk, inner, shots = Desk(game()), Inner(), []
+
+    class Dragging(Pc):
+        def screencap(self):
+            shots.append(1)
+            if len(shots) == 3:
+                self.touch_down(0, 960, 540, 1)
+            return super().screencap()
+
+    class Stopping(World):
+        def tasker(self):
+            t = super().tasker()
+            stop = t.post_stop
+
+            def post_stop():
+                stop()
+                if releases and world.pc.contact is not None:
+                    world.pc.touch_up(world.pc.contact)  # auto_release_pressed, for a touch with auto_up
+            t.post_stop = post_stop
+            return t
+
+    def make(hwnd, windows):
+        world.pc = Dragging(hwnd, windows, inner=lambda h: inner)
+        return world.pc
+    ticks = UNTIL_THE_BOT_EXITS if code is not None else 1000
+    world = Stopping({"MirrorDungeon": (ticks, "succeeded"), "ExpLuxcavation": (2, "succeeded")}, desk=desk,
+                     make_pc=make)
+    run = Run(tmp_path, world, code=code, exits_in_task=code is not None)
+    if stop:
+        run.stop_at(1005.0)
+    run.result = run.start(TWO, kind="pc")
+    run.pc = world.pc
+    return run, inner
+
+
+@pytest.mark.parametrize("how", ["stopped", "the bot exits"])
+def test_a_touch_the_bot_left_down_is_released_once_at_the_runs_end(tmp_path, how):
+    run, inner = explicit_down(tmp_path, code=3 if how == "the bot exits" else None, stop=how == "stopped")
+    assert run.result == ("stopped" if how == "stopped" else "failed")
+    assert inner.inputs() == [("down", 960, 540), ("up",), ("inactive",)]
+    assert run.pc.said[-1] == "a touch is still down at the run's end: releasing contact 0"
+
+
+def test_a_touch_the_framework_released_is_not_released_again(tmp_path):
+    run, inner = explicit_down(tmp_path, releases=True)
+    assert run.result == "stopped" and inner.inputs() == [("down", 960, 540), ("up",), ("inactive",)]
+    assert not any("still down" in line for line in run.pc.said)
+
+
+def test_a_release_at_the_runs_end_that_does_not_return_is_given_up_on():
+    desk, inner, go = Desk(game()), Inner(), threading.Event()
+    ctl = watched(desk, inner)
+    assert ctl.touch_down(0, 960, 540, 1)
+    inner.post_touch_up = lambda contact: SimpleNamespace(wait=lambda: (go.wait(5), Done())[1])
+    assert not ctl.release_held(limit=0.2)
+    assert ctl.said[-1] == "the release did not return in 0.2 s: the run ends without it"
+    go.set()
 
 
 def test_a_stop_during_a_keys_last_look_sends_no_key():
@@ -1139,79 +1237,6 @@ def test_a_stop_of_the_caller_during_a_wait_ends_the_run_stopped_with_nothing_se
     assert run.states()[2:] == [(0, "running"), (0, "stopped"), (1, "cancelled")] and run.codes() == []
     assert inner.inputs() == [] and world.pc.problem is None and desk.now == 3.0
     assert not run.of("error")
-
-
-def test_a_release_that_hangs_in_the_stop_leaves_the_runner_ticking_to_its_stop_limit(tmp_path):
-    # MaaFramework's post_stop releases a held contact on the thread that calls it (Tasker.cpp post_stop,
-    # ControllerAgent.cpp auto_release_pressed): here the release's inactive waits on a hung game window
-    # (MessageInput.cpp restore_window_pos, a SetWindowPos with no SWP_ASYNCWINDOWPOS) until 75 s on the runner's clock
-    desk, answered, go = Desk(game()), [], threading.Event()
-    shots = []
-
-    class Hung(Inner):
-        def post_inactive(self):
-            self.calls.append(("inactive",))
-            return SimpleNamespace(wait=lambda: (answered.append(go.wait(5)), Done())[1])
-
-    inner = Hung()
-
-    class Pressing(Pc):
-        def screencap(self):
-            shots.append(1)
-            if len(shots) == 3:
-                self.touch_down(0, 960, 540, 1)  # a drag under way: its release is MaaFramework's to send
-            return super().screencap()
-
-    class Releasing(World):
-        def tasker(self):
-            t = super().tasker()
-            stop = t.post_stop
-
-            def post_stop():
-                stop()
-                if world.pc.pressed is not None:
-                    world.pc.touch_up(0)  # auto_release_pressed, on post_stop's caller's thread
-            t.post_stop = post_stop
-            return t
-
-    def make(hwnd, windows):
-        world.pc = Pressing(hwnd, windows, inner=lambda h: inner)
-        return world.pc
-    world = Releasing({"MirrorDungeon": (1000, "succeeded"), "ExpLuxcavation": (2, "succeeded")}, desk=desk,
-                      make_pc=make, stop_ticks=None)
-    run = Run(tmp_path, world)
-    run.stop_at(1005.0)
-    world.at[1005.0 + 75] = lambda: (go.set(), world.free())  # the window answers, the stop takes
-    assert run.start(TWO, kind="pc") == "stopped"
-    assert answered == [True]  # the window answered on the runner's clock: the runner did not wait on the release
-    (error,) = run.of("error")
-    assert error["kind"] == "stop_timeout"
-    assert "[run] MaaFramework's post_stop has not returned in 1 s: the runner goes on" in run.lines("runner")
-    assert len(world.stops) == 1  # a re-post waits for the one under way
-    assert inner.inputs() == [("down", 960, 540), ("up",), ("inactive",)]
-
-
-def test_what_a_slow_post_stop_raised_still_fails_the_run_once_the_tasker_stopped(tmp_path):
-    # the post_stop raises after the runner went on (STOP_CALL); the tasker stops meanwhile, so no re-post reads it
-    go = threading.Event()
-
-    class Slow(World):
-        def tasker(self):
-            t = super().tasker()
-            stop = t.post_stop
-
-            def post_stop():
-                stop()
-                go.wait(5)
-                raise RuntimeError("late")
-            t.post_stop = post_stop
-            return t
-    world = Slow({"MirrorDungeon": (1000, "succeeded"), "ExpLuxcavation": (2, "succeeded")})
-    run = Run(tmp_path, world)
-    run.stop_at(1003.0)
-    world.at[1003.5] = go.set  # the post_stop raises once the runner went on
-    run.start(TWO)
-    assert [(e["kind"], e["message"]) for e in run.of("error")] == [("internal", "RuntimeError: late")]
 
 
 def test_an_emulator_run_says_nothing_of_the_users_mouse(tmp_path):

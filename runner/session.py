@@ -17,8 +17,8 @@ window controller: the window found, its client area set to the start's pc_size 
 it ends. A problem the controller holds (the window gone, minimized, not 16:9, an input it did not take, the user on the
 mouse or keyboard 10 min on end) stops the run as the bot's exit does: the task it ran fails with that reason and code,
 the rest are cancelled with them. A stop ends the controller's wait for the user (#994), and the run's end logs its
-summary of those waits. MaaFramework's post_stop runs on a thread the runner waits on STOP_CALL s at most: it releases a
-held contact on its caller's thread, and on the PC that release waits on the game's window.
+summary of those waits. The run's end, however it ends, releases a touch the bot left down (release_held: MaaFramework's
+post_stop releases only the touches of its own clicks and swipes) before it puts the window back.
 """
 from __future__ import annotations
 
@@ -41,11 +41,6 @@ ROOT = Path(__file__).resolve().parent.parent  # the install: runner/ sits besid
 TICK = 0.5  # s between two looks at the running task and the commands
 STOP_REPOST = 1.0  # s between two post_stop while the tasker still runs (MaaFramework takes one at a time)
 STOP_LIMIT = 60.0  # s a stop may take before the runner reports it cannot stop; the caller then ends its tree
-# s the runner waits on one post_stop before it goes on ticking: MaaFramework's post_stop releases a contact or a key on
-# the calling thread (Tasker.cpp post_stop, ControllerAgent.cpp auto_release_pressed), and on the PC that release puts
-# the window back by a SetWindowPos that waits on the game's window (MessageInput.cpp restore_window_pos), so a hung
-# window would hold the runner short of STOP_LIMIT (#994)
-STOP_CALL = 1.0
 # s a started MuMu has to come up and connect: listed in the scan, adb says `device`, connected. A device up at the limit
 # still gets its settle and one connect
 LAUNCH_LIMIT = 120.0
@@ -237,8 +232,6 @@ class Session:
         # window back as it was (#940)
         self.pc_ctl = self.pc_reason = self.pc_code = self.put_back = None
         self.timed_out = self.halt_awaited = False
-        # the thread of the last post_stop to MaaFramework, and what it raised (STOP_CALL)
-        self.stopper = self.stop_raised = None
         self.halted = threading.Event()
         self.tail = deque(maxlen=TAIL)
         self.tasks, self.states = [], []
@@ -285,6 +278,8 @@ class Session:
                                               own("RunnerFailed", error=type(e).__name__))
                 finally:
                     self.close_agent()
+                    if self.pc_ctl is not None:
+                        self.pc_ctl.release_held()
                     self.restore_window()
                     if self.pc_ctl is not None:  # the user's mouse and keyboard over the run (#994)
                         self.say(self.pc_ctl.summary())
@@ -349,7 +344,6 @@ class Session:
         if self.stop_at is not None:  # a stop that came before the list was posted
             self.post_stop()
         self.follow(jobs)
-        self.stop_returned()
         if self.stop_at is not None:
             return "stopped"
         return "succeeded" if set(self.states) == {"succeeded"} else "failed"
@@ -543,41 +537,12 @@ class Session:
 
     def post_stop(self) -> None:
         """MaaFramework stopped, and the PC window controller's wait for the user ended (#994): the action that waits in
-        it holds the tasker's stop until it returns. The tasker's post_stop runs on a thread of its own, waited on
-        STOP_CALL s, so one that hangs leaves the runner ticking to STOP_LIMIT; a re-post waits until it returns. What
-        it raised fails the run, as before."""
+        it holds the tasker's stop until it returns."""
         self.stop_posted = self.stop_posted if self.stop_posted is not None else self.now()
         self.reposted = self.now()
         if self.pc_ctl is not None:
             self.pc_ctl.stop_waiting()
-        if self.stopper is not None and self.stopper.is_alive():
-            return
-        if (raised := self.stop_raised) is not None:
-            raise raised
-        self.stopper = threading.Thread(target=self.tasker_stop, name="post_stop", daemon=True)
-        self.stopper.start()
-        self.stopper.join(STOP_CALL)
-        if self.stopper.is_alive():
-            self.say(f"MaaFramework's post_stop has not returned in {STOP_CALL:g} s: the runner goes on")
-        elif (raised := self.stop_raised) is not None:
-            raise raised
-
-    def stop_returned(self) -> None:
-        """Once the tasker has stopped: a post_stop still out is waited on STOP_CALL s more, so the release it sends
-        ends before the window is put back and the summary is written, and what it raised fails the run."""
-        if self.stopper is None:
-            return
-        self.stopper.join(STOP_CALL)
-        if self.stopper.is_alive():
-            self.say("MaaFramework's post_stop has still not returned: the run ends without it")
-        elif (raised := self.stop_raised) is not None:
-            raise raised
-
-    def tasker_stop(self) -> None:
-        try:
-            self.tasker.post_stop()
-        except Exception as e:  # raised on the runner's thread (post_stop)
-            self.stop_raised = e
+        self.tasker.post_stop()
 
     def tick(self) -> None:
         """One look between two sleeps: the commands, a stop's re-posts and its limit, the bot still alive."""

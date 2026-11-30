@@ -33,14 +33,26 @@ holds PcUserActive. The bot's own input never reads as the user's: PostMessageWi
 moves the window (SetWindowPos), with block_input and track_hardware_mouse off (Win32ControlUnitMgr.cpp), and neither
 call updates GetLastInputInfo (v5.14.3 and v5.16.1 MessageInput.cpp are the same file). The root-cause fix is a method
 that does not aim at the real cursor: #943's condition D retests the three methods with the user moving the mouse, and
-the wait stays until it shows one that holds. Each press is decided at its send, after its last look: the runner's stop
-and the user's last input read again there, under a gate the runner's stop takes too (stop_waiting), so a stop that
-came before sends nothing and an input since the wait starts the wait again. From the stop on only the release of a
-press or a key already out goes; a lock keeps each press, move and release in order with the release MaaFramework's
-post_stop sends from the runner's thread (ControllerAgent.cpp auto_release_pressed). A press the user's input came
-during is one whose last input falls between the Windows ticks of its send and its release. A failed read of the last
-input waits on, and a give-up whose last read failed says so (PcIdleUnknown). The wait blocks the bot's action that tapped, so the bot's clocks run on through it: a time
-limit that spans taps (a floor's 45 min, a battle's 20, an event's 180 s, a battle hold's 6 s) counts it.
+the wait stays until it shows one that holds. Each press is decided at its send, after its last look: the runner's
+stop, the wait's deadline and the user's last input read again there, under a gate the runner's stop takes too
+(stop_waiting), so a stop that came before sends nothing, a deadline passed during the look gives up, and an input since
+the wait starts the wait again. From the stop on only the release of a press or a key already out goes; a lock keeps
+each press, move and release in order with the release MaaFramework's post_stop sends from the runner's thread
+(ControllerAgent.cpp auto_release_pressed). That release covers only the touches of MaaFramework's own clicks and swipes
+(auto_up): a touch down the bot sends itself (agent/actions.py drag, ControllerAgent.h TouchParam auto_up false) the
+runner's end releases (release_held). A press the user's input came during is one whose last input falls between the
+Windows ticks of its send (for a touch down, the read once its job returned) and of its release (the read once the
+release's job returned). A failed read of the last input waits on, and a give-up whose last read failed says so
+(PcIdleUnknown). The wait blocks the bot's action that tapped, so the bot's clocks run on through it: a time limit that
+spans taps (a floor's 45 min, a battle's 20, an event's 180 s, a battle hold's 6 s) counts it.
+
+Known limits (#994). The gate decides a press and queues its job; the inner controller's own thread sends it later
+(MessageInput.cpp touch_down: WM_MOUSEMOVE, 10 ms, then the button), so a stop or the user's input in that gap still
+gets that press out. A WithWindowPos method aims at the live cursor, so some gap between the last look and the message
+always stays; closing this one needs MaaFramework, and the root fix stays #943's condition D. A press that slipped out
+so is released as any other. And post_stop's release runs on the runner's thread and puts the window back by a
+SetWindowPos without SWP_ASYNCWINDOWPOS (v5.16.1 MessageInput.cpp restore_window_pos), so a hung game window could hold
+the runner inside post_stop, short of its STOP_LIMIT (inferred from the source, not reproduced).
 """
 from __future__ import annotations
 
@@ -73,6 +85,7 @@ NULL = 0  # MaaWin32InputMethodEnum.Null: no input unit
 MOUSE = 1 << 8  # MaaWin32InputMethodEnum.PostMessageWithWindowPos
 KEYBOARD = 1 << 2  # MaaWin32InputMethodEnum.PostMessage
 BACK_AFTER = 0.05  # s from a release to inactive (lc-helper device.py WINDOW_BACK_AFTER)
+RELEASE_LIMIT = 5.0  # s the run's end waits on the release of a touch the bot left down (Controller.release_held)
 # the user's mouse and keyboard (#994): a press waits until the user has left both alone IDLE_BEFORE s (Windows'
 # GetLastInputInfo); one wait over IDLE_GIVE_UP s holds PcUserActive. 5 s lets a run of the user's own clicks end; 10 min
 # is well under a floor's 45 (agent/recovery.py FLOOR_LIMIT). IDLE_STEP: s at most between two looks while it waits, so
@@ -220,17 +233,17 @@ class Controller:
         self.inner, self.problem, self.shape, self.pressed = None, None, (720, 1280, 3), None
         # #994: whether a press waits for the user, the runner's stop (set from its thread), the Windows tick the press
         # under way went out at, and for the run's summary the waits, their seconds and the presses the user's input
-        # came during
+        # came during. last_idle: the last read of the user's last input; deadline: the give-up time of the press's wait
         self.wait_idle, self.stopping, self.sent_at, self.last_idle = wait_idle, False, None, None
+        self.deadline = None
         self.waits, self.waited, self.busy_presses = 0, 0.0, 0
         # lock: each press, move, release and key, from its last look to its inner call: MaaFramework's post_stop
         # releases a contact or a key on the runner's thread (ControllerAgent.cpp auto_release_pressed) while the
-        # action's thread presses; the runner calls post_stop on a thread it does not wait on past STOP_CALL
-        # (runner/session.py), for a release under this lock waits on the window (inactive's SetWindowPos). gate: the
+        # action's thread presses, and waits for it (the module's known limits). gate: the
         # stop and the decision to send new input, taken together and briefly (no inner call waits under it), so the
         # runner's stop_waiting takes it too: input decided before the stop goes, none after. keys_down: the Windows
-        # keys sent down and not yet up
-        self.lock, self.gate, self.keys_down = threading.Lock(), threading.Lock(), set()
+        # keys sent down and not yet up; contact: the touch a touch down put down and no touch up released yet
+        self.lock, self.gate, self.keys_down, self.contact = threading.Lock(), threading.Lock(), set(), None
 
     def hold(self, problem: Problem) -> bool:
         if self.problem is None:
@@ -269,7 +282,8 @@ class Controller:
         IDLE_GIVE_UP s after it began, which holds PcUserActive (PcIdleUnknown when its last read failed). Each wake
         looks at the stop and that deadline before the read it woke to, and the last sleep ends at the deadline. Every
         wait, however it ends, logs how long it took and counts in the summary. The bot's own input does not count (the
-        module's docstring). end: the deadline of a press whose wait starts again (pressing), which holds on to it."""
+        module's docstring). end: the deadline of a press whose wait starts again (pressing), which holds on to it; a
+        wait that starts notes its deadline (deadline), for the press's send."""
         if not self.wait_idle:
             return 0.0
         if end is not None and self.clock() >= end:  # by the read at the send that sent it back here
@@ -280,7 +294,7 @@ class Controller:
         if idle is not None and idle >= IDLE_BEFORE:
             return 0.0
         began = self.clock()
-        end = began + IDLE_GIVE_UP if end is None else end
+        end = self.deadline = began + IDLE_GIVE_UP if end is None else end
         self.say("waiting for the user to leave the mouse and keyboard: "
                  + (f"last input {idle:.1f} s ago" if idle is not None else "GetLastInputInfo failed"))
         while True:
@@ -314,15 +328,18 @@ class Controller:
 
     AGAIN = object()  # send: the user came back since the wait, which starts again
 
-    def send(self, post, look: Look | None = None):
+    def send(self, post, look: Look | None = None, end: float | None = None):
         """New input decided and posted under the gate, the runner's stop read there: the inner controller's job, or
-        None when the run is stopping. A press (look, a touch down, a click, a swipe) reads the user's last input there
-        too, after its last look: one since the wait is AGAIN, and one that went out notes the window rect it must be
-        back at after the release and the tick it went out at. Posting only queues the job (the inner controller's own
-        thread sends it), so nothing waits under the gate."""
+        None when the run is stopping or the press's wait reached its deadline end (which holds the give-up's problem,
+        as idle_wait does). A press (look, a touch down, a click, a swipe) reads the user's last input there too, after
+        its last look: one since the wait is AGAIN, and one that went out notes the window rect it must be back at
+        after the release and the tick it went out at. Posting only queues the job (the inner controller's own thread
+        sends it, the module's known limits), so nothing waits under the gate."""
         with self.gate:
             if self.stopping:
                 return None
+            if end is not None and self.clock() >= end:
+                return self.hold(self.gave_up(self.last_idle)) or None
             if look is not None:
                 ticks = self.windows.input_ticks() if self.wait_idle else None
                 if self.wait_idle:
@@ -338,14 +355,15 @@ class Controller:
         (idle_wait), then, under the lock, the window looked at again and the press sent (send). Yields (look, job),
         still under the lock, or None when the press must not go; the user back since the wait (or a read that failed
         at the send) waits again, IDLE_STEP s on, by the deadline IDLE_GIVE_UP s from the first time it was sent back."""
-        end = None
+        end = self.deadline = None
         while True:
             if self.ready(sends=True) is None or self.idle_wait(end) is None:
                 yield None
                 return
+            end = self.deadline
             with self.lock:
                 look = self.ready(sends=True)
-                job = None if look is None else self.send(post, look)
+                job = None if look is None else self.send(post, look, end)
                 if job is not self.AGAIN:
                     if job is not None:
                         self.say(touch_line(x, y, look))
@@ -353,7 +371,7 @@ class Controller:
                     return
             # one step before the wait starts again: a read that failed at the send and worked in the wait would
             # otherwise turn this loop with no sleep, and with no deadline
-            end = self.clock() + IDLE_GIVE_UP if end is None else end
+            end = self.deadline = self.clock() + IDLE_GIVE_UP if end is None else end
             self.sleep(IDLE_STEP)
 
     def stop_waiting(self) -> None:
@@ -451,8 +469,18 @@ class Controller:
             return self.released(sent[1], sent[0])
 
     def touch_down(self, contact: int, x: int, y: int, pressure: int) -> bool:
-        with self.pressing(x, y, lambda: self.inner.post_touch_down(x, y, contact, pressure)) as sent:
-            return sent is not None and self.done(sent[1])
+        """A touch down; its press starts at the tick read once its job returned, the down out by then (the read at the
+        send when this one fails)."""
+        def down():
+            self.contact = contact
+            return self.inner.post_touch_down(x, y, contact, pressure)
+        with self.pressing(x, y, down) as sent:
+            if sent is None:
+                return False
+            taken = self.done(sent[1])
+            if self.sent_at is not None and (ticks := self.windows.input_ticks()) is not None:
+                self.sent_at = ticks[0]
+            return taken
 
     def touch_move(self, contact: int, x: int, y: int, pressure: int) -> bool:
         """A move inside a press already out (none seen: the window rect at this look is the one to come back to)."""
@@ -470,7 +498,25 @@ class Controller:
         with self.lock:
             if (look := self.ready(release=self.pressed is not None, sends=True)) is None:
                 return False
+            self.contact = None
             return self.released(self.inner.post_touch_up(contact), look)
+
+    def release_held(self, limit: float | None = None) -> bool:
+        """At the run's end, however it ends (runner/session.py): a touch the bot put down and never released goes up
+        (touch_up, the window put back after it), on a thread waited limit s (RELEASE_LIMIT), as the window may not
+        answer; logged. MaaFramework's post_stop leaves such a touch down: an explicit touch down has auto_up off
+        (ControllerAgent.h TouchParam), so auto_release_pressed skips it. Whether a release went out or none was
+        needed."""
+        if (contact := self.contact) is None or self.inner is None:
+            return True
+        limit = RELEASE_LIMIT if limit is None else limit
+        self.say(f"a touch is still down at the run's end: releasing contact {contact}")
+        up = threading.Thread(target=self.touch_up, args=(contact,), name="release_held", daemon=True)
+        up.start()
+        up.join(limit)
+        if up.is_alive():
+            self.say(f"the release did not return in {limit:g} s: the run ends without it")
+        return not up.is_alive()
 
     def click_key(self, keycode: int) -> bool:
         with self.lock:
