@@ -664,6 +664,14 @@ class StuckFlag(CustomRecognition):
             node = context.tasker.get_node_detail(ids[-1])
             if node and node.name not in ("MirrorDungeon", "GlobalStuck", argv.node_name, *PASS_NODES) and not self.hub(context, node.name, argv.node_name):
                 self.see(node.name, argv.image)
+            # A clear inside PickThemePack would erase the recognition get_node_detail loads eagerly (#999). Cleared on
+            # the first new node read after the pack, whatever it is: a recovery right after ThemePack would otherwise
+            # carry the clear into a later run's floor 1.
+            if (floor := TASK.pop("cache_clear_floor", None)) is not None:
+                if context.tasker.clear_cache():
+                    log(f"floor {floor}: cleared MaaFramework's runtime cache")
+                else:
+                    log(f"floor {floor}: MaaFramework could not clear its runtime cache")
         elif not STUCK["flag"] and STUCK["away"].due(now) and (why := STUCK["away"].read(foreground(context), now)):
             self.away(why, argv.image)
         if STUCK["flag"] and STUCK["flag"][0] is None:
