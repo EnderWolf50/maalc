@@ -820,6 +820,11 @@ class Probe:
             return ctl.inner.post_swipe(*client[0], *client[1], ms)
 
         with ctl.pressing(*client[0], post) as sent:
+            if sent is None and cursor.send_started is None:
+                # The controller held a problem before post: nothing went out, so the input is taken back as an
+                # input the last look stops is, not left pending or read as a window that did not come back.
+                problem = ctl.problem
+                raise pc_shots.Stop(problem.message if problem is not None else "the controller sent nothing")
             return sent is not None and ctl.released(sent[1], sent[0])
 
 

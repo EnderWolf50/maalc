@@ -341,6 +341,21 @@ def test_condition_d_cannot_pass_using_motion_only_in_controller_preflight(tmp_p
     assert code == 5 and not evs[-1]["cursor_moved_during"]
 
 
+@pytest.mark.parametrize("method", ["PostMessageWithWindowPos", "AnchoredTouch"])
+def test_condition_d_input_the_controller_refuses_before_its_post_is_taken_back(tmp_path, monkeypatch, method):
+    @contextmanager
+    def window_gone(controller, *args):
+        controller.hold(pc.Problem("PcMinimized", {}, "the game's window is minimized"))
+        yield None
+
+    monkeypatch.setattr(pc.Controller, "pressing", window_gone)
+    code, said, evs, _, ctl = run(tmp_path, desk=moving_desk(), condition="D", method=method, points=((290, 306),))
+    assert code == 1 and "minimized" in said[-1] and inputs(ctl) == []
+    assert ("inactive",) not in ctl.calls and evs[-1]["event"] == "stop"
+    session = ip.Session(tmp_path)
+    assert session.pending is None and session.inputs == [] and session.violated == {}
+
+
 @pytest.mark.parametrize("after_tab, point", [("General", (290, 250)), (None, (290, 306))])
 def test_condition_d_click_with_inconclusive_shots_needs_review(tmp_path, after_tab, point):
     after = settings_frame(after_tab) if after_tab else frame(100)
