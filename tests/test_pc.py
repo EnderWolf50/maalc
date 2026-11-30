@@ -915,17 +915,31 @@ def test_a_read_that_fails_at_the_send_steps_before_the_wait_starts_again():
     assert desk.now == pytest.approx(3 * pc.IDLE_STEP + pc.BACK_AFTER) and [c for c, _ in inner.at] == ["click", "inactive"]
 
 
-def test_the_runners_stop_waits_for_a_send_being_decided():
-    # stop_waiting and the press's decision to send share one short lock: a stop either comes before it (nothing goes)
-    # or after the job is posted
-    ctl = watched(Desk(game()), Inner())
-    with ctl.gate:
-        stopping = threading.Thread(target=ctl.stop_waiting)
-        stopping.start()
-        stopping.join(0.2)
-        assert stopping.is_alive() and not ctl.stopping
+def test_the_runners_stop_waits_for_a_press_being_posted():
+    # the runner's stop while the press's job is being posted, after its last check: the stop comes after it, so the
+    # press is one already out, and its release still goes
+    desk, inner = Desk(game()), Inner()
+    entered, go = threading.Event(), threading.Event()
+    down = inner.post_touch_down
+
+    def posting(x, y, contact, pressure):
+        entered.set()
+        go.wait(5)
+        return down(x, y, contact, pressure)
+    inner.post_touch_down = posting
+    ctl = watched(desk, inner)
+    pressing = threading.Thread(target=ctl.touch_down, args=(0, 960, 540, 1))
+    pressing.start()
+    assert entered.wait(5)
+    stopping = threading.Thread(target=ctl.stop_waiting)
+    stopping.start()
+    stopping.join(0.2)
+    assert stopping.is_alive() and not ctl.stopping  # held until the press is posted
+    go.set()
+    pressing.join(5)
     stopping.join(5)
-    assert ctl.stopping
+    assert ctl.stopping and ctl.touch_up(0)
+    assert inner.inputs() == [("down", 960, 540), ("up",), ("inactive",)]
 
 
 def test_reads_that_fail_at_each_send_give_up_on_the_first_ones_deadline_with_the_read_as_the_reason():
@@ -978,10 +992,11 @@ def test_a_press_that_went_out_as_the_stop_came_is_still_released():
     assert inner.inputs() == [("down", 960, 540), ("up",), ("inactive",)] and desk.look(HWND).rect == FULL_HD
 
 
-def explicit_down(tmp_path, *, code=None, releases=False, stop=True):
+def explicit_down(tmp_path, *, code=None, releases=False, stop=True, size="keep", hook=None, broken=False):
     """A run whose bot puts a touch down itself (agent/actions.py drag: auto_up off) and is stopped (stop) or exits
-    (code) before it lifts it; releases: MaaFramework's post_stop releases it anyway, as it does a click's. The run and
-    the inner controller."""
+    (code) before it lifts it; releases: MaaFramework's post_stop releases it anyway, as it does a click's; broken: the
+    runner fails while the task runs; size: the start's pc_size; hook(desk, inner) before the run. The run (its pc and
+    desk) and the inner controller."""
     desk, inner, shots = Desk(game()), Inner(), []
 
     class Dragging(Pc):
@@ -989,6 +1004,8 @@ def explicit_down(tmp_path, *, code=None, releases=False, stop=True):
             shots.append(1)
             if len(shots) == 3:
                 self.touch_down(0, 960, 540, 1)
+            if broken and len(shots) == 5:
+                raise RuntimeError("the runner broke")
             return super().screencap()
 
     class Stopping(World):
@@ -1009,11 +1026,13 @@ def explicit_down(tmp_path, *, code=None, releases=False, stop=True):
     ticks = UNTIL_THE_BOT_EXITS if code is not None else 1000
     world = Stopping({"MirrorDungeon": (ticks, "succeeded"), "ExpLuxcavation": (2, "succeeded")}, desk=desk,
                      make_pc=make)
+    if hook is not None:
+        hook(desk, inner)
     run = Run(tmp_path, world, code=code, exits_in_task=code is not None)
     if stop:
         run.stop_at(1005.0)
-    run.result = run.start(TWO, kind="pc")
-    run.pc = world.pc
+    run.result = run.start(TWO, kind="pc", **({"pc_size": size} if size != "keep" else {}))
+    run.pc, run.desk = world.pc, desk
     return run, inner
 
 
@@ -1023,6 +1042,16 @@ def test_a_touch_the_bot_left_down_is_released_once_at_the_runs_end(tmp_path, ho
     assert run.result == ("stopped" if how == "stopped" else "failed")
     assert inner.inputs() == [("down", 960, 540), ("up",), ("inactive",)]
     assert run.pc.said[-1] == "a touch is still down at the run's end: releasing contact 0"
+
+
+def test_the_touch_left_down_is_released_before_the_window_goes_back_to_its_size(tmp_path):
+    placed = []
+
+    def noted(desk, inner):
+        up = inner.post_touch_up
+        inner.post_touch_up = lambda contact: (placed.append(list(desk.placed)), up(contact))[1]
+    run, inner = explicit_down(tmp_path, size="720", hook=noted)
+    assert placed == [[]] and run.desk.placed == [(HWND, FULL_HD)]  # released, then the window put back
 
 
 def test_a_touch_the_framework_released_is_not_released_again(tmp_path):
@@ -1041,6 +1070,48 @@ def test_a_release_at_the_runs_end_that_does_not_return_is_given_up_on():
     go.set()
 
 
+def test_a_release_at_the_runs_end_waits_for_the_frameworks_own_and_does_not_release_twice():
+    # MaaFramework's touch_up from another thread is under way when the run's end looks: the end's release finds the
+    # touch released once it gets the lock
+    desk, inner = Desk(game()), Inner()
+    entered, go = threading.Event(), threading.Event()
+    ctl = watched(desk, inner)
+    assert ctl.touch_down(0, 960, 540, 1)
+    up = inner.post_touch_up
+    inner.post_touch_up = lambda contact: (up(contact), Held(entered, go))[1]
+    framework = threading.Thread(target=ctl.touch_up, args=(0,))
+    framework.start()
+    assert entered.wait(5)
+    end = threading.Thread(target=ctl.release_held)
+    end.start()
+    end.join(0.2)
+    assert end.is_alive()
+    go.set()
+    framework.join(5)
+    end.join(5)
+    assert inner.inputs() == [("down", 960, 540), ("up",), ("inactive",)]
+
+
+def test_a_release_at_the_runs_end_that_raises_says_so():
+    desk, inner = Desk(game()), Inner()
+    ctl = watched(desk, inner)
+    assert ctl.touch_down(0, 960, 540, 1)
+
+    def broken(contact):
+        raise RuntimeError("no release")
+    inner.post_touch_up = broken
+    assert not ctl.release_held()
+    assert ctl.said[-1] == "the release raised RuntimeError: no release"
+
+
+def test_the_runs_end_stops_new_input_before_its_release(tmp_path):
+    # the runner failed (follow() raised) while the tasker still ran: no stop was posted, so the end stops new input
+    # first, then releases the bot's touch
+    run, inner = explicit_down(tmp_path, stop=False, hook=lambda desk, inner: None, broken=True)
+    assert run.result == "failed" and run.pc.stopping
+    assert inner.inputs() == [("down", 960, 540), ("up",), ("inactive",)]
+
+
 def test_a_release_at_the_runs_end_on_a_window_gone_says_it_did_not_go_out():
     desk, inner = Desk(game()), Inner()
     ctl = watched(desk, inner)
@@ -1051,12 +1122,50 @@ def test_a_release_at_the_runs_end_on_a_window_gone_says_it_did_not_go_out():
     assert inner.inputs() == [("down", 960, 540)]
 
 
-def test_a_stop_during_a_keys_last_look_sends_no_key():
+def test_a_step_back_to_the_wait_ends_at_the_presss_deadline():
+    # reads fail at each send and each look takes 0.1 s (the connect's, the press's two): the first send back is at
+    # 0.3 s, so the deadline is 600.3 s, and a step of 0.5 s would end at 600.7 s; the steps stop at the deadline, as
+    # the wait's sleeps do
+    desk = Desk(game())
+    turn, slept = [], []
+
+    def idle():
+        turn.append(1)
+        return None if len(turn) % 2 == 0 else 10.0
+    desk.idle = idle
+    looking(desk, lambda: setattr(desk, "now", desk.now + 0.1), at=1)
+    ctl = watched(desk, Timed(desk))
+    sleep = ctl.sleep
+
+    def noted(s):
+        slept.append(desk.now + s)
+        sleep(s)
+    ctl.sleep = noted
+    assert not ctl.click(10, 20) and ctl.problem.code == "PcIdleUnknown"
+    assert max(slept) == pytest.approx(600.3) and ctl.deadline == pytest.approx(600.3)
+
+
+@pytest.mark.parametrize("send", [
+    lambda ctl: ctl.click_key(4),
+    lambda ctl: ctl.key_down(4),
+    lambda ctl: ctl.key_up(4),  # no key of ours down: not a release
+    lambda ctl: ctl.touch_up(0),  # no touch of ours down: not a release
+], ids=["click_key", "key_down", "an unpaired key_up", "an unpaired touch_up"])
+def test_a_stop_during_the_last_look_sends_no_new_key_or_unpaired_release(send):
     desk, inner = Desk(game()), Inner()
     ctl = watched(desk, inner)
     looking(desk, ctl.stop_waiting, at=1)
-    assert not ctl.click_key(4) and not ctl.key_down(4) and not ctl.key_up(4)
+    assert not send(ctl)
     assert inner.inputs() == [] and ctl.keys_down == set()
+
+
+def test_a_move_refused_by_the_stop_leaves_no_press_to_release():
+    # MaaFramework moves and releases a contact whatever its down said: a move the stop refused starts no press
+    desk, inner = Desk(game()), Inner()
+    ctl = watched(desk, inner)
+    looking(desk, ctl.stop_waiting, at=1)
+    assert not ctl.touch_move(0, 980, 560, 1) and not ctl.touch_up(0)
+    assert inner.inputs() == [] and ctl.pressed is None
 
 
 def test_a_press_out_before_the_stop_is_still_released_and_the_window_put_back():

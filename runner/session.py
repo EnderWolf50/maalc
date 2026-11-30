@@ -395,10 +395,12 @@ class Session:
         return ctl
 
     def release_held(self) -> None:
-        """A touch the bot left down on the PC window goes up (runner/pc.py release_held)."""
+        """A touch the bot left down on the PC window goes up (runner/pc.py release_held), new input stopped first: a
+        run that failed (follow raised) never posted its stop, and MaaFramework's tasker may still run."""
         if self.pc_ctl is None:
             return
         try:
+            self.pc_ctl.stop_waiting()
             self.pc_ctl.release_held()
         except Exception as e:  # the run is over either way
             self.say(f"the touch left down was not released: {type(e).__name__}: {e}")

@@ -374,7 +374,7 @@ class Controller:
             # one step before the wait starts again: a read that failed at the send and worked in the wait would
             # otherwise turn this loop with no sleep, and with no deadline
             end = self.deadline = self.clock() + IDLE_GIVE_UP if end is None else end
-            self.sleep(IDLE_STEP)
+            self.sleep(max(0.0, min(IDLE_STEP, end - self.clock())))
 
     def stop_waiting(self) -> None:
         """The runner stops the run (its post_stop, from its own thread): a wait for the user under way ends, and no
@@ -482,19 +482,33 @@ class Controller:
         with self.lock:
             if (look := self.ready(sends=True)) is None:
                 return False
-            if self.pressed is None:
-                self.pressed = look.rect
-            if (job := self.send(lambda: self.inner.post_touch_move(x, y, contact, pressure))) is None:
+
+            def move():
+                if self.pressed is None:
+                    self.pressed = look.rect
+                return self.inner.post_touch_move(x, y, contact, pressure)
+            if (job := self.send(move)) is None:
                 return False
             self.say(touch_line(x, y, look))
             return self.done(job)
 
     def touch_up(self, contact: int) -> bool:
         with self.lock:
-            if (look := self.ready(release=self.pressed is not None, sends=True)) is None:
-                return False
+            return self.lift(contact)
+
+    def lift(self, contact: int) -> bool:
+        """touch_up under the lock. The release of a press of ours goes as it is, after a stop or a problem too; a
+        touch up with none of ours down is new input, which the stop decides (send)."""
+        paired = self.pressed is not None
+        if (look := self.ready(release=paired, sends=True)) is None:
+            return False
+        if (job := self.inner.post_touch_up(contact) if paired else self.send(
+                lambda: self.inner.post_touch_up(contact))) is None:
+            return False
+        try:
+            return self.released(job, look)
+        finally:
             self.contact = None
-            return self.released(self.inner.post_touch_up(contact), look)
 
     def release_held(self, limit: float | None = None) -> bool:
         """At the run's end, however it ends (runner/session.py): a touch the bot put down and never released goes up
@@ -506,15 +520,26 @@ class Controller:
             return True
         limit = RELEASE_LIMIT if limit is None else limit
         self.say(f"a touch is still down at the run's end: releasing contact {contact}")
-        taken = []
-        up = threading.Thread(target=lambda: taken.append(self.touch_up(contact)), name="release_held", daemon=True)
+        out = {}
+
+        def release():  # MaaFramework's own release may be under way: the touch looked at again under the lock
+            try:
+                with self.lock:
+                    out["taken"] = self.contact != contact or self.lift(contact)
+            except Exception as e:  # said on the caller's thread
+                out["raised"] = e
+        up = threading.Thread(target=release, name="release_held", daemon=True)
         up.start()
         up.join(limit)
         if up.is_alive():
             self.say(f"the release did not return in {limit:g} s: the run ends without it")
-        elif taken != [True]:
+            return False
+        if (raised := out.get("raised")) is not None:
+            self.say(f"the release raised {type(raised).__name__}: {raised}")
+            return False
+        if not out["taken"]:
             self.say("the release did not go out, or the window did not come back after it")
-        return taken == [True]
+        return out["taken"]
 
     def click_key(self, keycode: int) -> bool:
         with self.lock:
@@ -534,13 +559,16 @@ class Controller:
 
     def key_up(self, keycode: int) -> bool:
         """The release of a key sent down still goes after a stop or a problem (MaaFramework's post_stop sends it,
-        auto_release_pressed), as a touch's does."""
+        auto_release_pressed), as a touch's does; a key up with none of ours down is new input (send)."""
         with self.lock:
             if keycode not in KEYS:
                 return False
             key = KEYS[keycode]
-            if self.ready(release=key in self.keys_down, sends=True) is None:
+            paired = key in self.keys_down
+            if self.ready(release=paired, sends=True) is None:
                 return False
+            if not paired:  # no key of ours down: new input, which the stop decides
+                return self.done(self.send(lambda: self.inner.post_key_up(key)))
             self.keys_down.discard(key)
             return self.done(self.inner.post_key_up(key))
 
