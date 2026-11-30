@@ -499,17 +499,20 @@ class Controller:
     def lift(self, contact: int) -> bool:
         """touch_up under the lock. The release of a press of ours (one under way, or this contact put down by a touch
         down) goes as it is, after a stop or a problem too; a touch up with none of ours down is new input, which the
-        stop decides (send). The contact is ours no more once its release was tried."""
+        stop decides (send). The contact is ours no more once its release was posted (or posting it raised); a window
+        that could not take it (gone, minimized) leaves it ours, for the run's end (release_held)."""
         paired = self.pressed is not None or self.contact == contact
+        if (look := self.ready(release=paired, sends=True)) is None:
+            return False
+
+        def post():
+            return self.inner.post_touch_up(contact)
         try:
-            if (look := self.ready(release=paired, sends=True)) is None:
-                return False
-            post = lambda: self.inner.post_touch_up(contact)  # noqa: E731
             if (job := post() if paired else self.send(post)) is None:
                 return False
             return self.released(job, look)
         finally:
-            if self.contact == contact and paired:
+            if self.contact == contact:
                 self.contact = None
 
     def release_held(self, limit: float | None = None) -> bool:

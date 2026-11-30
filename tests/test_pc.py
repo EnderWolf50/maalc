@@ -1111,6 +1111,19 @@ def test_a_touch_left_down_under_a_click_is_still_released_at_the_runs_end():
     assert inner.inputs()[-2:] == [("up",), ("inactive",)] and ctl.contact is None
 
 
+def test_a_release_refused_on_a_minimized_window_is_sent_at_the_runs_end():
+    # the bot's touch_up meets a minimized window and does not go out: the touch stays ours to release at the end
+    desk, inner = Desk(game()), Inner()
+    ctl = watched(desk, inner)
+    assert ctl.touch_down(0, 960, 540, 1)
+    desk.set(HWND, minimized=True)
+    assert not ctl.touch_up(0) and ctl.contact == 0
+    desk.set(HWND, minimized=False)
+    ctl.stop_waiting()
+    assert ctl.release_held()
+    assert inner.inputs() == [("down", 960, 540), ("up",), ("inactive",)]
+
+
 def test_a_release_at_the_runs_end_that_raises_says_so():
     desk, inner = Desk(game()), Inner()
     ctl = watched(desk, inner)
