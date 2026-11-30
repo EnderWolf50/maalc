@@ -92,8 +92,8 @@ def child():
         def look(self, hwnd):
             return self.state
 
-        def idle(self):  # the user has not touched the mouse or keyboard (#994)
-            return float("inf")
+        def input_ticks(self):  # the user has not touched the mouse or keyboard (#994)
+            return pc.NO_INPUT
 
     desk = Desk()
     out = {"error": None}

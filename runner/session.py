@@ -17,7 +17,8 @@ window controller: the window found, its client area set to the start's pc_size 
 it ends. A problem the controller holds (the window gone, minimized, not 16:9, an input it did not take, the user on the
 mouse or keyboard 10 min on end) stops the run as the bot's exit does: the task it ran fails with that reason and code,
 the rest are cancelled with them. A stop ends the controller's wait for the user (#994), and the run's end logs its
-summary of those waits.
+summary of those waits. The run's end, however it ends, releases a touch the bot left down (release_held: MaaFramework's
+post_stop releases only the touches of its own clicks and swipes) before it puts the window back.
 """
 from __future__ import annotations
 
@@ -61,7 +62,8 @@ OWN_CODES = {"NoEmulator": (), "ConnectFailed": ("address",), "ResourceFailed": 
              "TaskerFailed": (), "RunnerFailed": ("error",), "BotExited": ("code",), "ListStopped": (),
              # the PC window's (#940, runner/pc.py)
              "PcNoWindow": (), "PcManyWindows": ("count",), "PcMinimized": (), "PcNot16By9": ("width", "height"),
-             "PcWindowGone": (), "PcRestartOff": (), "PcInputFailed": (), "PcUserActive": ()}
+             "PcWindowGone": (), "PcRestartOff": (), "PcInputFailed": (), "PcUserActive": (),
+             "PcIdleUnknown": ()}
 ES_CONTINUOUS, ES_SYSTEM_REQUIRED, ES_DISPLAY_REQUIRED = 0x80000000, 0x1, 0x2
 
 
@@ -276,6 +278,7 @@ class Session:
                                               own("RunnerFailed", error=type(e).__name__))
                 finally:
                     self.close_agent()
+                    self.release_held()
                     self.restore_window()
                     if self.pc_ctl is not None:  # the user's mouse and keyboard over the run (#994)
                         self.say(self.pc_ctl.summary())
@@ -390,6 +393,17 @@ class Session:
         self.out.send("connection", state="connected", address=pc.TITLE)
         self.say(f"connected the {pc.TITLE} window {look.width}x{look.height}")
         return ctl
+
+    def release_held(self) -> None:
+        """A touch the bot left down on the PC window goes up (runner/pc.py release_held), new input stopped first: a
+        run that failed (follow raised) never posted its stop, and MaaFramework's tasker may still run."""
+        if self.pc_ctl is None:
+            return
+        try:
+            self.pc_ctl.stop_waiting()
+            self.pc_ctl.release_held()
+        except Exception as e:  # the run is over either way
+            self.say(f"the touch left down was not released: {type(e).__name__}: {e}")
 
     def restore_window(self) -> None:
         """The PC window back where and as large as it was before the run, when the run changed it."""
