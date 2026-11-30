@@ -3,10 +3,13 @@ the game, the window at a screen point and the tool's own windows) and a fake Ma
 every call; no real window is looked at, opened or sent anything."""
 import json
 import sys
+import threading
+from itertools import count
 from pathlib import Path
 
 import numpy as np
 import pytest
+from PIL import Image
 from test_live_pc_shots import FakeCtl, Job, PcDesk, frame
 from test_pc import HWND, game
 
@@ -129,6 +132,176 @@ def pick(tmp_path, method="AnchoredTouch"):
 
 
 # the cap
+def test_condition_d_refuses_a_still_cursor_without_opening_a_window_or_counting(tmp_path):
+    desk = Desk()
+    desk.cursor_pos = lambda: desk.cursor
+
+    code, said, evs, _, ctl = run(tmp_path, desk=desk, condition="D")
+
+    assert code == 2 and "condition D is unavailable: the cursor is still" in said[-1]
+    assert inputs(ctl) == [] and ("inactive",) not in ctl.calls and desk.opened == []
+    assert ip.Session(tmp_path).summary()["used"] == 0
+    assert evs[-1]["event"] == "refused"
+    assert len(evs[-1]["cursor_samples"]) > 1
+    assert all(s["xy"] == [500, 400] for s in evs[-1]["cursor_samples"])
+
+
+def moving_desk(**kwargs):
+    desk = Desk(**kwargs)
+    positions = count(500)
+    desk.cursor_pos = lambda: (next(positions), 400)
+    return desk
+
+
+def test_condition_d_uses_all_three_methods_and_refuses_input_19(tmp_path):
+    small = [frame(100, (180, 320)), frame(200, (180, 320))]
+    plan = [(m, action) for m in ip.METHODS for action in ["drag", "click", "click", "drag", "click", "click"]]
+    for n, (method, action) in enumerate(plan, 1):
+        code, said, evs, _, ctl = run(tmp_path, desk=moving_desk(), ctl=Ctl(small), condition="D",
+                                     method=method, action=action, points=POINTS[action])
+        assert code != 2 and len(inputs(ctl)) == 1, said
+        assert evs[-1]["n"] == n
+    assert ip.Session(tmp_path).summary()["left"] == 0
+    code, said, _, made, ctl = run(tmp_path, desk=moving_desk(), condition="D")
+    assert code == 2 and "input 19 is refused" in said[-1] and made == [] and inputs(ctl) == []
+
+
+@pytest.mark.parametrize("action, limit", [("click", 4), ("drag", 2)])
+def test_condition_d_caps_each_methods_clicks_and_drags(tmp_path, action, limit):
+    small = [frame(100, (180, 320))]
+    for _ in range(limit):
+        assert run(tmp_path, desk=moving_desk(), ctl=Ctl(small), action=action, points=POINTS[action],
+                   condition="D")[0] != 2
+    code, said, _, _, ctl = run(tmp_path, desk=moving_desk(), action=action, points=POINTS[action], condition="D")
+    assert code == 2 and f"{limit} {action}s" in said[-1] and inputs(ctl) == []
+
+
+@pytest.mark.parametrize("first, second", [("A", "D"), ("D", "A")])
+def test_condition_d_cannot_share_an_abc_session_folder(tmp_path, first, second):
+    assert run(tmp_path, desk=moving_desk(), condition=first, dry_run=True)[0] == 0
+    code, said, _, made, ctl = run(tmp_path, desk=moving_desk(), condition=second)
+    assert code == 2 and "separate session folder" in said[-1] and made == [] and inputs(ctl) == []
+
+
+def test_condition_d_samples_inside_the_input_and_ignores_only_the_cursor(tmp_path):
+    desk = moving_desk()
+    during = threading.Event()
+    observed = threading.Event()
+    read = desk.cursor_pos
+
+    def cursor_pos():
+        point = read()
+        if during.is_set() and threading.current_thread() is not threading.main_thread():
+            observed.set()
+        return point
+
+    def click():
+        during.set()
+        assert observed.wait(2), "no cursor sample while the controller was sending"
+        desk.cursor = (720, 400)
+
+    desk.cursor_pos = cursor_pos
+    code, _, evs, _, _ = run(tmp_path, desk=desk, ctl=Ctl(on_click=click), condition="D")
+    event = evs[-1]
+    assert code != 1 and event["differs"] == []
+    assert event["before"]["cursor"] != event["after"]["cursor"]
+    assert event["cursor_moved_during"]
+    samples = event["cursor_samples"]
+    assert {s["phase"] for s in samples} == {"before", "during"}
+    assert [s["ms"] for s in samples] == sorted(s["ms"] for s in samples)
+
+
+@pytest.mark.parametrize("field, value", [("foreground", 0x5000), ("style", 0), ("exstyle", 0), ("above", 1)])
+def test_condition_d_keeps_the_other_window_state_checks(tmp_path, field, value):
+    desk = moving_desk()
+    code, _, evs, _, _ = run(tmp_path, desk=desk, ctl=Ctl(on_click=lambda: setattr(desk, field, value)),
+                             condition="D")
+    assert code == 1 and evs[-1]["verdict"] == "違反條件" and evs[-1]["differs"] == [field]
+
+
+def settings_frame(tab):
+    path = Path(__file__).parent / "screens" / f"PcInputSettings{tab}.png"
+    with Image.open(path) as image:
+        return np.ascontiguousarray(np.asarray(image)[..., ::-1])
+
+
+@pytest.mark.parametrize("point, verdict, code", [
+    ((290, 306), "ok", 0),
+    ((290, 361), "未落在目標", 4),
+    ((620, 306), "需人工確認", 5),
+])
+def test_condition_d_click_distinguishes_the_target_tab_from_a_neighbour(tmp_path, point, verdict, code):
+    frames = [settings_frame("General"), settings_frame("Graphics")]
+    actual, _, evs, _, ctl = run(tmp_path, desk=moving_desk(), ctl=Ctl(frames), condition="D", points=(point,))
+    assert actual == code and evs[-1]["verdict"] == verdict
+    assert len(inputs(ctl)) == 1
+    assert evs[-1]["landing"]["after_tab"] == 1  # Graphics
+    if verdict == "未落在目標":
+        next_code, said, _, made, _ = run(tmp_path, desk=moving_desk(), condition="D")
+        assert next_code == 2 and "the session is halted" in said[-1] and made == []
+
+
+@pytest.mark.parametrize("after_tab, point", [("General", (290, 250)), (None, (290, 306))])
+def test_condition_d_click_with_inconclusive_shots_needs_review(tmp_path, after_tab, point):
+    after = settings_frame(after_tab) if after_tab else frame(100)
+    code, _, evs, _, _ = run(tmp_path, desk=moving_desk(), ctl=Ctl([settings_frame("General"), after]),
+                             condition="D", points=(point,))
+    assert code == 5 and evs[-1]["verdict"] == "需人工確認"
+
+
+def test_condition_d_click_on_an_unselected_tab_that_stays_unselected_has_no_effect(tmp_path):
+    before = settings_frame("General")
+    code, _, evs, _, _ = run(tmp_path, desk=moving_desk(), ctl=Ctl([before]), condition="D", points=((290, 306),))
+    assert code == 3 and evs[-1]["verdict"] == "沒有效果"
+    assert evs[-1]["landing"]["result"] == "unchanged"
+
+
+def test_condition_d_cannot_pass_when_cursor_motion_ends_before_the_input(tmp_path):
+    desk = moving_desk()
+    ctl = Ctl([settings_frame("General"), settings_frame("Graphics")])
+
+    # Motion is observable during the pre-window, but still by the time a controller receives the click.
+    positions = iter([(x, 400) for x in range(500, 511)])
+    desk.cursor_pos = lambda: next(positions, (510, 400))
+    code, _, evs, _, _ = run(tmp_path, desk=desk, ctl=ctl, condition="D", points=((290, 306),))
+    assert code == 5 and evs[-1]["verdict"] == "需人工確認" and not evs[-1]["cursor_moved_during"]
+
+
+@pytest.mark.parametrize("shift, verdict, code", [
+    (-60, "ok", 0), (60, "未落在目標", 4), (-30, "未落在目標", 4), (None, "需人工確認", 5),
+])
+def test_condition_d_drag_checks_the_distance_and_direction(tmp_path, shift, verdict, code):
+    before = settings_frame("General")
+    after = before.copy()
+    # An offline scroll of the settings list, with unrelated content standing in for newly revealed rows.
+    after[225:489, 390:1020] = 160
+    if shift is not None:
+        top, bottom = max(225, 225 + shift), min(489, 489 + shift)
+        after[top:bottom, 390:1020] = before[top - shift:bottom - shift, 390:1020]
+    actual, _, evs, _, ctl = run(tmp_path, desk=moving_desk(), ctl=Ctl([before, after]), condition="D", action="drag",
+                                points=((530, 394), (530, 334)), method="AnchoredTouch")
+    assert actual == code and evs[-1]["verdict"] == verdict
+    assert len(inputs(ctl)) == 1
+    assert evs[-1]["landing"]["observed_dy"] == shift
+
+
+@pytest.mark.parametrize("method", ip.WINDOW_POS)
+def test_condition_d_still_stops_when_a_windowpos_window_is_not_restored(tmp_path, method):
+    desk = moving_desk()
+    rect = desk.look(HWND).rect
+    ctl = Ctl(on_click=lambda: desk.set(HWND, rect=(300, 200, *rect[2:])))
+    code, _, evs, _, _ = run(tmp_path, desk=desk, ctl=ctl, condition="D", method=method)
+    assert code == 1 and evs[-1]["verdict"] == "違反條件" and not evs[-1]["back_in_place"]
+    assert method in ip.Session(tmp_path).summary()["violated"]
+
+
+@pytest.mark.parametrize("method", sorted(pc.FORBIDDEN))
+def test_condition_d_forbidden_method_is_refused_at_the_cli(tmp_path, capsys, method):
+    args = ["click", "--condition", "D", "--method", method, "--at", "290,306", "--out", str(tmp_path)]
+    assert ip.main(args) == 2
+    assert f"{method} is forbidden" in capsys.readouterr().out
+
+
 class Refusing(Ctl):
     """A controller whose click the game's window did not take."""
 

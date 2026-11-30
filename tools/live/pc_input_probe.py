@@ -1,10 +1,10 @@
 """Background input on the PC client's window, stage 3 of the PC client (#943, spec #922 D6): one input at a time with
-one candidate method, under the three conditions, each recorded.
+one candidate method, under conditions A through D, each recorded.
 
     uv run python tools/live/queue.py run --resource emulator --name <task> -- uv run python tools/live/pc_input_probe.py <command>
 
-  click --method M --condition A|B|C --at X,Y --out DIR [--dry-run]
-  drag  --method M --condition A|B|C --from X,Y --to X,Y [--ms 400] --out DIR [--dry-run]
+  click --method M --condition A|B|C|D --at X,Y --out DIR [--dry-run]
+  drag  --method M --condition A|B|C|D --from X,Y --to X,Y [--ms 400] --out DIR [--dry-run]
   esc   [--keyboard post|send] --condition A|B|C --out DIR [--dry-run]
   status --out DIR                 the session's inputs used and left, the methods stopped, a halt, a pending input
   halt --out DIR --reason TEXT     no input of the session goes out after this (an unexpected page, the user said stop)
@@ -50,7 +50,7 @@ the screen the coordinates were worked out from, the game's popups, and for Anch
 covers any of the input's points (a drag's every sampled point, its ends among them). Anything different is a stop:
 nothing is sent and the input is taken back off the count.
 
-The conditions (#943 "方法順序"), set up by the tool alone; it moves, resizes and minimizes no window it did not make:
+The conditions (#943 "方法順序"):
 - A, the game in front: the game must be the foreground window already. If it is not, A is unavailable and the tool
   says so; it never brings the game forward.
 - B, the game partly covered: the tool opens a small topmost window of its own that does not activate
@@ -59,6 +59,10 @@ The conditions (#943 "方法順序"), set up by the tool alone; it moves, resize
 - C, another program has the focus: the tool opens a window of its own on a monitor's work area clear of the game's
   window rect and gives it the focus (SetForegroundWindow, else the same through AttachThreadInput to the foreground
   window's thread). If the window does not get the focus, C is unavailable.
+- D, the user moves the mouse without clicking: the tool opens no window. It reads GetCursorPos every 20 ms for
+  200 ms before the send, and refuses unsent and uncounted when it cannot see movement. It also samples across the
+  send and records both phases with monotonic timestamps and screen coordinates. Only D excludes the cursor from
+  the before/after state comparison. An otherwise successful landing still needs motion observed during the send.
 The tool closes its windows after the input, a stop or a refusal.
 
 Each input (#943 "每一次點擊做什麼"): a shot before (runner/pc.py controller, background screencap) and the state before
@@ -72,19 +76,27 @@ whether the screen changed (agent/recovery.py same_screen on thumb). The verdict
   input in the session.
 - 沒收到輸入: the game's window did not take the input (the controller said so).
 - 沒有效果: the input went out, every state stayed as it was and the screen did not change: the game ignored it.
-- ok: every state stayed as it was and the screen changed. Only an ok input passes.
+- ok in A/B/C: every state stayed as it was and the screen changed. Only an ok input passes.
+- D uses the Settings shots for landing: a click must select the previously unselected tab at its aim point.
+  A drag must translate identifiable list content between the start and end in the requested direction and by
+  roughly the requested distance. Use near-vertical drags inside the visible list, clear of its edges, with room
+  to scroll. The event records the tab indices (zero based) or the signed list displacement in game pixels.
+  未落在目標 means a different tab was selected or the measured displacement was wrong; a wrong tab halts the
+  session. 需人工確認 means the images or the cursor trace could not establish a pass. Stop and inspect the evidence
+  if the page is unexpected or an input is inconclusive. An interrupted D input cannot be resolved as ok.
 
-The cap (#943 "總輸入上限"): 23 inputs a session; 6 clicks a method, 2 of them under each condition; Esc once with
+The A/B/C cap (#943 "總輸入上限"): 23 inputs a session; 6 clicks a method, 2 of them under each condition; Esc once with
 each keyboard method, SendMessage only when PostMessage's left the screen as it was; 3 drags. The first method whose 6
 clicks all came out ok is the session's (#943 "第一個 6/6 通過"): the other methods take no more clicks or drags, and
 drags go only with it (#943 "拖曳：選定的方法做 3 次"), so none goes before a method is selected.
+D uses a separate DIR with a cap of 18: four clicks and two drags per candidate, no selected-method requirement.
 The input that would pass one is refused before anything is sent; an input is counted before it is sent, so one that
 fails or has no effect still counts. Two methods that both broke the conditions on their first click stop the session,
 and so does `halt`. `--dry-run` does everything but send: the lane, the cap, the window, the condition and its windows,
 the shots, the states and the event, with the controller's mouse and keyboard Null; it uses none of the cap.
 
-Exit 0 when the input went out, nothing differs and the screen changed (or the dry run ran and nothing differs), 1 at a
-stop, 違反條件 or 沒收到輸入, 2 when refused unsent, 3 (NO_EFFECT) at 沒有效果.
+Exit 0 for ok or a successful dry run, 1 at a stop, 違反條件 or 沒收到輸入, 2 when refused unsent,
+3 (NO_EFFECT) at 沒有效果, 4 at 未落在目標, 5 at 需人工確認.
 Shots stay in the evidence archive until `pc_shots.py mask` blacks out the player numbers and Steam ID.
 """
 from __future__ import annotations
@@ -96,6 +108,7 @@ import os
 import sys
 import threading
 import time
+from contextlib import contextmanager, nullcontext
 from dataclasses import asdict, dataclass, fields
 from pathlib import Path
 
@@ -106,7 +119,7 @@ for path in (TOOLS, REPO, REPO / "agent"):  # live is tools/'s; runner/ is the r
         sys.path.insert(0, str(path))
 
 import recovery  # noqa: E402
-from live import pc_shots  # noqa: E402
+from live import pc_input_landing, pc_shots  # noqa: E402
 from runner import pc  # noqa: E402
 
 # MaaWin32InputMethodEnum values (maa/define.py, maafw 5.14.3) of the candidates, in D6's order
@@ -115,9 +128,11 @@ WINDOW_POS = ("PostMessageWithWindowPos", "SendMessageWithWindowPos")
 KEYBOARDS = {"post": ("PostMessage", 1 << 2), "send": ("SendMessage", 1 << 1)}  # Esc's keyboard method
 ESC = 4  # the Android back key; the PC window controller sends it as Esc (runner/pc.py KEYS)
 CONDITIONS = {"A": "the game in front", "B": "the game partly covered by the tool's window",
-              "C": "the tool's window has the focus, the game shows"}
+              "C": "the tool's window has the focus, the game shows", "D": "the user moves the cursor"}
+CURSOR_INTERVAL, CURSOR_PRE_SAMPLES = 0.020, 11  # 200 ms of cursor observations before the send
 CAP = 23  # #943: 18 clicks + 2 Esc + 3 drags
 CLICKS_PER_METHOD, CLICKS_PER_CONDITION, DRAGS = 6, 2, 3
+D_CAP, D_CLICKS, D_DRAGS = 18, 4, 2
 BACK_AFTER = 0.05  # s from the release to inactive (lc-helper device.py WINDOW_BACK_AFTER)
 SETTLE = 1.0  # s from the input to the shot after it (#943 "等 1 秒")
 GAME_W, GAME_H = 1280, 720  # the base pipeline's coordinates
@@ -133,9 +148,13 @@ REPLACE_TRIES = 40  # probe-state.json's rename, 50 ms apart: 2 s for another pr
 class Verdict:
     """An input's verdicts (the module docstring): an interrupted one that `resolve` left as it was is CUT."""
     OK, VIOLATED, NOT_TAKEN, NO_EFFECT, DRY_RUN, CUT = "ok", "違反條件", "沒收到輸入", "沒有效果", "dry run", "中斷"
+    MISSED, REVIEW = "未落在目標", "需人工確認"
 
 
-EXIT = {Verdict.OK: 0, Verdict.DRY_RUN: 0, Verdict.VIOLATED: 1, Verdict.NOT_TAKEN: 1, Verdict.NO_EFFECT: NO_EFFECT}
+EXIT = {Verdict.OK: 0, Verdict.DRY_RUN: 0, Verdict.VIOLATED: 1, Verdict.NOT_TAKEN: 1, Verdict.NO_EFFECT: NO_EFFECT,
+        Verdict.MISSED: 4, Verdict.REVIEW: 5}
+D_LANDING_VERDICT = {"landed": Verdict.OK, "missed": Verdict.MISSED, "unchanged": Verdict.NO_EFFECT,
+                     "uncertain": Verdict.REVIEW}
 
 
 class Refused(Exception):
@@ -236,6 +255,11 @@ class Session:
         self.pending: dict | None = doc.get("pending")
         self.resolved: list[dict] = doc.get("resolved", [])
         self.attempts: int = doc.get("attempts", 0)
+        self.mode: str | None = doc.get("mode", "ABC" if doc else None)
+
+    @property
+    def cap(self) -> int:
+        return D_CAP if self.mode == "D" else CAP
 
     def _read(self) -> dict:
         return json.loads(self.path.read_text(encoding="utf-8")) if self.path.exists() else {}
@@ -243,7 +267,8 @@ class Session:
     def save(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         tmp = self.path.with_suffix(".tmp")
-        tmp.write_text(json.dumps({"cap": CAP, "inputs": self.inputs, "violated": self.violated,
+        mode = {"mode": "D"} if self.mode == "D" else {}
+        tmp.write_text(json.dumps({**mode, "cap": self.cap, "inputs": self.inputs, "violated": self.violated,
                                    "halted": self.halted, "pending": self.pending, "resolved": self.resolved,
                                    "attempts": self.attempts}, indent=1, ensure_ascii=False), encoding="utf-8")
         for tries in range(REPLACE_TRIES):
@@ -258,10 +283,12 @@ class Session:
                 time.sleep(0.05)
 
     def left(self) -> int:
-        return CAP - len(self.inputs)
+        return self.cap - len(self.inputs)
 
     def selected(self) -> str | None:
         """The first method whose CLICKS_PER_METHOD clicks all came out ok: the one the session goes on with."""
+        if self.mode == "D":
+            return None
         for method in METHODS:
             clicks = [i for i in self.inputs if i["action"] == "click" and i["method"] == method]
             if len(clicks) >= CLICKS_PER_METHOD and all(i.get("verdict") == Verdict.OK for i in clicks):
@@ -282,16 +309,27 @@ class Session:
         if method in self.violated:
             raise Refused(f"{method} broke the conditions earlier in the session ({self.violated[method]['reason']}): "
                           f"it takes no more input")
+        mode = "D" if condition == "D" else "ABC"
+        if self.mode not in (None, mode):
+            raise Refused("condition D needs a separate session folder from conditions A/B/C")
+        if mode == "D" and action == "esc":
+            raise Refused("condition D takes clicks and drags only")
+        self.mode = mode
         if self.left() <= 0:
-            raise Refused(f"the session's {CAP} inputs are used: input {CAP + 1} is refused (#943)")
+            raise Refused(f"the session's {self.cap} inputs are used: input {self.cap + 1} is refused (#943)")
         same = [i for i in self.inputs if i["action"] == action]
+        mine = [i for i in same if i["method"] == method]
+        if mode == "D":
+            limit = D_CLICKS if action == "click" else D_DRAGS
+            if len(mine) >= limit:
+                raise Refused(f"{method} has had its {limit} {action}s under condition D (#943)")
+            return
         chosen = self.selected()
         if action in ("click", "drag") and chosen not in (None, method):
             raise Refused(f"{chosen} passed its {CLICKS_PER_METHOD} clicks: the session goes on with it alone (#943)")
         if action == "drag" and chosen is None:
             raise Refused(f"drags go only with the selected method, and none is yet: a method is selected once its "
                           f"{CLICKS_PER_METHOD} clicks all came out ok (#943)")
-        mine = [i for i in same if i["method"] == method]
         if action == "click" and len(mine) >= CLICKS_PER_METHOD:
             raise Refused(f"{method} has had its {CLICKS_PER_METHOD} clicks (#943)")
         if action == "click" and sum(i["condition"] == condition for i in mine) >= CLICKS_PER_CONDITION:
@@ -342,6 +380,8 @@ class Session:
         """Clear the pending input once someone looked at the screen, with the verdict they saw (CUT, the default,
         never counts as passed; ok and 沒有效果 say whether the screen changed); a 違反條件 already noted stays, and a
         violation given here marks the method."""
+        if self.mode == "D" and verdict == Verdict.OK:
+            raise Refused("a pending condition D input has no complete cursor and landing evidence")
         p, self.pending = self.pending, None
         entry = self.inputs[p["n"] - 1]
         if entry.get("verdict") != Verdict.VIOLATED:
@@ -490,7 +530,7 @@ class Condition:
             centre = (box[0] + box[2] // 2, box[1] + box[3] // 2)
             if desk.top_at(*centre) != own:
                 raise Refused(f"condition B is unavailable: the tool's window is not on top of the game at {centre}")
-        else:
+        elif self.name == "C":
             game = desk.look(hwnd).rect
             spot = free_spot(desk.monitors(), game)
             if spot is None:
@@ -503,6 +543,49 @@ class Condition:
                 raise Refused(f"condition C is unavailable: the tool's window did not get the focus ({fg:#x} has it)")
         if (top := covered(desk, hwnd, self.points)) is not None:
             self.info["covered_by"] = top
+
+
+class CursorTrace:
+    """Read the cursor in screen pixels. Timestamps share a monotonic origin across the two phases."""
+
+    def __init__(self, read):
+        self.read, self.started = read, time.monotonic()
+        self.samples = []
+
+    def sample(self, phase):
+        xy = self.read()
+        self.samples.append({"phase": phase, "ms": round((time.monotonic() - self.started) * 1000, 3), "xy": xy})
+
+    def moved(self, phase) -> bool:
+        points = {s["xy"] for s in self.samples if s["phase"] == phase and s["xy"] is not None}
+        return len(points) > 1
+
+    def before(self, sleep):
+        for _ in range(CURSOR_PRE_SAMPLES - 1):
+            self.sample("before")
+            sleep(CURSOR_INTERVAL)
+        self.sample("before")
+        if not self.moved("before"):
+            reason = "the cursor is still" if all(s["xy"] is not None for s in self.samples) else "could not read cursor motion"
+            raise Refused(f"condition D is unavailable: {reason}")
+
+    @contextmanager
+    def during(self):
+        stopped = threading.Event()
+
+        def sample_until_stopped():
+            while not stopped.wait(CURSOR_INTERVAL):
+                self.sample("during")
+
+        self.sample("during")
+        worker = threading.Thread(target=sample_until_stopped, daemon=True)
+        worker.start()
+        try:
+            yield
+        finally:
+            stopped.set()
+            worker.join()
+            self.sample("during")
 
 
 class Probe:
@@ -554,8 +637,7 @@ class Probe:
                 if name == "AnchoredTouch" and (top := cond.info.get("covered_by")) is not None:
                     raise Refused(covered_refusal(top))
                 aim = Aim((look.width, look.height), (ox, oy), screen)
-                return self._input(ctl, hwnd, action, name, client, ms, dry_run, aim,
-                                   {**base, "client": client, "setup": cond.info})
+                return self._input(ctl, hwnd, action, name, client, ms, dry_run, aim, base, cond.info)
         except Refused:
             raise
         except pc_shots.StateStop as stop:
@@ -567,20 +649,24 @@ class Probe:
             self.say(f"stop: {stop}")
             return 1
         finally:
-            if ctl is not None:
+            if ctl is not None and (condition != "D" or "cursor_moved_during" in base):
                 ctl.inactive()
 
-    def _input(self, ctl, hwnd, action, name, client, ms, dry_run, aim, event) -> int:
+    def _input(self, ctl, hwnd, action, name, client, ms, dry_run, aim, base, setup) -> int:
         desk, attempt = self.desk, self.session.attempt()
         image, _, _, _ = pc_shots.shot(ctl, desk, hwnd)
         before_png = f"{attempt:03d}-before.png"
         pc_shots.save(image, self.out / before_png)
         before = self._state(hwnd)
+        cursor = CursorTrace(desk.cursor_pos) if base["condition"] == "D" else None
+        if cursor is not None:
+            base["cursor_samples"] = cursor.samples
+            cursor.before(self.sleep)
         # The state as on the file (a halt written meanwhile), the input counted, then the last look at the window,
         # nothing between it and the send; an input the look stops is taken back, unsent.
         self.session = Session(self.out)
-        self.session.check(action, name, event["condition"])
-        n = None if dry_run else self.session.take(action, name, event["condition"], attempt, before.rect)
+        self.session.check(action, name, base["condition"])
+        n = None if dry_run else self.session.take(action, name, base["condition"], attempt, before.rect)
         try:
             self._recheck(hwnd, name, aim)
         except BaseException:
@@ -588,8 +674,14 @@ class Probe:
                 self.session.untake(n)
             raise
         back, reason = None, None
+        event = {"client": client, "setup": setup}
         if not dry_run:
-            sent = self._send(ctl, action, client, ms)
+            try:
+                with cursor.during() if cursor is not None else nullcontext():
+                    sent = self._send(ctl, action, client, ms)
+            finally:
+                if cursor is not None:
+                    base["cursor_moved_during"] = cursor.moved("during")
             if name in WINDOW_POS:
                 self.sleep(BACK_AFTER)
                 ctl.inactive()
@@ -610,20 +702,30 @@ class Probe:
         pc_shots.save(after_image, self.out / after_png)
         after = self._state(hwnd)
         differ = differs(before, after)
+        if cursor is not None:
+            differ = [field for field in differ if field != "cursor"]
         changed = not recovery.same_screen(recovery.thumb(image), recovery.thumb(after_image))
         if differ and reason is None:
             reason = f"the state changed after the input: {', '.join(differ)}"
         verdict = (Verdict.VIOLATED if reason else Verdict.NOT_TAKEN if event.get("problem") else Verdict.DRY_RUN
                    if dry_run else Verdict.OK if changed else Verdict.NO_EFFECT)
+        if cursor is not None and reason is None and not dry_run and not event.get("problem"):
+            landing = pc_input_landing.check(action, base["game"], image, after_image)
+            event["landing"] = landing
+            verdict = D_LANDING_VERDICT[landing["result"]]
+            if verdict == Verdict.MISSED and action == "click":
+                reason = self.session.halted = "the click selected another Settings tab"
+            elif verdict == Verdict.OK and not base["cursor_moved_during"]:
+                verdict, reason = Verdict.REVIEW, "cursor motion was not observed during the input"
         if not dry_run:
-            if reason and name not in self.session.violated:
+            if verdict == Verdict.VIOLATED and name not in self.session.violated:
                 self.session.violate(action, name, reason)
             self.session.finish(n, verdict, changed)
-        self.log(action, event="input", **event, n=n, attempt=attempt, before=asdict(before), after=asdict(after),
+        self.log(action, event="input", **base, **event, n=n, attempt=attempt, before=asdict(before), after=asdict(after),
                  differs=differ, back_in_place=back, screen_changed=changed, verdict=verdict, reason=reason,
                  shots=[before_png, after_png], left=self.session.left())
-        word = "dry run" if dry_run else f"input {n}/{CAP}"
-        self.say(f"{word}: {action} {name} under {event['condition']}: {verdict}"
+        word = "dry run" if dry_run else f"input {n}/{self.session.cap}"
+        self.say(f"{word}: {action} {name} under {base['condition']}: {verdict}"
                  f"{f' ({reason})' if reason else ''}, screen {'changed' if changed else 'unchanged'}; "
                  f"{self.session.left()} left")
         return EXIT[verdict]
@@ -778,6 +880,13 @@ class ProbeDesk(pc_shots.Win32Desk):
         self.user32.GetWindow.restype = self.wintypes.HWND
         above = int(self.user32.GetWindow(self.wintypes.HWND(hwnd), 3) or 0)  # GW_HWNDPREV
         return State(base.foreground, base.cursor, base.rect, base.style, base.exstyle, above)
+
+    def cursor_pos(self) -> tuple[int, int] | None:
+        p = self.wintypes.POINT()
+        with self.aware():
+            if self.user32.GetCursorPos(self.ctypes.byref(p)):
+                return p.x, p.y
+        return None
 
     def client_origin(self, hwnd) -> tuple[int, int]:
         p = self.wintypes.POINT(0, 0)
