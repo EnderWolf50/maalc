@@ -60,9 +60,10 @@ The conditions (#943 "方法順序"):
   window rect and gives it the focus (SetForegroundWindow, else the same through AttachThreadInput to the foreground
   window's thread). If the window does not get the focus, C is unavailable.
 - D, the user moves the mouse without clicking: the tool opens no window. It reads GetCursorPos every 20 ms for
-  200 ms before the send, and refuses unsent and uncounted when it cannot see movement. It also samples across the
-  send and records both phases with monotonic timestamps and screen coordinates. Only D excludes the cursor from
-  the before/after state comparison. An otherwise successful landing still needs motion observed during the send.
+  200 ms before the first shot, and refuses unsent and uncounted when it cannot see movement. A worker reads the
+  cursor at about 2 ms intervals across the send. Both phases use high-resolution monotonic timestamps and screen
+  coordinates. Only D excludes the cursor from the before/after state comparison. A pass needs two distinct cursor
+  positions measured within the send, including for short clicks. Sparse samples mean 需人工確認.
 The tool closes its windows after the input, a stop or a refusal.
 
 Each input (#943 "每一次點擊做什麼"): a shot before (runner/pc.py controller, background screencap) and the state before
@@ -109,7 +110,7 @@ import os
 import sys
 import threading
 import time
-from contextlib import contextmanager, nullcontext
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass, fields
 from pathlib import Path
 
@@ -130,7 +131,8 @@ KEYBOARDS = {"post": ("PostMessage", 1 << 2), "send": ("SendMessage", 1 << 1)}  
 ESC = 4  # the Android back key; the PC window controller sends it as Esc (runner/pc.py KEYS)
 CONDITIONS = {"A": "the game in front", "B": "the game partly covered by the tool's window",
               "C": "the tool's window has the focus, the game shows", "D": "the user moves the cursor"}
-CURSOR_INTERVAL, CURSOR_PRE_SAMPLES = 0.020, 11  # 200 ms of cursor observations before the send
+CURSOR_PRE_INTERVAL, CURSOR_PRE_SAMPLES = 0.020, 11  # 200 ms of cursor observations before the first shot
+CURSOR_GESTURE_INTERVAL = 0.002  # request a shorter sleep so a quick click can have several observations
 CAP = 23  # #943: 18 clicks + 2 Esc + 3 drags
 CLICKS_PER_METHOD, CLICKS_PER_CONDITION, DRAGS = 6, 2, 3
 D_CAP, D_CLICKS, D_DRAGS = 18, 4, 2
@@ -550,9 +552,9 @@ class CursorTrace:
     """Read the cursor in screen pixels. Timestamps share a monotonic origin across the two phases."""
 
     def __init__(self, read):
-        self.read, self.started = read, time.monotonic()
+        self.read, self.started = read, time.perf_counter()
         self.samples = []
-        self.send_started = False
+        self.send_started: float | None = None
 
     def record(self, phase, observed, xy):
         self.samples.append({"phase": phase, "ms": round((observed - self.started) * 1000, 3), "xy": xy})
@@ -564,37 +566,42 @@ class CursorTrace:
     def before(self, sleep):
         for index in range(CURSOR_PRE_SAMPLES):
             if index:
-                sleep(CURSOR_INTERVAL)
+                sleep(CURSOR_PRE_INTERVAL)
             xy = self.read()
-            self.record("before", time.monotonic(), xy)
+            self.record("before", time.perf_counter(), xy)
         if not self.moved("before"):
             reason = "the cursor is still" if all(s["xy"] is not None for s in self.samples) else "could not read cursor motion"
             raise Refused(f"condition D is unavailable: {reason}")
 
     @contextmanager
     def during(self):
-        stopped = threading.Event()
+        ready, stopped = threading.Event(), threading.Event()
         samples = []
 
         def sample_until_stopped():
-            while not stopped.wait(CURSOR_INTERVAL):
-                starting = time.monotonic()
+            ready.set()
+            while not stopped.is_set():
+                starting = time.perf_counter()
                 xy = self.read()
-                samples.append((starting, time.monotonic(), xy))
+                samples.append((starting, time.perf_counter(), xy))
+                # Event.wait's Windows timeout can round to a system tick. Python's Windows sleep uses a
+                # high-resolution timer. Check the stop flag again after each sleep.
+                time.sleep(CURSOR_GESTURE_INTERVAL)
 
         worker = threading.Thread(target=sample_until_stopped, daemon=True)
-        worker.start()
-        self.send_started = True
-        sending = time.monotonic()
         try:
+            worker.start()
+            ready.wait()
             yield
         finally:
-            returned = time.monotonic()
+            returned = time.perf_counter()
             stopped.set()
-            worker.join()
-            for starting, observed, xy in samples:
-                if sending <= starting <= observed <= returned:
-                    self.record("during", observed, xy)
+            if worker.ident is not None:
+                worker.join()
+            if self.send_started is not None:
+                for starting, observed, xy in samples:
+                    if self.send_started <= starting <= observed <= returned:
+                        self.record("during", observed, xy)
 
 
 class Probe:
@@ -662,10 +669,13 @@ class Probe:
             self.say(f"stop: {stop}")
             return 1
         finally:
-            if ctl is not None and (condition != "D" or cursor is not None and cursor.send_started):
+            if ctl is not None and (condition != "D" or cursor is not None and cursor.send_started is not None):
                 ctl.inactive()
 
     def _input(self, ctl, hwnd, action, name, client, ms, dry_run, aim, base, setup, cursor) -> int:
+        if cursor is not None:
+            base["cursor_samples"] = cursor.samples
+            cursor.before(self.sleep)
         desk, attempt = self.desk, self.session.attempt()
         image, _, _, _ = pc_shots.shot(ctl, desk, hwnd)
         settings_before = pc_input_landing.SettingsView.read(image) if cursor is not None else None
@@ -674,29 +684,31 @@ class Probe:
         before_png = f"{attempt:03d}-before.png"
         pc_shots.save(image, self.out / before_png)
         before = self._state(hwnd)
-        if cursor is not None:
-            base["cursor_samples"] = cursor.samples
-            cursor.before(self.sleep)
         # The state as on the file (a halt written meanwhile), the input counted, then the last look at the window,
         # nothing between it and the send; an input the look stops is taken back, unsent.
         self.session = Session(self.out)
         self.session.check(action, name, base["condition"])
         n = None if dry_run else self.session.take(action, name, base["condition"], attempt, before.rect)
+        send_called = False
         try:
-            self._recheck(hwnd, name, aim)
+            if cursor is not None and not dry_run:
+                with cursor.during():
+                    sent = self._send_sampled(ctl, hwnd, aim, name, action, client, ms, cursor)
+            else:
+                self._recheck(hwnd, name, aim)
+                if not dry_run:
+                    send_called = True
+                    sent = self._send(ctl, action, client, ms)
         except BaseException:
-            if n is not None:
+            if n is not None and not send_called and (cursor is None or cursor.send_started is None):
                 self.session.untake(n)
             raise
+        finally:
+            if cursor is not None and not dry_run:
+                base["cursor_moved_during"] = cursor.moved("during")
         back, reason = None, None
         event = {"client": client, "setup": setup}
         if not dry_run:
-            try:
-                with cursor.during() if cursor is not None else nullcontext():
-                    sent = self._send(ctl, action, client, ms)
-            finally:
-                if cursor is not None:
-                    base["cursor_moved_during"] = cursor.moved("during")
             if name in WINDOW_POS:
                 self.sleep(BACK_AFTER)
                 ctl.inactive()
@@ -715,12 +727,22 @@ class Probe:
         after_image, _, _, _ = pc_shots.shot(ctl, desk, hwnd)
         settings_after = pc_input_landing.SettingsView.read(after_image) if cursor is not None else None
         unexpected_account = settings_after is not None and settings_after.tab == pc_input_landing.ACCOUNT_TAB
+        landing = pc_input_landing.check(action, base["game"], settings_before, settings_after) if (
+            cursor is not None and not dry_run) else None
+        halt_reason = None
+        if unexpected_account:
+            halt_reason = "the game opened Settings > Account"
+            base["shot_withheld"] = "Settings > Account"
+        elif landing and landing["result"] == "missed" and landing["before_tab"] != landing["after_tab"]:
+            halt_reason = f"the {action} selected another Settings tab"
+        if halt_reason:
+            # Keep the halt even if the after-state read fails and the pending input needs manual resolution.
+            self.session.halted = halt_reason
+            self.session.save()
         shots = [before_png]
         if unexpected_account:
-            event["shot_withheld"] = "Settings > Account"
             if dry_run:
                 raise pc_shots.Stop("Settings > Account opened during the dry run")
-            self.session.halted = "the game opened Settings > Account"
         else:
             after_png = f"{attempt:03d}-after.png"
             pc_shots.save(after_image, self.out / after_png)
@@ -734,14 +756,11 @@ class Probe:
             reason = f"the state changed after the input: {', '.join(differ)}"
         verdict = (Verdict.VIOLATED if reason else Verdict.NOT_TAKEN if event.get("problem") else Verdict.DRY_RUN
                    if dry_run else Verdict.OK if changed else Verdict.NO_EFFECT)
-        if cursor is not None and reason is None and not dry_run and not event.get("problem"):
-            landing = pc_input_landing.check(action, base["game"], settings_before, settings_after)
+        if landing is not None and reason is None and not event.get("problem"):
             event["landing"] = landing
             verdict = D_LANDING_VERDICT[landing["result"]]
-            if unexpected_account:
-                verdict, reason = Verdict.MISSED, self.session.halted
-            elif verdict == Verdict.MISSED and action == "click":
-                reason = self.session.halted = "the click selected another Settings tab"
+            if halt_reason:
+                verdict, reason = Verdict.MISSED, halt_reason
             elif verdict == Verdict.OK and not base["cursor_moved_during"]:
                 verdict, reason = Verdict.REVIEW, "cursor motion was not observed during the input"
         if not dry_run:
@@ -789,6 +808,19 @@ class Probe:
             (x1, y1), (x2, y2) = client
             return ctl.swipe(x1, y1, x2, y2, ms)
         return ctl.click_key(ESC)
+
+    def _send_sampled(self, ctl, hwnd, aim, name, action, client, ms, cursor) -> bool:
+        # Use the controller's normal press guards and job handling. Start timing at the inner post,
+        # after the controller is ready and the probe has checked the target and the halt one last time.
+        def post():
+            self._recheck(hwnd, name, aim)
+            cursor.send_started = time.perf_counter()
+            if action == "click":
+                return ctl.inner.post_click(*client[0])
+            return ctl.inner.post_swipe(*client[0], *client[1], ms)
+
+        with ctl.pressing(*client[0], post) as sent:
+            return sent is not None and ctl.released(sent[1], sent[0])
 
 
 class OwnWindow:

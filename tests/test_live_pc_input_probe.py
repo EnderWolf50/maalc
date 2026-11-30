@@ -4,9 +4,13 @@ every call; no real window is looked at, opened or sent anything."""
 import json
 import sys
 import threading
+import time
+from contextlib import contextmanager
 from itertools import count
 from pathlib import Path
+from types import SimpleNamespace
 
+import cv2
 import numpy as np
 import pytest
 from PIL import Image
@@ -141,6 +145,8 @@ def test_condition_d_refuses_a_still_cursor_without_opening_a_window_or_counting
     assert code == 2 and "condition D is unavailable: the cursor is still" in said[-1]
     assert inputs(ctl) == [] and ("inactive",) not in ctl.calls and desk.opened == []
     assert ip.Session(tmp_path).summary()["used"] == 0
+    assert not (tmp_path / ip.STATE_FILE).exists() and list(tmp_path.glob("*.png")) == []
+    assert ("screencap",) not in ctl.calls
     assert evs[-1]["event"] == "refused"
     assert len(evs[-1]["cursor_samples"]) > 1
     assert all(s["xy"] == [500, 400] for s in evs[-1]["cursor_samples"])
@@ -237,7 +243,7 @@ def test_condition_d_keeps_the_other_window_state_checks(tmp_path, field, value)
 
 
 def settings_frame(tab):
-    path = Path(__file__).parent / "screens" / f"pc-input-settings-{tab.lower()}.png"
+    path = Path(__file__).parent / "screens" / "pc-input-probe" / f"pc-input-settings-{tab.lower()}.png"
     with Image.open(path) as image:
         return np.ascontiguousarray(np.asarray(image)[..., ::-1])
 
@@ -258,6 +264,81 @@ def test_condition_d_click_distinguishes_the_target_tab_from_a_neighbour(tmp_pat
     if verdict == "未落在目標":
         next_code, said, _, made, _ = run(tmp_path, desk=moving_desk(), condition="D")
         assert next_code == 2 and "the session is halted" in said[-1] and made == []
+
+
+def test_condition_d_can_verify_motion_during_a_14_ms_click(tmp_path):
+    frames = [settings_frame("General"), settings_frame("Graphics")]
+    desk = moving_desk()
+    ctl = Ctl(frames, on_click=lambda: time.sleep(0.014))
+    code, _, evs, _, _ = run(tmp_path, desk=desk, ctl=ctl, condition="D", points=((290, 306),))
+    assert code == 0 and evs[-1]["cursor_moved_during"] and evs[-1]["verdict"] == "ok"
+
+
+def test_condition_d_checks_for_a_halt_after_starting_the_sampler(tmp_path, monkeypatch):
+    class HaltingThread(threading.Thread):
+        def start(self):
+            (tmp_path / ip.HALT_FILE).write_text("operator stopped", encoding="utf-8")
+            super().start()
+
+    monkeypatch.setattr(ip, "threading", SimpleNamespace(Event=threading.Event, Thread=HaltingThread))
+    code, said, _, _, ctl = run(tmp_path, desk=moving_desk(), condition="D")
+    assert code == 2 and "operator stopped" in said[-1] and inputs(ctl) == []
+    assert ip.Session(tmp_path).pending is None and ip.Session(tmp_path).inputs == []
+
+
+def test_condition_d_interrupt_during_sampler_startup_sends_and_counts_nothing(tmp_path, monkeypatch):
+    class InterruptibleEvent(threading.Event):
+        def wait(self, timeout=None):
+            if timeout is None:
+                raise KeyboardInterrupt
+            return super().wait(timeout)
+
+    threads = []
+    stopped = threading.Event()
+    flags = iter((InterruptibleEvent(), stopped))
+
+    def worker(**kwargs):
+        thread = threading.Thread(**kwargs)
+        threads.append(thread)
+        return thread
+
+    monkeypatch.setattr(ip, "threading", SimpleNamespace(Event=lambda: next(flags), Thread=worker))
+    ctl = Ctl()
+    try:
+        with pytest.raises(KeyboardInterrupt):
+            run(tmp_path, desk=moving_desk(), ctl=ctl, condition="D")
+        assert inputs(ctl) == [] and all(not thread.is_alive() for thread in threads)
+        assert ip.Session(tmp_path).pending is None and ip.Session(tmp_path).inputs == []
+    finally:
+        stopped.set()
+        for thread in threads:
+            thread.join(timeout=1)
+
+
+def test_condition_d_cannot_pass_using_motion_only_in_controller_preflight(tmp_path, monkeypatch):
+    desk = Desk()
+    preflight = threading.Event()
+    positions = count(500)
+    pressing = pc.Controller.pressing
+
+    @contextmanager
+    def slow_preflight(controller, *args):
+        preflight.set()
+        # Deliberately longer than input dispatch; this is still before the controller posts the click.
+        time.sleep(0.080)
+        preflight.clear()
+        with pressing(controller, *args) as result:
+            yield result
+
+    def cursor_pos():
+        x = next(positions)
+        return (x if x < 511 or preflight.is_set() else 511, 400)
+
+    monkeypatch.setattr(pc.Controller, "pressing", slow_preflight)
+    desk.cursor_pos = cursor_pos
+    ctl = Ctl([settings_frame("General"), settings_frame("Graphics")], on_click=lambda: time.sleep(0.014))
+    code, _, evs, _, _ = run(tmp_path, desk=desk, ctl=ctl, condition="D", points=((290, 306),))
+    assert code == 5 and not evs[-1]["cursor_moved_during"]
 
 
 @pytest.mark.parametrize("after_tab, point", [("General", (290, 250)), (None, (290, 306))])
@@ -332,6 +413,67 @@ def test_condition_d_halts_without_saving_an_unexpected_account_shot(tmp_path):
     assert ip.Session(tmp_path).summary()["halted"]
     assert evs[-1]["shots"] == ["001-before.png"]
     assert [p.name for p in tmp_path.glob("*.png")] == ["001-before.png"]
+
+
+def test_condition_d_account_halt_survives_the_final_state_read_failing(tmp_path):
+    desk = moving_desk()
+    captures = count(1)
+
+    def during_capture():
+        if next(captures) == 2:
+            desk.probe_state = lambda hwnd: None
+
+    ctl = Ctl([settings_frame("General"), account_frame()], during=during_capture)
+    code, _, evs, _, _ = run(tmp_path, desk=desk, ctl=ctl, condition="D", points=((290, 306),))
+    assert code == 1 and evs[-1]["event"] == "stop"
+    assert [p.name for p in tmp_path.glob("*.png")] == ["001-before.png"]
+    assert ip.main(["resolve", "--out", str(tmp_path), "--note", "read stopped after the capture"]) == 0
+    assert "Account" in ip.Session(tmp_path).summary()["halted"]
+
+
+def test_condition_d_drag_selecting_a_different_tab_halts_the_session(tmp_path):
+    ctl = Ctl([settings_frame("General"), settings_frame("Graphics")])
+    code, _, evs, _, _ = run(tmp_path, desk=moving_desk(), ctl=ctl, condition="D", action="drag",
+                             points=((530, 394), (530, 334)), method="AnchoredTouch")
+    assert code == 4 and evs[-1]["verdict"] == "未落在目標"
+    assert ip.Session(tmp_path).summary()["halted"]
+
+
+@pytest.mark.parametrize("color_only", [False, True])
+def test_condition_d_drag_without_scrolling_but_with_changed_controls_needs_review(tmp_path, color_only):
+    before = settings_frame("General")
+    after = before.copy()
+    control = np.s_[251:257, 630:646]  # language control above the two scroll anchors
+    if color_only:
+        before[control] = (75, 75, 75)
+        after[control] = (92, 64, 90)
+        assert np.array_equal(cv2.cvtColor(before, cv2.COLOR_BGR2GRAY), cv2.cvtColor(after, cv2.COLOR_BGR2GRAY))
+    else:
+        after[control] = 225
+    code, _, evs, _, _ = run(tmp_path, desk=moving_desk(), ctl=Ctl([before, after]), condition="D", action="drag",
+                             points=((530, 394), (530, 334)), method="AnchoredTouch")
+    assert evs[-1]["landing"]["observed_dy"] == 0
+    assert code == 5 and evs[-1]["verdict"] == "需人工確認"
+
+
+def test_condition_d_never_sends_esc(tmp_path):
+    code, said, _, made, ctl = run(tmp_path, action="esc", condition="D", points=())
+    assert code == 2 and "clicks and drags only" in said[-1]
+    assert made == [] and inputs(ctl) == [] and not (tmp_path / ip.STATE_FILE).exists()
+
+
+def test_condition_d_pending_input_cannot_be_resolved_as_a_pass(tmp_path, capsys):
+    def interrupt_click():
+        raise KeyboardInterrupt
+
+    with pytest.raises(KeyboardInterrupt):
+        run(tmp_path, desk=moving_desk(), ctl=Ctl(on_click=interrupt_click), condition="D")
+    args = ["resolve", "--out", str(tmp_path), "--note", "observed the target"]
+    assert ip.main([*args, "--verdict", "ok"]) == 2
+    assert "no complete cursor and landing evidence" in capsys.readouterr().out
+    assert ip.Session(tmp_path).pending is not None
+    assert ip.main(args) == 0
+    assert ip.Session(tmp_path).inputs[0]["verdict"] == "中斷"
 
 
 @pytest.mark.parametrize("shift, verdict, code", [

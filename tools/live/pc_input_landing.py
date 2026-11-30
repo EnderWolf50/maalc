@@ -20,14 +20,13 @@ ANCHOR_HALF_HEIGHT = 18
 class SettingsView:
     grey: np.ndarray
     tab: int | None
+    panel: np.ndarray  # colour Settings controls, clear of the tabs and animated background
 
     @classmethod
     def read(cls, image):
-        grey = cv2.resize(cv2.cvtColor(image, cv2.COLOR_BGR2GRAY), GAME_SIZE, interpolation=cv2.INTER_AREA)
-        return cls(grey, selected_tab(grey))
-
-    def panel(self):
-        return self.grey[195:588, 375:1090]  # Settings controls, clear of the tabs and animated background
+        image = cv2.resize(image, GAME_SIZE, interpolation=cv2.INTER_AREA)
+        grey = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+        return cls(grey, selected_tab(grey), image[195:588, 375:1090])
 
 
 def tab_at(x, y) -> int | None:
@@ -93,18 +92,18 @@ def check(action, points, before: SettingsView, after: SettingsView) -> dict:
         if None not in (target, first, last):
             if first != last:
                 result = "landed" if last == target else "missed"
-            elif first != target and np.array_equal(before.panel(), after.panel()):
+            elif first != target and np.array_equal(before.panel, after.panel):
                 result = "unchanged"
+    elif None not in (first, last) and first != last:
+        result = "missed"
     elif first is not None and first == last:
         start, end = points
         expected = end[1] - start[1]
         shift = list_shift(before.grey, after.grey, start, end)
         evidence.update(expected_dy=expected, observed_dy=shift)
-        if shift is not None:
-            if shift == 0:
+        if shift == 0:
+            if np.array_equal(before.panel, after.panel):
                 result = "unchanged"
-            elif abs(shift - expected) <= max(8, abs(expected) * 0.25):
-                result = "landed"
-            else:
-                result = "missed"
+        elif shift is not None:
+            result = "landed" if abs(shift - expected) <= max(8, abs(expected) * 0.25) else "missed"
     return {"result": result, **evidence}
