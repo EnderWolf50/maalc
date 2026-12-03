@@ -5,6 +5,7 @@ test file run as a script (run_child), whose child() uses load, game_class and b
 """
 
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -235,7 +236,11 @@ def run_child(path, timeout=CHILD_TIMEOUT):
     if path not in CHILD_RUNS:
         try:
             # faulthandler: a crash inside MaaFramework leaves no Python traceback, only the threads' stacks it prints
-            run = run_script([sys.executable, "-X", "faulthandler", str(path)], timeout, cwd=ROOT)
+            # the environment runner/session.py starts the agent in: a log line with a sinner's name (Ryōshū) is no
+            # UnicodeEncodeError on a cp1252 pipe, which would end the action that logs it
+            env = {**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1"}
+            run = run_script([sys.executable, "-X", "faulthandler", str(path)], timeout, cwd=ROOT, env=env,
+                             encoding="utf-8", errors="replace")
             assert run.returncode == 0, f"exit {run.returncode}\nstdout ends: {run.stdout[-1500:]}\nstderr ends: {run.stderr[-8000:]}"
             out = json.loads(run.stdout.strip().splitlines()[-1])
             assert out["error"] is None, out["error"]

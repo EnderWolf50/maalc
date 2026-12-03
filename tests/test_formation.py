@@ -72,6 +72,15 @@ def test_each_card_is_checked_at_once_and_the_next_one_follows_the_count(context
     assert sum(clock) < 4.0  # the fixed waits alone were 1.5 + 1.0 + 3 * 1.2 s, plus a look at the count after each
 
 
+def test_a_pick_on_the_luxcavation_team_page_guards_that_page(context, monkeypatch):
+    # #1003: the Luxcavation team page has the formation page's cards; each tap checks it is still up, not the Formation node.
+    Game(monkeypatch)
+    homes = []
+    patch_all(monkeypatch, "page_guard", lambda context, home, image=None: homes.append(home) or actions.screen(context))
+    assert battle_actions.Formation.pick(context, ORDER, "LuxTeamSelect")
+    assert homes and set(homes) == {"LuxTeamSelect"}
+
+
 def test_a_card_tap_not_counted_within_a_second_is_tapped_again(context, monkeypatch):
     game = Game(monkeypatch, eaten=1)
     assert battle_actions.Formation.pick(context, ORDER)
@@ -202,7 +211,7 @@ def order_page(context, monkeypatch, plan, dead, min_alive, screen_alive, after_
     patch_all(monkeypatch, "dead_sinners", lambda image: set(dead))
     monkeypatch.setattr(run_start, "resolve_plan", lambda *a: plan)
     patch_all(monkeypatch, "order_marks", lambda context, image: {})
-    monkeypatch.setattr(battle_actions.Formation, "pick", staticmethod(lambda context, order: taps.append(("pick", order)) or False))
+    monkeypatch.setattr(battle_actions.Formation, "pick", staticmethod(lambda context, order, home="Formation": taps.append(("pick", order)) or False))
     test_actions.reads(context, {tuple(battle_actions.DETAILS_BUTTON): [("Details", (0, 0, 10, 10))]})
     result = battle_actions.Formation().run(context, None)
     return result, stops, taps, lines
