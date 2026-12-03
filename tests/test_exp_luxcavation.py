@@ -320,14 +320,13 @@ def child(task="ExpLuxcavation", scenarios=SCENARIOS, consecutive=CONSECUTIVE, s
         out[scenario] = {**result(tasker.post_task(task, override).wait().get(), game, actions),
                          "swipes": game.swipes, "drags": game.drags, "fights": game.fights, "presses": game.presses,
                          "restarts": [game.stops, game.starts],
-                         "options": said(actions, " options: "), "log": list(actions.LOG)}
+                         "options": said(actions, " options: ")}
     print(json.dumps(out))
 
 
 def test_exp_luxcavation_goes_home_first_enters_the_rightmost_open_stage_and_ends_home():
     out = run_child(__file__)
     o = out["drive"]
-    print("\n".join(o["log"]))  # shown when the test fails: where the task went
     assert o["succeeded"], o["nodes"]
     taps = o["clicks"]
     # GoHome first (the Window tab); the pass page's banner and Pass Missions tab, which opens on the Weekly tab: the
