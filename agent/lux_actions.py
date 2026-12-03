@@ -10,6 +10,7 @@ from maa.custom_action import CustomAction
 
 import luxcavation
 import pass_missions
+import run_start
 import task_options
 from actions import (RUN, TASK, TaskStart, box_centre, end_battle, finish, go_home, log, log_change, ocr_texts, param,
                      screen, seen, shows, stop, tap, tap_then, text, until)
@@ -56,13 +57,14 @@ class LuxStart(TaskStart):
         # lux: this task's battles (spec 03 section 15): mode, daily or count (#431); target, count's wins this run or the
         # day's in daily mode (luxcavation.DAILY); today, those won today as read (plan) and seen, what was read, for the
         # log; fights, the battles this run fights, None until planned; the battles won and the retries used, the last
-        # battle's result.
+        # battle's result; order, the team's deployment order, which the team page sets (LuxSelectTeam).
         mode = opts["mode"]
         target = opts["count"] if mode == "count" else luxcavation.DAILY[key]
         RUN.update(team=team, guard=team["guard_turns"],
                    lux={"name": name, "cost": cost, "mode": mode, "target": target, "today": None, "seen": None, "fights": None,
                         "retries": opts["retries"], "modules": None, "won": 0, "retried": 0, "result": None,
-                        "consecutive": opts["consecutive"], "size": 1})
+                        "consecutive": opts["consecutive"], "size": 1,
+                        "order": run_start.resolve_plan(settings, team, "deployment_order")})
         log(f"{name}: team {team['name']!r} (TEAMS #{team['game_team']}), {team['guard_turns']} guard turns, "
             + (f"mode count, {target} wins this run" if mode == "count" else "mode daily")
             + f", {opts['retries']} retries, consecutive {'on' if opts['consecutive'] else 'off'}")

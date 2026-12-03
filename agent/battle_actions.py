@@ -68,6 +68,25 @@ def order_marks(context, image):
 FORMATION_BACK = (98, 43)  # the formation page's back arrow, top left
 
 
+def card_view(context, image):
+    """The page in its card view: `image` when it shows one, else a screenshot once the details view (skills, E.G.O),
+    which hides the order marks, is folded by its »."""
+    if has(text(context, image, DETAILS_BUTTON), "Details"):
+        return image
+    tap_shown(context, 826, 125, lambda im: has(text(context, im, DETAILS_BUTTON), "Details"), timeout=1.5)
+    return screen(context)
+
+
+def deploy(context, image, order, home):
+    """The cards on `image` (card_view) set to the deployment order `order` on the page of the node `home`: left as they
+    are when their order marks show it already, else picked again (Formation.pick). False: the pick was handed to
+    recovery."""
+    if battle.formation_matches(order_marks(context, image), order):
+        log(f"formation as planned: {', '.join(order)}")
+        return True
+    return Formation.pick(context, order, home)
+
+
 @AgentServer.custom_action("Formation")
 class Formation(CustomAction):
     """Re-pick the deployment order, skipping the dead, then Chain To Battle! (spec 03 section 3).
@@ -85,10 +104,7 @@ class Formation(CustomAction):
             return True  # page fading in or out: let MirrorHub look again
         alive, need = count[1], run["team"]["min_alive"]
         RUN["alive"] = alive  # the shop's heal reads it (spec 03 section 13)
-        if not has(text(context, image, DETAILS_BUTTON), "Details"):
-            # its » folds the details view (skills, E.G.O), which hides the order marks
-            tap_shown(context, 826, 125, lambda im: has(text(context, im, DETAILS_BUTTON), "Details"), timeout=1.5)
-            image = screen(context)
+        image = card_view(context, image)
         dead = dead_sinners(image)
         if len(dead) != 12 - alive:
             # The grey cards say who is dead, which the order needs; they decide (#616).
@@ -109,9 +125,7 @@ class Formation(CustomAction):
         if not order:  # a short order (sinners left out) with all its sinners dead
             return stop(context, Reason(f"no sinner in team {run['team']['name']!r}'s deployment order is alive", "NoSinnerAlive",
                                         team=run["team"]["id"]))
-        if battle.formation_matches(order_marks(context, image), order):
-            log(f"formation as planned, {alive} alive")
-        elif not self.pick(context, order):
+        if not deploy(context, image, order, "Formation"):
             return True  # pick() handed it to recovery
         for _ in range(3):
             page_guard(context, "Formation")
@@ -121,8 +135,9 @@ class Formation(CustomAction):
         return stuck("Chain To Battle! did nothing")
 
     @staticmethod
-    def pick(context, order):
-        """Clear Selection, then tap the order card by card, each tap checked by the count going up by one (#253).
+    def pick(context, order, home="Formation"):
+        """Clear Selection, then tap the order card by card, each tap checked by the count going up by one (#253). home:
+        the node of the page for page_guard (Formation, LuxTeamSelect).
 
         Every tap is followed at once by until()'s looks at the count. A card whose count was read but is not n after
         PICK_RETAP s is tapped again. A second tap on a card that took the first one picks it off, so after a repeated
@@ -150,7 +165,7 @@ class Formation(CustomAction):
 
         start, retaps, first_wait = time.monotonic(), 0, PICK_RETAP
         for _ in range(3):
-            page_guard(context, "Formation")
+            page_guard(context, home)
             image = tap_then(context, *CLEAR_SELECTION, cleared, timeout=1.5)
             if image is not None and dialog[0]:
                 image = tap_then(context, *RESET_CONFIRM, count_is(0), timeout=3)
@@ -162,7 +177,7 @@ class Formation(CustomAction):
         for n, sinner in enumerate(order, 1):
             picked, misses = False, 0  # taps (3 at most) after which the count was not n, 2 of them end the pick
             for attempt in range(3):
-                page_guard(context, "Formation")
+                page_guard(context, home)
                 seen = []
                 done = count_is(n, seen)
                 wait = first_wait if attempt == 0 else PICK_SETTLE  # a repeat has nothing to gain by hurrying

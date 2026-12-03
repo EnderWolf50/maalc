@@ -18,6 +18,7 @@ import recovery
 import run_start
 import settlement
 import task_options
+from battle_actions import card_view, deploy
 from actions import (GET_CONFIRM, GET_TITLE, POPUPS, ROOT, RUN, STUCK, TASK, TO_BATTLE, back, box_centre, current_run,
                      data, dismissed_due, finish, flag_hit, get_plate, grid_moved, hands_back, keep_dismissed,
                      keep_floor_capture, log, note_got, number, ocr, on_page, option, options, page_guard,
@@ -245,7 +246,8 @@ class SelectTeam(CustomAction):
 @AgentServer.custom_action("LuxSelectTeam")
 class LuxSelectTeam(CustomAction):
     """A Luxcavation hub's team page (#366, shared by the EXP and Thread hubs): the mirror's page, with To Battle! where
-    it has Confirm. Pick RUN["team"]'s in-game slot once, then press To Battle! until the page goes. The task's Enter
+    it has Confirm. Pick RUN["team"]'s in-game slot and set its cards to the team's deployment order (battle_actions.deploy:
+    the slot may hold no sinner, or another order) once, then press To Battle! until the page goes. The task's Enter
     action drops RUN["team_picked"] when it enters a stage: each battle picks again."""
 
     @hands_back
@@ -254,8 +256,13 @@ class LuxSelectTeam(CustomAction):
         if not RUN.get("team_picked"):
             if pick_team_slot(context, n, "LuxTeamSelect") is None:
                 return stop(context, f"Luxcavation: could not select TEAMS #{n}")
-            RUN["team_picked"] = True
             log(f"Luxcavation: TEAMS #{n}")
+            image = still(context)
+            if image is None:
+                return True  # the slot's cards still coming in: the hub looks again
+            if not deploy(context, card_view(context, image), RUN["lux"]["order"], "LuxTeamSelect"):
+                return True  # pick() handed it to recovery
+            RUN["team_picked"] = True
         # A dialog over the page reads through it: the page staying is for the hub's watchdog to judge.
         if tap_then(context, *TO_BATTLE, lambda im: not seen(context, im, "LuxTeamSelect"), timeout=4) is None:
             log("Luxcavation: To Battle! pressed, the team page stays")
