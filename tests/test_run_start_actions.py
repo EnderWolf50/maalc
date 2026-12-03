@@ -224,6 +224,7 @@ def team_list(context, monkeypatch, first, title, blank=0):
     context.tasker.controller.post_click.side_effect = click
     # The Luxcavation page's cards already show the team's order: nothing to pick there.
     actions.RUN["lux"] = {"order": ["Yi Sang"]}
+    patch_all(monkeypatch, "participants", lambda context, image: (1, 12))
     patch_all(monkeypatch, "card_view", lambda context, image: image)
     patch_all(monkeypatch, "order_marks", lambda context, image: {"Yi Sang": 1})
     return state
@@ -309,6 +310,14 @@ def test_a_luxcavation_team_page_already_in_the_teams_order_is_left_as_it_is(con
     picks = lux_team_page(context, monkeypatch, {"Ryōshū": 1, "Yi Sang": 2, "Faust": 3})
     assert run_start_actions.LuxSelectTeam().run(context, argv())
     assert picks == [] and taps(context) == [actions.TO_BATTLE]
+
+
+def test_a_luxcavation_team_page_whose_count_does_not_read_yet_is_left_for_the_hub(context, clock, monkeypatch):
+    # The title reads TEAMS #N a moment before the slot's cards are in: no order is read off the last slot's cards.
+    picks = lux_team_page(context, monkeypatch, {})
+    patch_all(monkeypatch, "participants", lambda context, image: None)
+    assert run_start_actions.LuxSelectTeam().run(context, argv())
+    assert picks == [] and actions.TO_BATTLE not in taps(context) and not actions.RUN.get("team_picked")
 
 
 def test_a_luxcavation_pick_handed_to_recovery_presses_no_to_battle_and_picks_again_next_time(context, clock, monkeypatch):

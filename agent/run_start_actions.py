@@ -18,7 +18,7 @@ import recovery
 import run_start
 import settlement
 import task_options
-from battle_actions import card_view, deploy
+from battle_actions import card_view, deploy, participants
 from actions import (GET_CONFIRM, GET_TITLE, POPUPS, ROOT, RUN, STUCK, TASK, TO_BATTLE, back, box_centre, current_run,
                      data, dismissed_due, finish, flag_hit, get_plate, grid_moved, hands_back, keep_dismissed,
                      keep_floor_capture, log, note_got, number, ocr, on_page, option, options, page_guard,
@@ -258,7 +258,7 @@ class LuxSelectTeam(CustomAction):
                 return stop(context, f"Luxcavation: could not select TEAMS #{n}")
             log(f"Luxcavation: TEAMS #{n}")
             image = still(context)
-            if image is None:
+            if image is None or not participants(context, image):
                 return True  # the slot's cards still coming in: the hub looks again
             if not deploy(context, card_view(context, image), RUN["lux"]["order"], "LuxTeamSelect"):
                 return True  # pick() handed it to recovery

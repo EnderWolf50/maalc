@@ -361,7 +361,7 @@ GUI 的「試煉分數覆寫」分頁用表格編輯，存在設定檔，疊加�
 
 ## 12. 日常的任務選項（`luxcavation`、`charge_enkephalin`）
 
-經驗本（任務 `ExpLuxcavation`，`luxcavation.exp`）、紐本（`ThreadLuxcavation`，`luxcavation.thread`，#368）與狂氣換腦啡肽（`ChargeEnkephalin`，`charge_enkephalin`，#373）怎麼跑，鍵名與預設值照版本 20（#813，[ADR 0015](../adr/0015-settings-window-runs-the-tasks.md)）。讀法同第 5 節：入口動作（`LuxStart`、`ChargeStart`）在點任何東西之前讀一次，記一行 `options: ...`。要跑哪些日常、依什麼順序，由任務清單決定（第 14 節，[ADR 0010](../adr/0010-one-pi-task-per-daily.md)）。設定視窗的「執行」分頁在任務清單點那個任務，右邊顯示它的選項；隊伍的下拉選單直接列出設定檔裡的隊伍，新增或改名立刻看得到，選的隊伍已經刪掉時顯示「已刪除的隊伍」與任務會停下的提醒（#814）。（#362、#366）
+經驗本（任務 `ExpLuxcavation`，`luxcavation.exp`）、紐本（`ThreadLuxcavation`，`luxcavation.thread`，#368）與狂氣換腦啡肽（`ChargeEnkephalin`，`charge_enkephalin`，#373）怎麼跑，鍵名與預設值照版本 20（#813，[ADR 0015](../adr/0015-settings-window-runs-the-tasks.md)）。讀法同第 5 節：入口動作（`LuxStart`、`ChargeStart`）在點任何東西之前讀一次，記一行 `options: ...`。經驗本與紐本另外讀所選隊伍的出戰順序（`deployment_order`），選隊頁照它排卡片（#1003）。要跑哪些日常、依什麼順序，由任務清單決定（第 14 節，[ADR 0010](../adr/0010-one-pi-task-per-daily.md)）。設定視窗的「執行」分頁在任務清單點那個任務，右邊顯示它的選項；隊伍的下拉選單直接列出設定檔裡的隊伍，新增或改名立刻看得到，選的隊伍已經刪掉時顯示「已刪除的隊伍」與任務會停下的提醒（#814）。（#362、#366）
 
 提示與頁面上的提醒（第 14 節的規則，#879）：經驗本與紐本打哪一關、兩種模式怎麼打，是「模式」的滑鼠提示；場數（只在每日模式時，那時欄位是灰的）、隊伍、連戰、戰敗重打怎麼運作，是各自的提示。頁面上只留連戰的「一場 ×N 算 N 場，也花 N 倍的腦啡肽模組。」，以及還沒選隊伍時的警示「沒選隊伍時，任務一開始就停下。」（選了已刪掉的隊伍時是上面那句提醒）。狂氣換腦啡肽的頁面上提醒會花 Lunacy 與價格怎麼漲，整段說明是次數欄位的提示。
 
