@@ -30,6 +30,8 @@ ENTERS = {"exp": (1000, 455, 240, 50), "locked": (660, 455, 240, 50),  # stage 9
           "stage10": (1000, 455, 240, 50)}  # stage 10's, the rightmost (#886)
 TEAM_ROW = (75, 365, 110, 36)  # the TEAMS #3 row of the team page's list (LuxTeamSelect.png), lit and on the title
 TO_BATTLE = (1070, 560, 150, 55)
+# The order marks 1-10 on the cards of LuxTeamSelect.png and LuxTeamSelectChain.png, read by the task's OCR as live.
+TEAM_ORDER = ["Ryōshū", "Yi Sang", "Faust", "Hong Lu", "Rodion", "Ishmael", "Outis", "Heathcliff", "Sinclair", "Don Quixote"]
 RESULT_CONFIRM = (1045, 540, 165, 60)  # the results page's Confirm (live 2026-10-27: (1125, 570))
 # The bot's taps on To Battle! and on the results page's Confirm: each lies inside the other's box, so they are counted
 # by the point.
@@ -113,6 +115,7 @@ def child(task="ExpLuxcavation", scenarios=SCENARIOS, consecutive=CONSECUTIVE, s
     (actions.ROOT / "config").mkdir()
     settings = json.loads((ROOT / "tests" / "settings_cases.json").read_text(encoding="utf-8"))["valid"]
     settings["teams"][1]["game_team"] = 3  # the row LuxTeamSelect.png has lit
+    settings["teams"][1]["deployment_order"] = {"custom": TEAM_ORDER}  # its cards' order: no pick on the still screenshot
 
     class Game(game_class()):
         """The screen the game shows and what a tap or the back key does there."""

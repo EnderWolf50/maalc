@@ -16,6 +16,7 @@ if __name__ == "__main__":
     _, floor_resource = load()
 
 import actions
+import battle_actions
 import run_start_actions
 import gifts
 import recovery
@@ -221,6 +222,10 @@ def team_list(context, monkeypatch, first, title, blank=0):
     patch_all(monkeypatch, "ocr", ocr)
     patch_all(monkeypatch, "scroll", scroll)
     context.tasker.controller.post_click.side_effect = click
+    # The Luxcavation page's cards already show the team's order: nothing to pick there.
+    actions.RUN["lux"] = {"order": ["Yi Sang"]}
+    patch_all(monkeypatch, "card_view", lambda context, image: image)
+    patch_all(monkeypatch, "order_marks", lambda context, image: {"Yi Sang": 1})
     return state
 
 
@@ -268,6 +273,50 @@ def test_a_team_list_that_reads_no_row_is_dragged_to_its_top_first(context, cloc
     top = max(i for i, d in enumerate(drags) if d > 0)
     assert all(d > 0 for d in drags[:top + 1]) and all(d < 0 for d in drags[top + 1:])  # all the way up, then down
     assert len(drags) <= 6
+
+
+LUX_ORDER = ["Ryōshū", "Yi Sang", "Faust"]
+
+
+def lux_team_page(context, monkeypatch, marks, picked=True):
+    """The Luxcavation team page, TEAMS #3 on its title, its cards showing the order marks `marks`; the team's deployment
+    order LUX_ORDER. Returns the picks made [(order, home)], each a success unless `picked` is False."""
+    team_list(context, monkeypatch, first=1, title=3)
+    actions.RUN.update(team={"game_team": 3}, lux={"order": LUX_ORDER})
+    patch_all(monkeypatch, "order_marks", lambda context, image: marks)
+    picks = []
+    monkeypatch.setattr(battle_actions.Formation, "pick",
+                        staticmethod(lambda context, order, home="Formation": picks.append((order, home)) or picked))
+    return picks
+
+
+def test_a_luxcavation_team_page_with_no_sinner_deployed_picks_the_teams_order_before_to_battle(context, clock, monkeypatch):
+    # Live 2026-12-04: TEAMS #2 had no sinner deployed (0/12); each To Battle! brought up "You haven't Deployed any
+    # Sinners." again, and the task never started a battle.
+    picks = lux_team_page(context, monkeypatch, {})
+    assert run_start_actions.LuxSelectTeam().run(context, argv())
+    assert picks == [(LUX_ORDER, "LuxTeamSelect")]
+    assert taps(context)[-1] == actions.TO_BATTLE
+
+
+def test_a_luxcavation_team_page_in_another_order_is_picked_again(context, clock, monkeypatch):
+    picks = lux_team_page(context, monkeypatch, {"Yi Sang": 1, "Ryōshū": 2, "Faust": 3})
+    assert run_start_actions.LuxSelectTeam().run(context, argv())
+    assert picks == [(LUX_ORDER, "LuxTeamSelect")]
+
+
+def test_a_luxcavation_team_page_already_in_the_teams_order_is_left_as_it_is(context, clock, monkeypatch):
+    picks = lux_team_page(context, monkeypatch, {"Ryōshū": 1, "Yi Sang": 2, "Faust": 3})
+    assert run_start_actions.LuxSelectTeam().run(context, argv())
+    assert picks == [] and taps(context) == [actions.TO_BATTLE]
+
+
+def test_a_luxcavation_pick_handed_to_recovery_presses_no_to_battle_and_picks_again_next_time(context, clock, monkeypatch):
+    picks = lux_team_page(context, monkeypatch, {}, picked=False)
+    assert run_start_actions.LuxSelectTeam().run(context, argv())
+    assert actions.TO_BATTLE not in taps(context)
+    run_start_actions.LuxSelectTeam().run(context, argv())
+    assert len(picks) == 2
 
 
 def test_select_team_makes_a_plan_for_an_abandoned_empty_run_instead_of_backing_out(context, clock, monkeypatch):

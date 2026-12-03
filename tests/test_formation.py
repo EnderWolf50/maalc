@@ -202,7 +202,7 @@ def order_page(context, monkeypatch, plan, dead, min_alive, screen_alive, after_
     patch_all(monkeypatch, "dead_sinners", lambda image: set(dead))
     monkeypatch.setattr(run_start, "resolve_plan", lambda *a: plan)
     patch_all(monkeypatch, "order_marks", lambda context, image: {})
-    monkeypatch.setattr(battle_actions.Formation, "pick", staticmethod(lambda context, order: taps.append(("pick", order)) or False))
+    monkeypatch.setattr(battle_actions.Formation, "pick", staticmethod(lambda context, order, home="Formation": taps.append(("pick", order)) or False))
     test_actions.reads(context, {tuple(battle_actions.DETAILS_BUTTON): [("Details", (0, 0, 10, 10))]})
     result = battle_actions.Formation().run(context, None)
     return result, stops, taps, lines
