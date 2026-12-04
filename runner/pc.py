@@ -90,9 +90,9 @@ RELEASE_LIMIT = 5.0  # s the run's end waits on the release of a touch the bot l
 # GetLastInputInfo); one wait over IDLE_GIVE_UP s holds PcUserActive. 1 s: #943's condition D live retest (2026-12-04)
 # found WindowPos clicks do not land while the cursor moves (0 of 7: no tab selected, nothing else hit) and drags keep
 # their direction, so a press only needs the mouse still at that moment, and 1 s without input says so (a moving mouse
-# reports input many times a second); a click the user's motion spoils lands on nothing and the bot's recovery taps
-# again. The user found 5 s too long. 10 min is well under a floor's 45 (agent/recovery.py FLOOR_LIMIT). IDLE_STEP: s at most between two looks while it waits, so
-# the runner's stop ends a wait within it, well inside its STOP_LIMIT
+# reports input many times a second, inferred); a click the user's motion spoils lands on nothing and the bot's
+# recovery taps again. The user found 5 s too long. 10 min is well under a floor's 45 (agent/recovery.py FLOOR_LIMIT).
+# IDLE_STEP: s at most between two looks while it waits, so the runner's stop ends a wait within it, well inside its STOP_LIMIT
 IDLE_BEFORE, IDLE_GIVE_UP, IDLE_STEP = 1.0, 600.0, 0.5
 # (GetTickCount, LASTINPUTINFO.dwTime) of a desk where no input came: the last one 2^31 - 1 ms (24.8 days) back, the
 # farthest a 32-bit tick difference reads as before (idle_seconds); off Windows, and a test's fake desk
