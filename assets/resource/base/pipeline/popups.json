@@ -275,6 +275,7 @@
                 "UpdateDialog",
                 "UserAgreement",
                 "DownloadDialog",
+                "ManagerLevelUp",
                 "Downloading",
                 "Loading"
             ],
@@ -283,6 +284,35 @@
         "pre_delay": 0,
         "post_delay": 0,
         "timeout": 0
+    },
+    // "Manager Level Increased!" (live 2026-12-14, EXP Luxcavation, tests/screens/ManagerLevelUp.png): after a battle's
+    // results page is confirmed, `LV 70 > LV 71`, the Enkephalin capacity and one parchment Confirm, over the results page,
+    // whose own dark Confirm still shows at the right. PopupButton misses it: this dialog is taller, its Confirm at
+    // y 524-560 where PopupButton's rois (parchment template 456-540, text 430-520) stop short, so the hub knew no screen and stopped
+    // the task after 60 s. The title is the sign (no other screen has it); the tap is this Confirm's word, looked for from y 470 in case a
+    // level without the capacity lines draws the dialog shorter (not seen). In ServerPopups,
+    // so every hub that lists it (the mirror's results too) answers it, ahead of PopupButton. Its 1.5 s stay (#258): the
+    // popup fades into the page the Confirm leads to, and no live log times that against a shorter look.
+    "ManagerLevelUp": {
+        "recognition": "And",
+        "all_of": [
+            {
+                "recognition": "OCR",
+                "sub_name": "ManagerLevelUpTitle",
+                "roi": [380, 315, 520, 65],
+                "expected": "(?i)manager level increased"
+            },
+            {
+                "recognition": "OCR",
+                "sub_name": "ManagerLevelUpConfirm",
+                "roi": [540, 470, 200, 100],
+                "expected": "Confirm$"
+            }
+        ],
+        "box_index": 1,
+        "action": "Custom",
+        "custom_action": "DismissShot",
+        "post_delay": 1500
     },
     // A popup with one button in the middle (a server or network error on the title, an acknowledgement over a
     // page): nothing to decide, press it (#86, #85). Two-button dialogs keep their buttons apart, so a Cancel /

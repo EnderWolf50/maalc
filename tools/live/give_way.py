@@ -69,7 +69,7 @@ SCREENS = (*OVER_MAP, *SAFE, HOME)
 # The wait for the main window: the dialogs and the server's popups before the notice window, so no Back key answers one.
 EXPIRED, NOTICE = "PreviousSessionExpired", "Notices"
 SERVER_POPUPS = ("Connecting", "RetryPopup", "MaintenanceNotice", "ClientOutdated", "DeviceRooted", "UpdateDialog",
-                 "UserAgreement", "DownloadDialog", "Downloading", "Loading")  # popups.json's ServerPopups, and Connecting
+                 "UserAgreement", "DownloadDialog", "ManagerLevelUp", "Downloading", "Loading")  # popups.json's ServerPopups, and Connecting
 DIALOG = "DialogButton"
 HOME_SCREENS = (EXPIRED, *OVER_MAP, *SERVER_POPUPS, *SAFE, DIALOG, NOTICE, HOME)
 HOME_NODES = {

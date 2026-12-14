@@ -32,10 +32,15 @@ PICKS = {("HubText", "FormationNoSinners.png"): "PopupButton", ("HomeText", "For
          # #851: the Adversity page of floors 11-15 (synthetic until #855), by its title
          ("HubText", "AdversityPage.synthetic.png"): "AdversityPage",
          # #850: the Hidden Battle window (synthetic, the game's text) over the floor-5 map
-         ("HubText", "HiddenBattleOverMap.synthetic.png"): "HiddenBattle"}
+         ("HubText", "HiddenBattleOverMap.synthetic.png"): "HiddenBattle",
+         # #85: "Manager Level Increased!" over a results page (live 2026-12-14, EXP Luxcavation): its Confirm sits lower than
+         # PopupButton's roi, and the results page's own Confirm shows behind it
+         ("ExpText", "ManagerLevelUp.png"): "ManagerLevelUp", ("HomeText", "ManagerLevelUp.png"): "ManagerLevelUp",
+         ("HubText", "ManagerLevelUp.png"): "ManagerLevelUp"}
 # (hub text node, capture) -> a node whose recognition box (the part of the screen it acts on) is read too
 BOXES = {("HubText", "PreviousSessionExpired.png"): "PreviousSessionExpired",
-         ("HubText", "HiddenBattleOverMap.synthetic.png"): "HiddenBattle"}
+         ("HubText", "HiddenBattleOverMap.synthetic.png"): "HiddenBattle",
+         ("ExpText", "ManagerLevelUp.png"): "ManagerLevelUp"}
 
 
 def child():
@@ -134,6 +139,15 @@ def test_the_hidden_battle_window_is_answered_before_the_map_and_tapped_on_skip(
     assert picked["HubText HiddenBattleOverMap.synthetic.png"][0] == "HiddenBattle"
     skip, enter = (459, 456, 161, 35), (641, 456, 160, 35)  # the two buttons' frames on the fixture
     tapped_on(picked["HubText HiddenBattleOverMap.synthetic.png box"], skip, enter)
+
+
+def test_the_manager_level_up_popup_is_tapped_on_its_own_confirm_not_the_results_pages(picked):
+    """#85: the first entry picked in the Luxcavation, the home and the mirror hubs; the tap is the popup's parchment Confirm
+    at the middle, not the results page's dark Confirm at the bottom right."""
+    for hub in ("ExpText", "HomeText", "HubText"):
+        assert picked[f"{hub} ManagerLevelUp.png"][0] == "ManagerLevelUp"
+    popup, results = (483, 524, 315, 36), (1047, 540, 160, 60)  # the two buttons' frames on the capture
+    tapped_on(picked["ExpText ManagerLevelUp.png box"], popup, results)
 
 
 if __name__ == "__main__":

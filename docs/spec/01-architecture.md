@@ -47,13 +47,14 @@
 | 設定選單（`SettingsMenu`） | 按 Return，不按 Quit Game | #85 |
 | 每週重置通知 | 關閉（2026-11-12 的重置沒有跳出，待截圖確認） | #8、#14 |
 | 舊局過期對話框（`PreviousSessionExpired`，入口頁；標題 `Notifs`、內文 `The previous session has expired.`） | 按 Confirm，再由 `Settle` 處理跳出的 Exploration Reward；Confirm 之後的畫面尚未實機驗證 | #85 |
+| 經理升級彈窗（`ManagerLevelUp`，`Manager Level Increased!`；列在 `ServerPopups`，各 hub 都先答它） | 按它自己的 Confirm；不是結算頁的 Confirm（[02-screens.md](02-screens.md)） | #85 |
 | 無限鏡牢彈窗 | 第 5 層後、第 10 層後的提示各一個節點，依目標層數按 Confirm 或 Cancel：只有目標超過那一層才 Confirm（[02-screens.md](02-screens.md)） | #8、#17、#434 |
-| 升級彈窗 | 關閉 | #16 |
+| 其他升級彈窗 | 關閉 | #16 |
 | 維護公告 | 直接停止 | #14 |
 | 標題畫面的資料下載對話框 | 按 Confirm，等下載完（卡住偵測暫停） | #86 |
 | 單鈕彈窗（後備） | 畫面中央只有一個 Close／Confirm／OK 的彈窗，按它；有兩個按鈕的問句不按 | #85、#86 |
 
-現狀（#85）：自己跳出的教學（`i` 打開的說明頁已做，自己跳出的還沒截到）、每週重置通知、升級彈窗（`Pass Level Up` 以外）還沒有專用節點，沒有截圖；`Recover` 在 `MirrorHub` 認不出畫面逾時時把畫面存到 `logs/unknown/`，下次遇到就有截圖可補。無限鏡牢的兩個彈窗（依目標層數 Confirm 或 Cancel，#434）已做，素材是遊戲說明頁裡的彈窗圖與用它合成的圖；第 5 層後的提示已換成實機截圖（#852），第 10 層後的由 #854 補。
+現狀（#85）：自己跳出的教學（`i` 打開的說明頁已做，自己跳出的還沒截到）、每週重置通知、其他升級彈窗（`Pass Level Up`、`Manager Level Increased!` 以外）還沒有專用節點，沒有截圖；`Recover` 在 `MirrorHub` 認不出畫面逾時時把畫面存到 `logs/unknown/`，下次遇到就有截圖可補。無限鏡牢的兩個彈窗（依目標層數 Confirm 或 Cancel，#434）已做，素材是遊戲說明頁裡的彈窗圖與用它合成的圖；第 5 層後的提示已換成實機截圖（#852），第 10 層後的由 #854 補。
 
 ## 導航到鏡牢入口頁
 
