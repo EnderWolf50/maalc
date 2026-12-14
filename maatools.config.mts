@@ -192,6 +192,10 @@ const screens: [image: string, hits: string[]][] = [
   ['LuxResultVictory.png', ['LuxResult', 'LuxWon', 'RunVictory']],
   ['LuxResultThread.png', ['LuxResult', 'LuxWon', 'RunVictory']],
   ['LuxResultDefeat.png', ['LuxResult', 'LuxLost', 'DefeatScreen']],
+  // Live 2026-12-14 (#85): "Manager Level Increased!" over the results page, whose Confirm shows behind it. LuxResult's
+  // Clear Rewards and Module Cost are hidden by the popup, the Victory beside it reads through; PopupButton's rois stop above
+  // its Confirm.
+  ['ManagerLevelUp.png', ['ManagerLevelUp', 'LuxWon', 'RunVictory']],
   ['LevelWarning.png', ['LevelWarning', 'TeamSelect', 'BackArrow']],
   ['StarlightPage.png', ['StarlightPage']],
   ['StarlightConfirm.png', ['StarlightConfirm', 'StarlightPage']],
