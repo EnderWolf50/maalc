@@ -52,7 +52,7 @@ SCREENS = {
     "DownloadDialog": ("accept", "a data download dialog"),
     "UserAgreement": ("accept", "the User Agreement"),
     "ClientOutdated": ("stop", "the game client is out of date: `tools/live/device.py update` updates it from the Play "
-                               "Store (the daily task does, the user 2026-12-14; elsewhere the user's call)"),
+                               "Store (the daily task may since the user's OK of 2026-12-14; elsewhere the user's call)"),
     "ResumeDialog": ("stop", "the Resume dialog of a paused Mirror Dungeon run; forfeiting or continuing it is the user's call"),
     "MirrorEntryPaused": ("stop", "the entry page of a resumable Mirror Dungeon run; forfeiting or continuing it is the user's call"),
     "HomeReached": ("ok", "the main screen"),

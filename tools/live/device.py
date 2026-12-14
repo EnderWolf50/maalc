@@ -30,10 +30,11 @@ for now: it runs beside the bot, whose own ticket holds the lane, so its ticket 
 **update** opens the app's Play Store page and taps its Update button, found by name in a `uiautomator dump` of the page,
 then waits until the package's `lastUpdateTime` (`dumpsys package`) changes: `updated <old> -> <new>`, exit 0. A page that
 shows the Play button and no Update is `up to date: <version>`, exit 0. It dismisses the Play Pass offer and a `Can't
-install` dialog, which the first tap of 2026-12-14 got and the second did not (it then taps Update again, at most
-UPDATE_TRIES times), and never taps another button (Uninstall). Anything else, or no new version in --timeout s, is a
-`stop` with why, exit 1. The user allowed the daily task to update the game this way on 2026-12-14; the client the
-bot plays stays the one installed until then. The PC client is Steam's: refused there.
+install` dialog, which the first tap of 2026-12-14 got and the second did not (it then taps Update again; the
+UPDATE_TRIES-th such dialog is a stop), taps Update again when the button is still there UPDATE_RETAP s after a tap,
+and taps nothing else (never Uninstall). A package state it cannot read is no update. Anything else, or no new version
+in --timeout s, is a `stop` with why, exit 1, the Play Store left with the home key. The user allowed the daily task to
+update the game this way on 2026-12-14. The PC client is Steam's: refused there.
 
 **freeze** waits for a line of the bot's run.log matching `--fire` (after one matching `--arm`, when given),
 suspends every process under `--pid` (the `bot.py run` pid the detach printed) except an adb server (below), then runs the commands written
@@ -59,6 +60,7 @@ import datetime
 import re
 import sys
 import time
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import numpy as np
@@ -73,8 +75,8 @@ DEVICES = ("emulator", "pc")  # --device: the MuMu instance at --port, or the PC
 NO_START = "starting and stopping the game is off for the PC client until #948"
 NO_FREEZE = ("a freeze runs beside the bot, and on the PC window the bot's own ticket holds the emulator lane, so the "
              "freeze's would wait until the bot ended: not supported on the PC window yet")
-# why a command cannot act on the PC window, by its name
 NO_UPDATE = "Steam updates the PC client, not the Play Store"
+# why a command cannot act on the PC window, by its name
 PC_REFUSED = {"start": NO_START, "restart": NO_START, "freeze": NO_FREEZE, "update": NO_UPDATE}
 
 
@@ -398,9 +400,10 @@ STORE = "com.android.vending"
 # the Play Store page's buttons by name, in the two languages its Play Store has shown (zh-TW on 2026-12-14)
 UPDATE_LABELS = ("更新", "Update")
 PLAY_LABELS = ("開始玩", "開啟", "Play", "Open")  # an app that is up to date
-DISMISS_LABELS = ("我知道了", "Got it", "OK", "暫時不要", "No thanks", "Not now")  # an error dialog, the Play Pass offer
+ERROR_BUTTONS = ("我知道了", "Got it")  # the Can't install dialog's, tapped only while that dialog shows
+OFFER_BUTTONS = ("暫時不要", "No thanks", "Not now")  # the Play Pass offer's
 FAILED_PREFIXES = ("無法安裝", "Can't install", "Can\u2019t install")
-UPDATE_TRIES = 3  # taps of Update that may end in a Can't install dialog before the update stops
+UPDATE_TRIES = 3  # Can't install dialogs before the update stops
 UPDATE_POLL = 5.0  # s between two looks at the page and the package
 UPDATE_RETAP = 30.0  # s after a tap of Update before an Update button still shown counts as a tap that did nothing
 UI_DUMP = "/sdcard/maalc-ui.xml"
@@ -420,8 +423,6 @@ def package_state(shell, package: str) -> tuple[str | None, str | None]:
 def ui_nodes(shell) -> list[tuple[str, tuple[int, int]]]:
     """(label, centre) of each node of the screen's `uiautomator dump` with a text or description, in device pixels
     (`input tap`'s); empty when the dump fails, as it does while the screen animates."""
-    import xml.etree.ElementTree as ET
-
     if "dumped" not in (shell(f"uiautomator dump {UI_DUMP}") or ""):
         return []
     try:
@@ -438,14 +439,23 @@ def ui_nodes(shell) -> list[tuple[str, tuple[int, int]]]:
     return nodes
 
 
-def find(nodes, labels, prefix: bool = False):
-    """The centre of a node named one of labels (prefix: whose name starts with one), the earlier label first: a
-    dialog's own button before the Play Pass offer under it; None when no node is."""
-    for want in labels:
+def find_label(nodes, wanted, prefix: bool = False):
+    """The centre of a node named one of wanted (prefix: whose name starts with one), the earlier name first; None
+    when no node is."""
+    for want in wanted:
         for label, centre in nodes:
             if label == want or (prefix and label.startswith(want)):
                 return centre
     return None
+
+
+def shell_of(ctl):
+    """`adb shell` through the controller: the command's output, "" when the job failed, whose output may be the
+    last command's (agent/actions.py run_shell)."""
+    def shell(cmd: str) -> str:
+        job = ctl.post_shell(cmd).wait()
+        return (job.get() or "") if job.succeeded else ""
+    return shell
 
 
 def update(shell, package: str, timeout: float, say=print, sleep=time.sleep, clock=time.monotonic) -> int:
@@ -455,37 +465,43 @@ def update(shell, package: str, timeout: float, say=print, sleep=time.sleep, clo
         say(f"stop: {package} is not installed")
         return 1
     shell(f"am start -a android.intent.action.VIEW -d market://details?id={package} {STORE}")
-    end, tapped, tries = clock() + timeout, None, 0
+
+    def tap(centre):
+        shell(f"input tap {centre[0]} {centre[1]}")
+
+    def leave(code: int, line: str) -> int:
+        say(line)
+        shell("input keyevent 3")
+        return code
+
+    end, tapped_at, failures = clock() + timeout, None, 0
     while clock() < end:
         sleep(UPDATE_POLL)
-        version, when = package_state(shell, package)
-        if when != old_time:
-            say(f"updated {old_version} -> {version}")
-            shell("input keyevent 3")
-            return 0
+        version, updated_at = package_state(shell, package)
+        if updated_at is not None and updated_at != old_time:
+            return leave(0, f"updated {old_version} -> {version}")
         nodes = ui_nodes(shell)
-        if find(nodes, FAILED_PREFIXES, prefix=True):
-            say(f"the Play Store could not install it (try {tries} of {UPDATE_TRIES})")
-            if tries >= UPDATE_TRIES:
-                say(f"stop: the Play Store failed to install {package} {tries} times")
-                return 1
-            tapped = None
-        if (centre := find(nodes, DISMISS_LABELS)) is not None:
-            shell(f"input tap {centre[0]} {centre[1]}")
+        if find_label(nodes, FAILED_PREFIXES, prefix=True):
+            failures += 1
+            if failures >= UPDATE_TRIES:
+                return leave(1, f"stop: the Play Store failed to install {package} {failures} times")
+            say(f"the Play Store could not install it ({failures} of {UPDATE_TRIES}), dismissed")
+            tapped_at = None
+            if (centre := find_label(nodes, ERROR_BUTTONS)) is not None:
+                tap(centre)
             continue
-        if (centre := find(nodes, UPDATE_LABELS)) is not None:
-            if tapped is None or clock() - tapped >= UPDATE_RETAP:
-                tries += 1
-                shell(f"input tap {centre[0]} {centre[1]}")
-                tapped = clock()
-                say(f"tapped Update (try {tries} of {UPDATE_TRIES}), version {old_version}")
+        if (centre := find_label(nodes, OFFER_BUTTONS)) is not None:
+            tap(centre)
             continue
-        if tapped is None and find(nodes, PLAY_LABELS) is not None:
-            say(f"up to date: {old_version}")
-            shell("input keyevent 3")
-            return 0
-    say(f"stop: no new version of {package} in {timeout:.0f} s")
-    return 1
+        if (centre := find_label(nodes, UPDATE_LABELS)) is not None:
+            if tapped_at is None or clock() - tapped_at >= UPDATE_RETAP:
+                tap(centre)
+                tapped_at = clock()
+                say(f"tapped Update, version {old_version}")
+            continue
+        if tapped_at is None and find_label(nodes, PLAY_LABELS) is not None:
+            return leave(0, f"up to date: {old_version}")
+    return leave(1, f"stop: no new version of {package} in {timeout:.0f} s")
 
 
 def main(argv=None) -> None:
@@ -554,7 +570,7 @@ def main(argv=None) -> None:
             time.sleep(a.wait)
             shot(ctl, a.shot)
     elif command == "update":
-        sys.exit(update(lambda cmd: ctl.post_shell(cmd).wait().get(), a.package, a.timeout))
+        sys.exit(update(shell_of(ctl), a.package, a.timeout, say=lambda line: print(stamp(), line, flush=True)))
     elif command == "freeze":
         freeze(a, ctl)
 

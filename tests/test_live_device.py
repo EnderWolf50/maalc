@@ -519,6 +519,43 @@ def test_update_stops_after_the_play_store_failed_every_try():
     rc, said = run_update(store)
     assert rc == 1 and said[-1] == f"stop: the Play Store failed to install {dv.GAME} {dv.UPDATE_TRIES} times"
     assert store.taps().count("input tap 428 605") == dv.UPDATE_TRIES
+    assert store.cmds[-1] == "input keyevent 3"  # the Play Store left
+
+
+def test_retaps_of_an_update_that_did_nothing_do_not_use_up_the_cant_install_tries():
+    store = PlayStore((OLD, None), *[(OLD, page(UPDATE, UNINSTALL))] * 14, (OLD, page(UPDATE, UNINSTALL, *CANT_INSTALL)),
+                      (OLD, page(UPDATE, UNINSTALL)), (NEW, page(PLAY, UNINSTALL)))
+    rc, said = run_update(store)
+    assert rc == 0 and said[-1] == "updated 1.120.1 -> 1.121.0"
+
+
+def test_a_state_it_cannot_read_is_no_update():
+    # a failed shell job hands back "" (shell_of), which reads as no lastUpdateTime
+    store = PlayStore((OLD, None), ((None, None), page(*LOADING)), (OLD, page(*LOADING)))
+    rc, said = run_update(store, timeout=30)
+    assert rc == 1 and not any(line.startswith("updated") for line in said)
+
+
+def test_an_ok_button_is_never_tapped():
+    store = PlayStore((OLD, None), (OLD, page(("OK", "[100,100][200,200]"), UPDATE, UNINSTALL)), (NEW, page(PLAY)))
+    rc, _ = run_update(store)
+    assert rc == 0 and store.taps() == ["input tap 428 605"]
+
+
+def test_a_failed_shell_job_hands_back_nothing():
+    class Done:
+        def __init__(self, ok, out):
+            self.succeeded, self.out = ok, out
+
+        def wait(self):
+            return self
+
+        def get(self):
+            return self.out
+
+    ctl = SimpleNamespace(post_shell=lambda cmd: Done(cmd == "good", "<xml/>"))
+    shell = dv.shell_of(ctl)
+    assert shell("good") == "<xml/>" and shell("bad") == ""
 
 
 def test_an_up_to_date_game_is_left_alone():
@@ -537,6 +574,7 @@ def test_no_new_version_in_time_is_a_stop():
     store = PlayStore((OLD, None), (OLD, page(UPDATE, UNINSTALL)), (OLD, page(*LOADING)))
     rc, said = run_update(store, timeout=60)
     assert rc == 1 and said[-1] == f"stop: no new version of {dv.GAME} in 60 s"
+    assert store.cmds[-1] == "input keyevent 3"
 
 
 def test_a_game_not_installed_is_a_stop_before_the_play_store_opens():
