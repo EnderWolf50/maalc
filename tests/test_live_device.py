@@ -341,7 +341,7 @@ def test_a_pc_command_without_the_emulator_lane_touches_no_window(tmp_path, monk
 
 
 @pytest.mark.parametrize("argv, why", [
-    (["start"], "#948"), (["restart"], "#948"),
+    (["start"], "#948"), (["restart"], "#948"), (["update"], "Steam updates the PC client"),
     (["freeze", "--log", "run.log", "--fire", "x", "--pid", "9"], "would wait until the bot ended"),
 ])
 def test_a_command_the_pc_window_cannot_take_yet_is_refused_with_why(tmp_path, monkeypatch, capsys, argv, why):
@@ -448,3 +448,98 @@ def test_a_pc_screencap_with_no_image_or_a_black_one_saves_no_shot(tmp_path, fra
     with pytest.raises(SystemExit, match="no image or a black one"):
         dv.shot(ctl, tmp_path / "s.png")
     assert not (tmp_path / "s.png").exists()
+
+
+# `update`: the Play Store page and the package manager behind `adb shell`, as the live update of 2026-12-14 showed them
+OLD, NEW = ("1.120.1", "2026-12-03 12:24:34"), ("1.121.0", "2026-12-14 11:03:43")
+UPDATE, UNINSTALL = ("更新", "[404,588][452,623]"), ("解除安裝", "[786,588][882,623]")
+PLAY = ("開始玩", "[404,588][452,623]")
+LOADING = (("43%", "[300,600][340,620]"), ("取消", "[786,588][882,623]"))
+CANT_INSTALL = (("無法安裝「Limbus Company」", "[641,430][1035,474]"), ("暫時不要", "[780,850][892,900]"),
+                ("我知道了", "[1165,640][1275,690]"))
+
+
+def page(*nodes):
+    return "<hierarchy>" + "".join(f'<node text="{t}" content-desc="" bounds="{b}"/>' for t, b in nodes) + "</hierarchy>"
+
+
+class PlayStore:
+    """`adb shell` on the emulator: each `dumpsys package` is the next look, (version, page) of `looks`; the first is
+    the look before the Play Store opens. A page of None is a dump that fails."""
+
+    def __init__(self, *looks):
+        self.looks, self.i, self.cmds = looks, -1, []
+
+    def __call__(self, cmd):
+        self.cmds.append(cmd)
+        if cmd.startswith("dumpsys package"):
+            self.i = min(self.i + 1, len(self.looks) - 1)
+            (version, when), _ = self.looks[self.i]
+            return f"Packages:\n    versionName={version}\n    lastUpdateTime={when}\n" if when else "Unable to find package"
+        shown = self.looks[self.i][1]
+        if cmd.startswith("uiautomator dump"):
+            return "ERROR: could not get idle state." if shown is None else f"UI hierchary dumped to: {dv.UI_DUMP}"
+        if cmd.startswith("cat "):
+            return shown
+        return ""
+
+    def taps(self):
+        return [c for c in self.cmds if c.startswith("input tap")]
+
+
+def run_update(store, timeout=1200):
+    said, now = [], [0.0]
+    rc = dv.update(store, dv.GAME, timeout, say=said.append, sleep=lambda s: now.__setitem__(0, now[0] + s),
+                   clock=lambda: now[0])
+    return rc, said
+
+
+def test_update_taps_update_and_waits_for_the_new_version():
+    store = PlayStore((OLD, None), (OLD, page(UPDATE, UNINSTALL)), (OLD, page(*LOADING)), (NEW, page(PLAY, UNINSTALL)))
+    rc, said = run_update(store)
+    assert rc == 0 and said[-1] == "updated 1.120.1 -> 1.121.0"
+    assert store.cmds[1] == f"am start -a android.intent.action.VIEW -d market://details?id={dv.GAME} com.android.vending"
+    assert store.taps() == ["input tap 428 605"]  # Update, never Uninstall
+    assert store.cmds[-1] == "input keyevent 3"
+
+
+def test_a_cant_install_dialog_is_dismissed_and_update_tapped_again():
+    # live 2026-12-14: the first tap got Can't install over the Play Pass offer; Got it, No thanks, then Update worked
+    store = PlayStore((OLD, None), (OLD, page(UPDATE, UNINSTALL)), (OLD, page(UPDATE, UNINSTALL, *CANT_INSTALL)),
+                      (OLD, page(UPDATE, UNINSTALL, CANT_INSTALL[1])), (OLD, page(UPDATE, UNINSTALL)),
+                      (OLD, page(*LOADING)), (NEW, page(PLAY, UNINSTALL)))
+    rc, said = run_update(store)
+    assert rc == 0 and said[-1] == "updated 1.120.1 -> 1.121.0"
+    assert store.taps() == ["input tap 428 605", "input tap 1220 665", "input tap 836 875", "input tap 428 605"]
+
+
+def test_update_stops_after_the_play_store_failed_every_try():
+    store = PlayStore((OLD, None), *[(OLD, p) for _ in range(dv.UPDATE_TRIES)
+                                     for p in (page(UPDATE, UNINSTALL), page(UPDATE, UNINSTALL, *CANT_INSTALL))])
+    rc, said = run_update(store)
+    assert rc == 1 and said[-1] == f"stop: the Play Store failed to install {dv.GAME} {dv.UPDATE_TRIES} times"
+    assert store.taps().count("input tap 428 605") == dv.UPDATE_TRIES
+
+
+def test_an_up_to_date_game_is_left_alone():
+    store = PlayStore((OLD, None), (OLD, None), (OLD, page(PLAY, UNINSTALL)))
+    rc, said = run_update(store)
+    assert rc == 0 and said == ["up to date: 1.120.1"] and store.taps() == []
+
+
+def test_update_tapped_again_when_the_button_stays_with_nothing_loading():
+    store = PlayStore((OLD, None), *[(OLD, page(UPDATE, UNINSTALL))] * 8, (NEW, page(PLAY, UNINSTALL)))
+    rc, _ = run_update(store)
+    assert rc == 0 and store.taps() == ["input tap 428 605"] * 2  # at 5 s, and at 35 s (UPDATE_RETAP)
+
+
+def test_no_new_version_in_time_is_a_stop():
+    store = PlayStore((OLD, None), (OLD, page(UPDATE, UNINSTALL)), (OLD, page(*LOADING)))
+    rc, said = run_update(store, timeout=60)
+    assert rc == 1 and said[-1] == f"stop: no new version of {dv.GAME} in 60 s"
+
+
+def test_a_game_not_installed_is_a_stop_before_the_play_store_opens():
+    store = PlayStore(((None, None), None))
+    rc, said = run_update(store)
+    assert rc == 1 and said == [f"stop: {dv.GAME} is not installed"] and len(store.cmds) == 1
