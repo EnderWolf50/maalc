@@ -122,3 +122,18 @@ def _events(language):
         out.append({**e, "key": key, "options": [{**o, "text": s["text_cn"], "hint": s["hint_cn"]}
                                                  for o, s in zip(e["options"], shown)]})
     return out
+
+
+# -- trials --------------------------------------------------------------------------------------------------------------
+
+def trial_shown(english, entry):
+    """The name a trial card shows for the trial of data/trials.yaml named `english` (its `entry`): LLC's Simplified name in a
+    Chinese run (data/trial_text.json by the trial's id), English otherwise."""
+    if not chinese():
+        return english
+    return _data("trial_text.json")["trials"].get(entry["id"], {}).get("cn") or english
+
+
+def trials_shown(pool):
+    """{English name: the name the card shows} of a pool of trials (rewards.trials_of)."""
+    return {n: trial_shown(n, t) for n, t in pool.items()}

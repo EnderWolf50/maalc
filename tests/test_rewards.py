@@ -559,3 +559,13 @@ def test_a_card_line_names_the_gift_its_category_scores_and_the_total():
     assert r.card_line(card) == "Melted Spring/main gift 3.5 tier II trial Defense Level Up +1 score 0.105 total 3.035"
     assert r.card_line(r.Card("other", None, None, "'Mystery'", None, None)) == "'Mystery'/other gift 2 total 2"
     assert r.rank_gifts([r.Card("other", None, None, "a", 1, None), r.Card("main", None, None, "b", 2, None)]) == [1, 0]
+
+
+def test_a_chinese_gift_card_is_the_main_keyword_by_its_chinese_word_and_avoided_by_its_shown_name(monkeypatch):
+    # #1017: the keyword word and the avoided gift's name are LLC's in a Chinese run
+    monkeypatch.setenv("MAALC_GAME_LANGUAGE", "zh_cn")
+    card = "烧伤 受到攻击时 获得2层烧伤"
+    assert r.gift_kind(card, "Burn", False) == "main"
+    assert r.gift_kind(card, "Poise", False) == "other"
+    assert r.gift_kind(card, "Burn", True) == "owned"
+    assert r.gift_kind("白棉 一件饰品", "Burn", False, ["白棉"]) == "avoid"

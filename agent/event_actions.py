@@ -498,9 +498,12 @@ class PickGift(CustomAction):
         pool = rewards.trials_of(table, run.get("floor")) or rewards.trials_of(table, None)
         overrides = {o["trial"]: o["risk"] for o in run["settings"]["trial_risk_overrides"]}
         scores = rewards.scores(pool, table["model"], run.get("trial_coins", 0), overrides)
-        avoid = [g["name"] for g in avoided_gifts(run["team"])]
+        avoid = [names.gift_shown(g["id"], g["name"]) for g in avoided_gifts(run["team"])]  # as the cards show them (#1017)
+        shown = names.trials_shown(pool)  # the cards show a trial under the name of the run's game language
+        english = {s: n for n, s in shown.items()}
+        by_shown = {shown[n]: t for n, t in pool.items()}
         wanting = want_of(run)
-        cards, names = [], []
+        cards, trial_names = [], []
         for x, card in zip(centres, lines):
             gift = " ".join(t for y, t in card if y < 410)
             owned = any(compact(t) == compact(game_text.text("event.owned")) for _, t in card)
@@ -512,14 +515,15 @@ class PickGift(CustomAction):
             if trials:  # the tier counts on the boss page only (#381); a fight's page stays main > other > owned
                 tier = GIFT_TIERS[gift_id] if gift_id is not None else gift_tier(image, x)
                 level, read, line = trial_card(context, image, x)
-                name, how = rewards.read_trial(read, line, pool)
+                seen, how = rewards.read_trial(read, line, by_shown)
+                name = english.get(seen)
                 score = scores[name] if name else max(scores.values())  # unread: the pool's worst
                 cost = rewards.burden(score, level, table["model"])
                 trial_note = f"{name or '?'} +{'?' if level is None else level} score {score:g}"
-                if not name or compact(read) != compact(name):  # the name read is not the trial's: what was, for the log
+                if not name or compact(read) != compact(seen):  # the name read is not the trial's: what was, for the log
                     trial_note += f" ({f'by its {how}' if how else 'unread: the pool worst'}, read {read!r} / {line!r})"
             cards.append(rewards.Card(kind, tier, cost, label, gift_id, trial_note, rewards.category(kind, want)))
-            names.append(name)
+            trial_names.append(name)
         ranked = rewards.rank_gifts(cards)
         log("gifts: " + ", ".join(rewards.card_line(c) for c in cards) + f": order {ranked}")
 
@@ -535,7 +539,7 @@ class PickGift(CustomAction):
             if until(context, lambda im: not has_key(text(context, im, REFUSE_GIFT), "event.refuse_gift")) is not None:
                 # The run's Coin Power units so far, for the budget of pools past early_pools (spec 03 section 12)
                 hold([cards[i].gift_id for i in taken if cards[i].gift_id])
-                coins = sum(table["trials"][names[i]]["effects"].get("coin", 0) for i in taken if names[i])
+                coins = sum(table["trials"][trial_names[i]]["effects"].get("coin", 0) for i in taken if trial_names[i])
                 if coins:
                     RUN["trial_coins"] = run.get("trial_coins", 0) + coins
                     log(f"trials: {RUN['trial_coins']} Coin Power units this run")

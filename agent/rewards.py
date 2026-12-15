@@ -343,9 +343,22 @@ EFFECTS = {"offense": r"offense level\s*\+" + NUMBER, "defense": r"defense level
            "defskill": r"defense skill final power\s*\+" + NUMBER}
 
 
+# The same lines as LLC prints them (Simplified, data/trial_text.json's desc_cn: tests/test_trials.py reads every trial's with these)
+NUMBER_CN = r"(\d+(?:\.\d+)?)"
+EFFECTS_CN = {"offense": "攻击等级\\+" + NUMBER_CN, "defense": "防御等级\\+" + NUMBER_CN,
+              "hp": "(?<!战)体力上限\\+" + NUMBER_CN + "%", "boss_hp": "头目遭遇战体力上限\\+" + NUMBER_CN + "%",
+              "clash": "拼点威力\\+" + NUMBER_CN, "final": "(?<!技能)最终威力\\+" + NUMBER_CN,
+              "base": "基础威力\\+" + NUMBER_CN, "coin": "加算硬币威力\\+" + NUMBER_CN,
+              "taken": "受到的伤害[-−–]" + NUMBER_CN + "%", "dealt": "造成的伤害\\+" + NUMBER_CN + "%",
+              "defskill": "守备技能最终威力\\+" + NUMBER_CN}
+
+
 def parse_effects(text):
     """{effect: number} an effect line reads as (data/trials.yaml's keys); an effect without its number is left out."""
     t = normalize(text)
+    if chinese():
+        t = t.replace(" ", "")
+        return {k: float(m[1]) for k, p in EFFECTS_CN.items() if (m := re.search(p, t))}
     return {k: float(m[1]) for k, p in EFFECTS.items() if (m := re.search(p, t))}
 
 
@@ -377,7 +390,7 @@ def read_trial(name, line, trials):
 
 
 def _numeral(s):
-    m = re.search(r"\s([IVX]+)\s*$", s)
+    m = re.search(r"(?<![A-Za-z])([IVX]+)\s*$" if chinese() else r"\s([IVX]+)\s*$", s)
     return m[1] if m else ""
 
 

@@ -24,6 +24,7 @@ WORD = re.compile(r"[A-Za-z]{3,}")  # an English word outside a regex's own synt
 EXEMPT = {
     ("rewards.py", "???"): "language-free: the game's own mark of a random option",
     ("rewards.py", r"\s([IVX]+)\s*$"): "language-free: the Roman numeral that ends a trial's name",
+    ("rewards.py", r"(?<![A-Za-z])([IVX]+)\s*$"): "language-free: the Roman numeral that ends a Chinese trial's name",
     ("recovery.py", r"mCurrentFocus=(?:null|Window\{\S+ \S+ ([^/\s}]+))"): "language-free: Android's dumpsys window, not the game's screen",
     ("run_start.py", "LIMBUS"): "language-free: the theme pack card's logo, a picture (no zh card is read yet: #953)",
     ("run_start.py", "COMPANY"): "language-free: the theme pack card's logo, a picture (#953)",
