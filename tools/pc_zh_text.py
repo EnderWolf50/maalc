@@ -304,6 +304,16 @@ def misread_map(agent_table):
     return {read: entry["is"] for read, entry in agent_table["misreads"].items()}
 
 
+def confusions(table, agent_table):
+    """character -> the characters the PC's OCR reads for it: the table's own `confusions`, plus each `misreads` entry of the Agent
+    table turned round (the OCR read `天` where the text has `关`: `关` -> `天`). One list of measured misreads, two readers (#1010)."""
+    out = dict(table.get("confusions") or {})
+    for read, entry in agent_table["misreads"].items():
+        if read not in out.get(entry["is"], ""):
+            out[entry["is"]] = out.get(entry["is"], "") + read
+    return out
+
+
 def misread_problems(agent_table):
     """Where a `misreads` entry does not say what it claims: `as` is `word` with the one character `read` where `is` is, and the
     two folds do not meet (a misread is folded after the script, so it may not be a Traditional character, and its target may not
@@ -499,7 +509,7 @@ def main():
     if problems:
         raise SystemExit("the client's English no longer reads as the base nodes' expected:\n" + "\n".join(problems))
     client = unpack_client(unpack)
-    made = layer(table, nodes, zh, table.get("confusions"))
+    made = layer(table, nodes, zh, confusions(table, agent))
     entries = agent_entries(agent, zh)
     if clash := sorted(set(entries) & set(keys)):
         raise SystemExit(f"an Agent key is a game text key too: {clash}")

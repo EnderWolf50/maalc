@@ -183,7 +183,18 @@ def test_a_node_the_table_names_exists_and_has_a_slot_for_each_of_its_entries():
 def test_the_zh_layer_is_what_the_table_and_the_game_text_make():
     table = pz.load_table()
     texts = pz.zh_texts(pz.load_game_text())
-    assert pz.layer(table, pz.effective_nodes(), texts, table.get("confusions")) == pz.load_layer()
+    assert pz.layer(table, pz.effective_nodes(), texts, pz.confusions(table, pz.load_agent_table())) == pz.load_layer()
+
+
+def test_the_characters_the_ocr_misread_on_a_pc_still_are_classes_in_the_zh_expected():
+    # the Agent table's measured misreads (each with its still) are the pipeline's confusions too: one list, two readers
+    confusions = pz.confusions({"confusions": {"邮": "曲"}}, {"misreads": {
+        "天": {"is": "关", "still": "pc-zh-settings-general"}, "户": {"is": "启", "still": "pc-zh-settings-general"},
+        "后": {"is": "启", "still": "pc-zh-settings-general"}}})
+    assert confusions == {"邮": "曲", "关": "天", "启": "户后"}
+    assert pz.fragment("关闭", confusions) == "[关天]闭"
+    layer = json.dumps(pz.load_layer(), ensure_ascii=False)
+    assert "[关天]" in layer and "关闭" not in layer.replace("[关天]闭", "")
 
 
 def test_the_layer_has_an_override_for_each_node_on_the_table_that_changes_language():
