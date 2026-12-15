@@ -4,6 +4,10 @@
 把鏡牢節點讀的字，換成 Localize Limbus Company（LLC）簡中字串，用微軟雅黑粗體重畫（#847 的做法）。字型、字距、位置和實機不同，頁面上其他的字仍是英文；
 它只證明節點與模板的接線：該命中的頁命中，英文頁不命中。`tests/test_pc_zh_mirror_recognition.py` 用它們。
 
+**這個資料夾不在 `tests/screens/*.png` 的全資料夾掃描裡**（`test_battle.py`、`test_gift_cells.py`、`test_go_home.py`、`test_ego_card.py` 等，它們的 `glob("*.png")` 不遞迴）：
+合成圖是英文頁換了字，不是遊戲真的會畫的畫面，掃描要量的是實機畫面上的誤判，混進來會把合成的字算成誤判的樣本或遺漏。
+只有 `tests/test_screens_privacy.py`（`rglob`）掃到這裡，所以合成圖仍要遮掉身分區域。
+
 **每一張都等 #953 換掉。** #953 的實機局收到真的簡中截圖後，逐張換成實機圖（遮掉身分，`docs/agents/evidence-style.md`），再重裁下表末的帶字模板，
 然後刪掉這個資料夾裡對應的合成圖。
 

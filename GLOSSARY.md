@@ -240,7 +240,7 @@ Steam 版 Limbus Company 在電腦上開的遊戲視窗：頂層、看得見、�
 _Avoid_: 語系（指遊戲時）
 
 **PC 簡中層**：
-遊戲語言是簡體中文（`zh_cn`）時，接在 PC 資源層之後載入的資源資料夾 `resource/pc_zh_cn/`（repo 裡是 `assets/resource/pc_zh_cn/`，#1012）。疊層順序是 base、PC 資源層、PC 簡中層；它只放和英文不同的部分：要換 `expected` 的 OCR 節點，以及帶文字的模板的中文版（同一相對路徑）。和 PC 資源層一樣只隨 zip 出貨，不在資源包裡，模板版本的規則也照 PC 資源層。內容由工具從 LLC release 的 `LLC_zh-CN` 文字檔產生，不手寫（#1013）。目前是空的資源資料夾：一個沒有節點的 pipeline 檔，因為 MaaFramework 不載入沒有 `.json` 的 bundle。
+遊戲語言是簡體中文（`zh_cn`）時，接在 PC 資源層之後載入的資源資料夾 `resource/pc_zh_cn/`（repo 裡是 `assets/resource/pc_zh_cn/`，#1012）。疊層順序是 base、PC 資源層、PC 簡中層；它只放和英文不同的部分：要換 `expected` 的 OCR 節點，以及帶文字的模板的中文版（同一相對路徑）。和 PC 資源層一樣只隨 zip 出貨，不在資源包裡，模板版本的規則也照 PC 資源層。`pipeline/zh_cn.json` 由工具（`tools/pc_zh_text.py`）從 LLC release 的 `LLC_zh-CN` 文字檔產生，不手寫（#1013）；`image/` 的模板不是產生的，是從 PC 簡中畫面的截圖裁出來的（repo 不收別的專案的模板，ADR 0001）。
 _Avoid_: 語言包、翻譯檔
 
 ## 資料

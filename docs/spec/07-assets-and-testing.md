@@ -91,7 +91,7 @@
 | 設定檢查 | GUI 與 Agent 各自的單元測試，共用同一批範例設定檔 | `settings.schema.json` 的結構檢查與跨物件檢查；兩邊對同一份檔案必須給出相同的錯誤 | #19 |
 | Agent 邏輯 | pytest，用 Python `CustomController` 餵截圖 | 隊伍佇列、地圖重試額度、選路、卡住偵測、恢復升級上限 | #4、#14 |
 | 回歸（未實作） | `RecordController` 錄下驗收局，`ReplayController` 重播 | 整條流程；行為不符就失敗 | #4、#14 |
-| PC 簡中層（#1010） | `tests/test_pc_resource.py`、`tests/test_pc_recognition.py`、各 Agent 的截圖測試 | 資源清單依裝置種類加遊戲語言載入哪幾層、照什麼順序（fake framework 記下 `post_bundle` 的路徑）、bot 環境變數的語言、熱更新重載用同一份清單；簡中截圖照執行器實際載入的 bundle 清單（base、pc、簡中層）跑，驗每頁該命中與不該命中的節點；Agent 的截圖測試加遊戲語言參數，同一個函式餵簡中截圖。整局行為只看實機，不做離線的整局模擬。產生工具的測試：表上每個節點在簡中層有覆蓋，base 裡每個含英文字的 `expected` 都在表上或標成語言無關（#1013、#1014） | #1010 |
+| PC 簡中層（#1010） | `tests/test_pc_resource.py`、`tests/test_pc_zh_recognition.py`（實機截圖）、`tests/test_pc_zh_mirror_recognition.py`（鏡牢的合成圖）、`tests/test_names_screens.py`（名稱比對）、各 Agent 的截圖測試 | 資源清單依裝置種類加遊戲語言載入哪幾層、照什麼順序（fake framework 記下 `post_bundle` 的路徑）、bot 環境變數的語言、熱更新重載用同一份清單；簡中截圖照執行器實際載入的 bundle 清單（base、pc、簡中層）跑，驗每頁該命中與不該命中的節點；Agent 的截圖測試加遊戲語言參數，同一個函式餵簡中截圖。整局行為只看實機，不做離線的整局模擬。產生工具的測試：表上每個節點在簡中層有覆蓋，base 裡每個含英文字的 `expected` 都在表上或標成語言無關（#1013、#1014） | #1010 |
 | 批次 OCR | pytest（`tests/test_pipeline.py`） | 同一個 next 清單裡沒有兩個 OCR 用同一個名字（內嵌 OCR 都要有自己的 `sub_name`）；`MirrorHub` 的清單只有 `Victory` 一個 OCR，排在 `NoBatchOCR` 後面（`HubText` 與 `ExpText` 的 tail 都有它）：OCR 畫面放在 `HubText`，由 Agent 讀一次、只把可能的畫面排進它的清單（`NoBatchOCR` 在前，不批次）；`BattleHUD`（戰鬥畫面的模板）排在 `HubText` 前面，它自己的清單也不批次（照 `prepare_batch_ocr` 的規則算），清單裡回合前的伺服器彈窗都先比模板。`tests/test_hub_text.py` 測 Agent 的判讀規則。理由見 [01 MirrorHub](01-architecture.md#mirrorhub) | #149、#157 |
 
 - `maa-tools test` 不跑 Agent；Agent 的部分由 pytest 涵蓋。（#4）
