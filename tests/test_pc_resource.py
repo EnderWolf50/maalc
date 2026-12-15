@@ -117,13 +117,22 @@ def test_the_layers_by_device_kind_and_game_language(tmp_path):
         "en", "zh_cn", "en", "en"]
 
 
-def test_the_zh_cn_layer_is_an_empty_bundle_that_loads_and_changes_no_node(loads):
-    # #1012: the folder is there for #1013 to fill; MaaFramework loads it and the nodes are the PC English run's
+def test_the_zh_cn_layer_loads_after_the_pc_layer_and_changes_the_nodes_it_names_and_only_those(loads):
+    # #1013: the layer is generated (tools/pc_zh_text.py): each node it writes is a base node whose expected text it changes
     assert layers.bundles(ASSETS, "pc", "zh_cn")[-1] == ZH_LAYER
-    # MaaFramework refuses a bundle whose pipeline/ holds no .json file, so the empty layer holds one with no node in it
-    assert sorted(p.relative_to(ZH_LAYER).as_posix() for p in ZH_LAYER.rglob("*") if p.is_file()) == ["pipeline/zh_cn.json"]
-    assert json.loads((ZH_LAYER / "pipeline" / "zh_cn.json").read_text(encoding="utf-8")) == {}
-    assert loads["pc_zh_cn"]["loaded"] == [True, True, True] and loads["pc_zh_cn"]["nodes"] == loads["pc"]["nodes"]
+    assert loads["pc_zh_cn"]["loaded"] == [True, True, True]
+    pc, zh = loads["pc"]["nodes"], loads["pc_zh_cn"]["nodes"]
+    nodes = load_nodes(folder=ZH_LAYER / "pipeline")
+    assert nodes and sorted(set(nodes) - set(load_nodes())) == [] and sorted(zh) == sorted(pc)
+    assert sorted(n for n in pc if zh[n] != pc[n]) == sorted(nodes)
+    # the zh nodes read the Chinese the table says (tests/test_pc_zh_text.py); the English recognition of the others is untouched
+    assert zh["Mailbox"]["recognition"]["param"]["all_of"][0]["recognition"]["param"]["expected"] == ["^邮箱$"]
+    assert pc["Mailbox"]["recognition"]["param"]["all_of"][0]["recognition"]["param"]["expected"] == ["^Mailbox$"]
+
+
+def test_the_zh_cn_layer_holds_only_nodes_and_templates_each_at_the_path_of_one_it_replaces():
+    assert sorted(p.name for p in ZH_LAYER.iterdir()) == ["image", "pipeline"]
+    assert templates([ZH_LAYER]) and sorted(set(templates([ZH_LAYER])) - set(templates([ASSETS / "resource" / "base", LAYER]))) == []
 
 
 @pytest.mark.parametrize("kind, language, bundles", [("emulator", "en", ["base"]), ("pc", "en", ["base", "pc"]),
