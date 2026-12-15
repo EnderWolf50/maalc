@@ -3,7 +3,8 @@
 Each still runs through the runner's bundle order for a PC run in Simplified Chinese (base, pc, pc_zh_cn; runner/layers.py), as
 tests/test_pc_zh_recognition.py does for the first batch. A page hits the nodes listed for it and no other of the mirror's.
 
-The entry page is a real still (tests/screens/pc-zh-mirror-entry.png), and so is the Luxcavation formation page (REAL_HITS). Nothing inside a run has one yet, so each of the other
+The entry page is a real still (tests/screens/pc-zh-mirror-entry.png), and so is the Luxcavation formation page (REAL_HITS).
+Nothing inside a run has one yet, so each of the other
 pages is a synthetic still in tests/screens/pc-zh-synthetic/: the English still of the same page, the text the mirror's nodes
 read drawn again in the Simplified text of the Localize Limbus Company release (the way of #847). Each is listed in that
 folder's README.md, to be replaced by a real still at #953. A synthetic page hits what its English page hits; the English page
@@ -11,7 +12,8 @@ on the same layers hits none of the text the layer changed.
 
 Run in child processes, as test_pc_zh_recognition.py: pytest holds MaaFramework in AgentServer mode. About 100 stills read by
 45 nodes took 290 s in one child, close to the 300 s a test may take (it timed out on CI), so CHUNKS children each read a
-share of the stills at the same time.
+share of the stills at the same time (110 s in all, measured locally; each child holds about 1 GB). Raising the limit with
+tests/conftest.py's run_child would keep one slow child; sharing the work keeps the test far from the limit on a slow runner.
 """
 
 import json
@@ -112,7 +114,7 @@ TEXT_TEMPLATES = ("Battle/BattleMenuResume", "Battle/BattleTurn", "Battle/Battle
                   "Battle/EgoCardDetails", "Battle/EgoCardResistances", "Map/MapNodePanel")
 
 
-CHUNKS = 3  # children at the same time; each reads every CHUNKS-th still
+CHUNKS = 3  # children at the same time; each reads every CHUNKS-th still: about a third of the 290 s one child took
 
 
 def read_all(chunk=0, chunks=1):
@@ -151,9 +153,9 @@ def test_the_english_page_does_not_read_on_the_chinese_layers(reads, page):
     assert reads[page] == ENGLISH_ON_ZH_LAYERS[page]
 
 
-def test_the_other_zh_pages_of_the_first_batch_hit_no_mirror_node(reads):
+def test_the_other_zh_pages_hit_no_mirror_node(reads):
     others = sorted(p.stem for p in SCREENS.glob("pc-zh-*.png") if p.stem not in REAL_HITS)
-    assert len(others) >= 26  # the 30 stills less the two read above
+    assert len(others) >= 28  # the 30 stills less the two read above
     assert {p: reads[p] for p in others if reads[p]} == {}
 
 
