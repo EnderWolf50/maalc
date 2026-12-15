@@ -834,6 +834,10 @@ def test_the_tooltip_sweep_over_tests_screens_hits_no_fuse_page():
     # #456's Ryōshū dialog and its second layer are three of them, #658's a fourth: Rend Space's red skill banner sits there.
     hits = [p.stem for p in sorted(SCREENS.glob("*.png")) if s.tooltip(np.asarray(Image.open(p).convert("RGB"))[:, :, ::-1])]
     assert not [h for h in hits if h.startswith("ShopFus")]
+    # The PC client on the LLC zh-CN mod (#1011): four of its stills read one too (the red banners and buttons again).
+    assert [h for h in hits if h.startswith("pc-zh-")] == ["pc-zh-identities", "pc-zh-mirror-entry", "pc-zh-notices-event",
+                                                           "pc-zh-title"]
+    hits = [h for h in hits if not h.startswith("pc-zh-")]
     assert hits == ["BattleTurnFocused", "EntryNewRun", "EntryParallelOn", "EntryPaused", "Formation", "LuxConsecExp10Open",
                     "LuxConsecExp2Open", "LuxConsecExp9Open", "LuxEventCommence", "LuxEventContinue", "LuxEventPassed",
                     "LuxEventText", "LuxTeamSelect", "LuxTeamSelectChain", "ShopIdSkillSearchAll", "ShopIdSkillSearchConfirm",
@@ -863,7 +867,8 @@ def test_the_unselectable_sweep_over_tests_screens_hits_no_fuse_page():
         if img.size == (1280, 720):
             image = np.asarray(img.convert("RGB"))[:, :, ::-1]
             hits += [f"{png.stem} {c}" for c, (x, y) in enumerate(shop_actions.FUSE_CELLS) if s.unselectable(image, x, y)]
-    assert hits == ["MapBossDarkAfterShop 9", "MapFloor4Panned 9"]
+    # pc-zh-drive (#1011): the Drive page's red marker sits at cell 1's place; the fuse page is not on it.
+    assert hits == ["MapBossDarkAfterShop 9", "MapFloor4Panned 9", "pc-zh-drive 1"]
 
 
 def test_an_ex_gift_shows_its_green_ex_where_the_numerals_go():
@@ -931,8 +936,9 @@ def test_the_get_popup_tier_sweep_over_tests_screens_reads_the_get_popups_and_th
         img = Image.open(png)
         if img.size == (1280, 720) and (t := s.got_tier(np.asarray(img.convert("RGB"))[:, :, ::-1])):
             hits[png.stem] = t
+    # The PC client's zh-CN stills (#1011) add two yellow bars of their own: the settings dialog and the Sinners teams page.
     assert hits == {"GiftGet": 2, "GiftGetOverMap": 3, "GiftSearchGet": 3, "BattleTurnFocused": 1, "SinnersTab": 1,
-                    "TeamSelect": 1}
+                    "TeamSelect": 1, "pc-zh-settings-general": 1, "pc-zh-sinners-teams": 1}
 
 
 def test_the_get_popup_sweep_over_tests_screens_hits_the_skill_replacement_confirm_and_one_map():
