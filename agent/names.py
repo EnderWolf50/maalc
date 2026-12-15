@@ -45,3 +45,48 @@ def gift_shown_by_name(english):
     """gift_shown of a gift the Gift Search table (and so a team's gift list) names in English; an unknown name as it is."""
     gift_id = _search_ids().get(english)
     return english if gift_id is None else gift_shown(gift_id, english)
+
+
+# -- theme packs ---------------------------------------------------------------------------------------------------------
+
+@functools.cache
+def _pack_cn():
+    """{English name: LLC's Simplified name} of the theme packs the data tool names (data/theme_pack_names.json)."""
+    return {row["en"]: row["cn"] for row in _data("theme_pack_names.json")["packs"].values() if row.get("cn")}
+
+
+def pack_shown(english):
+    """The name the theme pack page shows for a pack: LLC's Simplified name in a Chinese run, the English name otherwise and
+    for a pack LLC's text lacks."""
+    return _pack_cn().get(english, english) if chinese() else english
+
+
+def pack_english(shown):
+    """The data file's name of the pack the page shows under `shown`; a name no pack has, as it is."""
+    if not chinese():
+        return shown
+    return next((en for en, cn in _pack_cn().items() if cn == shown), shown)
+
+
+RERUN_EN = " BokGak"  # the client's English: a re-run copy's name is its original's and this, and its card shows it as a line
+
+
+def rerun():
+    """The small line a re-run copy's card shows under its title, and what its name adds to its original's: ` BokGak` in the
+    client's English, LLC's ` 复刻` in a Chinese run (what each of the six copies' names adds to its original's)."""
+    if not chinese():
+        return RERUN_EN
+    cn = _pack_cn()
+    added = {cn[n][len(cn[n[:-len(RERUN_EN)]]):] for n in cn if n.endswith(RERUN_EN) and n[:-len(RERUN_EN)] in cn}
+    return added.pop() if len(added) == 1 else RERUN_EN
+
+
+def packs_shown(plan, packs, event_packs, title_art):
+    """The plan's weights, the data file's packs (name -> floors), its event packs and its title art reads (read -> pack), each
+    pack by the name the page shows (pack_shown): what rank_packs matches a card's title against. English: as they are."""
+    if not chinese():
+        return plan, packs, event_packs, title_art
+    return ({**plan, "weights": {pack_shown(n): w for n, w in plan["weights"].items()}},
+            {pack_shown(n): floors for n, floors in packs.items()},
+            {pack_shown(n) for n in event_packs},
+            {read: pack_shown(n) for read, n in title_art.items()})

@@ -8,6 +8,7 @@ from difflib import SequenceMatcher
 from functools import lru_cache
 
 import settlement
+from names import RERUN_EN, rerun
 from ocrtext import compact, has_key
 
 # Grace base prices, numbered as on the starlight page (spec 04 section 7).
@@ -159,13 +160,13 @@ def match_title(text, names, min_ratio=0.8):
     return best[0] if len(best) == 1 else None
 
 
-RERUN = " BokGak"  # a re-run copy's name: its original's and this, the small line its card shows under the title
+RERUN = RERUN_EN  # a re-run copy's name: its original's and this, the small line its card shows under the title (names.rerun: LLC's in a Chinese run)
 
 
 def rerun_copy(name, text, names):
     """name's re-run copy when text holds the BokGak line and names has the copy, else name."""
-    copy = f"{name}{RERUN}"
-    return copy if copy in names and compact(RERUN) in compact(text) else name
+    copy = f"{name}{rerun()}"
+    return copy if copy in names and compact(rerun()) in compact(text) else name
 
 
 # A name of up to SHORT_NAME letters (Line 1, The B.E.) read with a slip counts only in a text at most SHORT_READ_TIMES times as
@@ -186,7 +187,7 @@ def title_candidates(text, names, min_ratio=0.8):
     found = []
     for name in set(names):
         n = compact(name)
-        if not key or not n or name.endswith(RERUN):
+        if not key or not n or name.endswith(rerun()):
             continue
         r = max(SequenceMatcher(None, key[i:i + len(n)], n).ratio() for i in range(max(1, len(key) - len(n) + 1)))
         if r < 1 and len(n) <= SHORT_NAME and len(key) > SHORT_READ_TIMES * len(n):
@@ -203,7 +204,7 @@ KEYWORD_RATIO = 0.85  # a keyword of 4 to 6 letters must read exactly; from 7 le
 
 @lru_cache(maxsize=8)
 def _keywords(names):
-    compacts = {n: compact(n) for n in names if not n.endswith(RERUN)}  # a copy holds its original's every stretch
+    compacts = {n: compact(n) for n in names if not n.endswith(rerun())}  # a copy holds its original's every stretch
     out = {}
     for name in compacts:
         c = compacts[name]
@@ -359,7 +360,7 @@ def floor_reads(packs, weights, title_art, floor):
     """
     on = floor_packs(packs, floor)
     names = on + [n for n in weights if n not in packs]
-    copies = {n[:-len(RERUN)]: n for n in on if n.endswith(RERUN) and n[:-len(RERUN)] not in on}
+    copies = {n[:-len(rerun())]: n for n in on if n.endswith(rerun()) and n[:-len(rerun())] not in on}
     return on, names, {**{read: n for read, n in title_art.items() if n in names}, **copies}
 
 

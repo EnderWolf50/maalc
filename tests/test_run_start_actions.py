@@ -819,6 +819,32 @@ def test_a_pack_with_a_bokgak_re_run_notes_both_ids(context, monkeypatch):
     assert actions.RUN["packs"] == [1103, 1113]
 
 
+def test_a_chinese_run_pulls_the_card_whose_shown_name_the_plan_weighs_highest_and_notes_its_english_pack(context, monkeypatch):
+    # #1017: the cards show LLC's names, the plan and the pack ids name the packs in English
+    monkeypatch.setenv("MAALC_GAME_LANGUAGE", "zh_cn")
+    context.tasker.controller.post_screencap.return_value.wait.return_value.get.side_effect = lambda: PACK_LIT.copy()
+    actions.RUN.update(settings={}, team={"hard_from_floor": 0}, difficulty=None)
+    monkeypatch.setitem(actions.TASK, "options", {"theme_pack_refresh": "none"})
+    plan = {"weights": {"The Forgotten": 1, "Nocturnal Sweeping BokGak": 9}, "threshold": 0, "unlisted": -5, "event_packs": "weight"}
+    packs = {"The Forgotten": {"N": [1, 2], "H": [1, 2]}, "Nocturnal Sweeping": {"H": [1, 2]}, "Nocturnal Sweeping BokGak": {"H": [1, 2]}}
+    patch_all(monkeypatch, "theme_pack_plan", lambda settings, team: (plan, packs, set(), {}))
+    patch_all(monkeypatch, "pack_ids", lambda: {"The Forgotten": 1001, "Nocturnal Sweeping": 1126, "Nocturnal Sweeping BokGak": 1127})
+    monkeypatch.setattr(pack_cover, "read_cover", lambda page, x, allowed: None)
+    lines = []
+    patch_all(monkeypatch, "log", lines.append)
+    patch_all(monkeypatch, "tap", lambda context, x, y, wait=1.0: None)
+    patch_all(monkeypatch, "seen", lambda context, image, node: False)
+    patch_all(monkeypatch, "ocr", lambda context, image, roi, only_rec=False: {
+        (480, 100, 320, 40): [("选择2层主题卡包", (560, 110, 80, 20))] if not context.tasker.controller.post_swipe.called else [],
+        (830, 30, 160, 35): [("普通", (900, 40, 60, 20))],
+        tuple(run_start_actions.PACK_TITLES): [("被遗忘者们", (200, 420, 90, 20)), ("深夜清扫", (500, 420, 90, 20)), ("复刻", (500, 450, 40, 20))],
+    }.get(tuple(roi), []))
+    actions.RUN["packs"] = []
+    run_start_actions.PickThemePack().run(context, None)
+    assert actions.RUN["packs"] == [1127]  # the re-run line was read: the copy's own id alone (#361)
+    assert lines[-1] == "floor 2: pull '深夜清扫 复刻' (9)"
+
+
 def test_a_card_read_as_the_bokgak_re_run_notes_only_the_re_run(monkeypatch):
     # #361: with the BokGak line read, the pulled name is the copy's own: its id alone, not the original's.
     patch_all(monkeypatch, "pack_ids", lambda: {"Pack 0a": 1103, "Pack 0a BokGak": 1113})

@@ -4,9 +4,11 @@ English is what the Agent matched before (the data files' English names); the PC
 which the data files carry as `cn` (gift_text.json, theme_pack_names.json, trial_text.json, event_text.json).
 """
 
+import json
 from pathlib import Path
 
 import pytest
+import yaml
 
 import actions
 import game_text
@@ -59,3 +61,53 @@ def test_a_gift_of_the_teams_list_is_shown_as_the_page_names_it(language):
     language(ZH)
     assert names.gift_shown_by_name("Hellterfly's Dream") == "地狱蝶之梦"
     assert names.gift_shown_by_name("A Gift No Table Has") == "A Gift No Table Has"
+
+
+# -- theme packs ---------------------------------------------------------------------------------------------------------
+
+PACKS = yaml.safe_load((DATA / "theme_packs.yaml").read_text(encoding="utf-8"))
+PACK_NAMES = json.loads((DATA / "theme_pack_names.json").read_text(encoding="utf-8"))["packs"]
+
+
+def test_a_theme_pack_is_shown_under_the_name_of_the_run_s_language(language):
+    assert names.pack_shown("The Forgotten") == "The Forgotten"
+    language(ZH)
+    assert names.pack_shown("The Forgotten") == "被遗忘者们"
+    assert names.pack_english("被遗忘者们") == "The Forgotten" and names.pack_english("Not A Pack") == "Not A Pack"
+
+
+def test_every_theme_pack_of_the_data_file_has_a_name_of_its_own_in_each_language(language):
+    for lang in ("en", ZH):
+        language(lang)
+        shown = [names.pack_shown(n) for n in PACKS["packs"]]
+        assert len(set(shown)) == len(PACKS["packs"]), lang
+    assert all(names.pack_shown(n) == PACK_NAMES[str(PACKS["pack_ids"][n])]["cn"] for n in PACKS["packs"])
+
+
+def test_a_pack_llc_does_not_name_is_shown_in_english(language, monkeypatch):
+    language(ZH)
+    monkeypatch.setattr(names, "_pack_cn", lambda: {"Spring Cultivation": "春日培育"})  # the data tool wrote no name for the other
+    assert names.pack_shown("Spring Cultivation") == "春日培育"
+    assert names.pack_shown("Brand New Pack") == "Brand New Pack"
+
+
+def test_the_line_a_re_run_card_shows_is_the_suffix_of_its_name_in_each_language(language):
+    assert names.rerun() == " BokGak"
+    language(ZH)
+    assert names.rerun() == " 复刻"
+    copies = [n for n in PACKS["packs"] if n.endswith(" BokGak")]
+    assert len(copies) == 6
+    for copy in copies:
+        assert names.pack_shown(copy) == names.pack_shown(copy[:-len(" BokGak")]) + names.rerun(), copy
+
+
+def test_a_plan_and_the_packs_it_weighs_are_re_keyed_by_the_shown_names(language):
+    plan = {"weights": {"The Forgotten": 3, "Not In The File": 1}, "threshold": 2}
+    args = (plan, {"The Forgotten": {"N": [1]}}, {"Spring Cultivation"}, {"MADNESS": "Line 1"})
+    assert names.packs_shown(*args) == args  # English: as it is
+    language(ZH)
+    shown_plan, packs, event_packs, art = names.packs_shown(*args)
+    assert shown_plan == {"weights": {"被遗忘者们": 3, "Not In The File": 1}, "threshold": 2}  # a name with no pack stays as it is
+    assert packs == {"被遗忘者们": {"N": [1]}}
+    assert event_packs == {names.pack_shown("Spring Cultivation")}
+    assert art == {"MADNESS": names.pack_shown("Line 1")}
