@@ -32,14 +32,27 @@ def language():
     return value
 
 
-def text(key):
-    """The string of key in this run's language."""
+def _entry(key):
     try:
-        return _keys()[key][language()]
+        return _keys()[key]
     except KeyError:
-        if key not in _keys():
-            raise KeyError(f"no game text {key!r}") from None
-        raise
+        raise KeyError(f"no game text {key!r}") from None
+
+
+def text(key):
+    """The string of key in this run's language. A regex key (`"re": true` in the data) is read with `regex`: its string is a pattern, not what the screen shows."""
+    entry = _entry(key)
+    if entry.get("re"):
+        raise ValueError(f"game text {key!r} is a regex: read it with regex()")
+    return entry[language()]
+
+
+def regex(key):
+    """The pattern of a regex key in this run's language (a string of the data flagged `"re": true`)."""
+    entry = _entry(key)
+    if not entry.get("re"):
+        raise ValueError(f"game text {key!r} is not a regex: read it with text()")
+    return entry[language()]
 
 
 def fill(key, *values):

@@ -380,6 +380,8 @@ def agent_entries(agent_table, zh):
             out[key] = {"en": entry["en"], "zh_cn": entry["zh"]}
         else:
             out[key] = {"en": entry["en"], "zh_cn": entry.get("zh") or CLOSING.sub("", _plain(zh[entry["from"]]))}
+        if entry.get("re"):
+            out[key]["re"] = True  # the data says it: game_text.text refuses a pattern, game_text.regex a literal
     return out
 
 

@@ -115,8 +115,8 @@ def _hint(key, text):
     """Whether an option's hint or OCR text shows the words of game text `key` (a regex, tools/pc_zh_agent.yaml `hint.*`): the
     English one as written, case folded; a Chinese one over the folded text with its spaces dropped (#1017)."""
     if chinese():
-        return re.search(fold(game_text.text(key)).casefold(), normalize(text).replace(" ", ""))
-    return re.search(game_text.text(key), text, re.I)
+        return re.search(fold(game_text.regex(key)).casefold(), normalize(text).replace(" ", ""))
+    return re.search(game_text.regex(key), text, re.I)
 
 
 def _keyword(keyword, text):
@@ -130,8 +130,8 @@ def _gift(text):
     # A third option's hint may be cut off at the panel edge: "... Pass to gain a Sinking".
     if chinese():
         words = "|".join(re.escape(fold(game_text.text(f"keyword.{k}"))) for k in KEYWORDS)
-        return _hint("hint.gift", text) or re.search(fold(game_text.text("hint.gain")).casefold() + f"({words})", normalize(text).replace(" ", ""))
-    return re.search(rf"{game_text.text('hint.gift')}|{game_text.text('hint.gain')}({'|'.join(KEYWORDS)})\b", text, re.I)
+        return _hint("hint.gift", text) or re.search(fold(game_text.regex("hint.gain")).casefold() + f"({words})", normalize(text).replace(" ", ""))
+    return re.search(rf"{game_text.regex('hint.gift')}|{game_text.regex('hint.gain')}({'|'.join(KEYWORDS)})\b", text, re.I)
 
 
 def _rank(text, entry, keyword):

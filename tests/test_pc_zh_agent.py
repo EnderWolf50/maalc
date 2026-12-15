@@ -71,7 +71,7 @@ def test_a_data_entry_must_read_in_an_event_hint_of_each_language():
     table = {"keys": {"hint.check": {"data": "an event option's hint", "re": True, "en": r"\bcheck\b", "zh": "判定"}}, "misreads": {}}
     hints = {"en": ["Wrath Advantage check. Pass to gain a Burn E.G.O Gift."], "zh": ["暴怒优势判定 成功时，获得1件烧伤E.G.O饰品"]}
     assert pz.agent_problems(table, None, None, hints) == []
-    assert pz.agent_entries(table, None) == {"hint.check": {"en": r"\bcheck\b", "zh_cn": "判定"}}
+    assert pz.agent_entries(table, None) == {"hint.check": {"en": r"\bcheck\b", "zh_cn": "判定", "re": True}}
     assert pz.agent_sources(table) == []
     missing = pz.agent_problems({"keys": {"hint.check": {"data": "x", "re": True, "en": r"\bcheck\b", "zh": "战斗胜利后"}}}, None, None, hints)
     assert len(missing) == 1 and "战斗胜利后" in missing[0]

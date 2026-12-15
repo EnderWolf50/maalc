@@ -44,7 +44,22 @@ def test_a_key_the_data_lacks_is_named_in_the_error():
 
 def test_every_key_holds_both_languages():
     keys = json.loads(game_text.DATA.read_text(encoding="utf-8"))["keys"]
-    assert keys and [k for k, v in keys.items() if set(v) != {"en", "zh_cn"} or not all(v.values())] == []
+    assert keys and [k for k, v in keys.items() if not {"en", "zh_cn"} <= set(v) <= {"en", "zh_cn", "re"} or not v["en"] or not v["zh_cn"]] == []
+
+
+def test_a_regex_key_is_flagged_in_the_data_and_read_only_as_a_regex(monkeypatch):
+    import re
+
+    keys = json.loads(game_text.DATA.read_text(encoding="utf-8"))["keys"]
+    assert {k for k, v in keys.items() if v.get("re")} >= {"hint.check", "hint.battle", "shop.sell_ask", "shop.spend_cost", "shop.spend_starlight"}
+    monkeypatch.setenv(game_text.LANGUAGE_ENV, "en")
+    assert game_text.regex("hint.check") == r"\bcheck\b"
+    with pytest.raises(ValueError, match="regex"):
+        game_text.text("hint.check")  # a literal lookup of a regex would search for the pattern's own characters
+    with pytest.raises(ValueError, match="not a regex"):
+        game_text.regex("floor.word")
+    monkeypatch.setenv(game_text.LANGUAGE_ENV, "zh_cn")
+    assert re.search(game_text.regex("shop.spend_cost"), "消耗 30 经费")
 
 
 def test_fill_puts_the_game_s_numbers_in_the_text(monkeypatch):

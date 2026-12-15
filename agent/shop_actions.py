@@ -1182,7 +1182,7 @@ class Shop(CustomAction):
             Shop.cancel_replace(context)
             return False
         page_guard(context, "Shop")
-        ask = tap_shown(context, *REPLACE_CONFIRM, shows(context, REPLACE_ASK, game_text.text(f"shop.spend_{unit.lower()}")), timeout=2, rest=1.0)
+        ask = tap_shown(context, *REPLACE_CONFIRM, shows(context, REPLACE_ASK, game_text.regex(f"shop.spend_{unit.lower()}")), timeout=2, rest=1.0)
         if ask is None:
             log(f"{head}{sinner!r}: no second confirm asking {unit}: back to the shop")
             return False
@@ -1537,7 +1537,7 @@ class Shop(CustomAction):
         "51 > 146", #174), so the cell tap was not taken (#611): the cell is found again and tapped once more, then Sell.
         A Cost that reads anything else may be a pick whose Sell tap was lost: a second cell tap would unpick it.
         """
-        asks = shows(context, DIALOG_TEXT, game_text.text("shop.sell_ask"))
+        asks = shows(context, DIALOG_TEXT, game_text.regex("shop.sell_ask"))
         for again in (False, True):
             at = cell_at(context, grid, cell)
             if at is None:
