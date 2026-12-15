@@ -245,8 +245,6 @@ def test_the_english_check_catches_a_template_whose_second_alternative_skips_a_l
 
 
 def test_the_retry_popup_of_the_chinese_layer_does_not_read_the_retry_stage_button():
-    import re
-
     expected = pz.load_layer()["RetryPopup"]["all_of"][1]["expected"]
     assert re.search(expected, "重试") and not re.search(expected, "重试关卡")
 
@@ -279,9 +277,9 @@ def test_the_daily_prompts_and_labels_of_the_layer_read_the_clients_chinese_text
 # --- the mirror dungeon's nodes (#1016, ADR 0018) --------------------
 # What the mirror dungeon's nodes (#1016) added to the PC Simplified Chinese generator and its table (ADR 0018).
 # 
-# Two things the first batch (#1013, tests/test_pc_zh_text.py) did not need: a label the game draws in capitals from a mixed-case
+# Two things the first batch (#1013, above) did not need: a label the game draws in capitals from a mixed-case
 # string (`THEME PACK`), and an expected whose text is a key plus a value the key does not hold (`Parallel Superposition Mode :`
-# and ON). The committed files for the mirror nodes are held by tests/test_pc_zh_text.py; the recognition on the stills by
+# and ON). The committed files for the mirror nodes are held by the tests above; the recognition on the stills by
 # tests/test_pc_zh_mirror_recognition.py.
 
 MIRROR_NODES = {
@@ -387,12 +385,11 @@ def test_the_game_text_file_holds_every_agent_entry_in_both_languages():
     for key, entry in pz.load_agent_table()["keys"].items():
         assert key in keys, key
         assert keys[key]["en"] and keys[key]["zh_cn"], key
+        assert bool(keys[key].get("re")) == bool(entry.get("re")), key  # a `re: true` of the table is in the data (regenerate)
         assert keys[key]["zh_cn"] != keys[key]["en"] or "same" in entry or entry.get("zh") is None, key
 
 
 def test_every_key_the_agent_asks_for_by_name_is_in_the_game_text_file():
-    import re
-
     keys = pz.load_game_text()["keys"]
     asked = set()
     for path in (pz.REPO / "agent").glob("*.py"):

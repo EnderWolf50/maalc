@@ -279,12 +279,13 @@ def odds_rank(caption):
         return max(found, key=lambda i: len(shown[i])) if found else None
     words = [game_text.text(k) for k in ODDS]  # very low, low, normal, high, very high
     c = re.sub(r"[^a-z]", "", c)  # OCR drops the space and may misread the tail ("Normat")
-    very = c.startswith("very")
-    rest = c[4:] if very else c
+    word = words[4].removesuffix(words[3]).strip()  # "very"
+    very = c.startswith(word)
+    rest = c[len(word):] if very else c
     level = next((w for w in (words[3], words[1], words[2]) if rest[:2] == w[:2]), None)
     if level is None or (very and level == words[2]):
         return None
-    return words.index(f"very {level}" if very else level)
+    return words.index(f"{word} {level}" if very else level)
 
 
 def pick_checker(captions, skip=(), lowest=False):

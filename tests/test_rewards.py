@@ -564,7 +564,7 @@ def test_a_card_line_names_the_gift_its_category_scores_and_the_total():
 
 def test_a_chinese_gift_card_is_the_main_keyword_by_its_chinese_word_and_avoided_by_its_shown_name(monkeypatch):
     # #1017: the keyword word and the avoided gift's name are LLC's in a Chinese run
-    monkeypatch.setenv("MAALC_GAME_LANGUAGE", "zh_cn")
+    monkeypatch.setenv(game_text.LANGUAGE_ENV, "zh_cn")
     card = "烧伤 受到攻击时 获得2层烧伤"
     assert r.gift_kind(card, "Burn", False) == "main"
     assert r.gift_kind(card, "Poise", False) == "other"
@@ -588,7 +588,7 @@ def test_the_odds_of_a_check_read_by_their_chinese_level(caption, rank):
 
 
 @pytest.mark.usefixtures("chinese")
-def test_the_best_odds_pick_the_checker(monkeypatch):
+def test_the_best_odds_pick_the_checker():
     assert r.pick_checker([("低", 100), ("极高", 300), ("高", 200)]) == 1
 
 

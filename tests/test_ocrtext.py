@@ -92,9 +92,9 @@ def test_only_fraction_takes_the_one_n_of_its_cap(texts, n):
 
 
 # --- glyph folding (#1014, ADR 0018) ----------------------------------------
-# Glyph folding in ocrtext (#1014, ADR 0018): CJK text compares as Simplified, so the PC's LLC text (Simplified) is
+# CJK text compares as Simplified, so the PC's LLC text (Simplified) is
 # found in a read that comes out Traditional or with a character the OCR got wrong.
-# 
+#
 # The Traditional forms come from OpenCC's tables (tools/pc_zh_text.py writes agent/cjk_fold.json from them); the misreads
 # were measured on the PC stills (tests/screens/pc-zh-*.png, the table in tools/pc_zh_agent.yaml). English text is not changed.
 

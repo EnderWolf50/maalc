@@ -308,9 +308,9 @@ def confusions(table, agent_table):
     """character -> the characters the PC's OCR reads for it: the table's own `confusions`, plus each `misreads` entry of the Agent
     table turned round (the OCR read `天` where the text has `关`: `关` -> `天`). One list of measured misreads, two readers (#1010)."""
     out = dict(table.get("confusions") or {})
-    for read, entry in agent_table["misreads"].items():
-        if read not in out.get(entry["is"], ""):
-            out[entry["is"]] = out.get(entry["is"], "") + read
+    for read, is_ in misread_map(agent_table).items():
+        if read not in out.get(is_, ""):
+            out[is_] = out.get(is_, "") + read
     return out
 
 
@@ -459,7 +459,7 @@ def game_text_text(keys, release, client):
                      f"(EN_<stem>.json, game client {client}) and the Localize Limbus Company release's Simplified Chinese "
                      "(LLC_zh-CN/<stem>.json, as the PC client shows it: not converted). The keys with a colon are the ones "
                      "tools/pc_zh_table.yaml names; the others (`shop.leave`) are the Agent's, from tools/pc_zh_agent.yaml: their English "
-                     "is what the Agent matched before the keys existed, their Chinese the part of LLC's text it matches. Chinese text "
+                     "is what the Agent matched before the keys existed, their Chinese the part of LLC's text it matches; a key with `\"re\": true` holds regexes (read it with regex()). Chinese text "
                      "licensed CC BY-NC-SA 4.0 (see NOTICE.md). Written by tools/pc_zh_text.py."),
             "client": client, **credit(release)}
     rows = ",\n".join(f"    {json.dumps(k)}: {json.dumps(v, ensure_ascii=False)}" for k, v in sorted(keys.items()))

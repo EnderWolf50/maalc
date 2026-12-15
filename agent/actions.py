@@ -143,14 +143,13 @@ def shows(context, roi, pattern, flags=re.I):
 def shows_key(context, roi, key):
     """A done(image) for until(): the OCR text in roi has the game text of key.
 
-    English matches as `shows` always did (the key's text as a case-blind regex on normalized text, so a space the OCR dropped is
-    no match); another language goes through ocrtext.has_key, compact text (#1014).
+    English matches as `shows` always did (the key's text, case-blind, on normalized text, so a space the OCR dropped is no match);
+    another language goes through ocrtext.has_key, compact text (#1014).
     """
     def done(image):
-        read = text(context, image, roi)
         if game_text.language() == "en":
-            return re.search(re.escape(game_text.text(key)), normalize(read), re.I) is not None
-        return has_key(read, key)
+            return shows(context, roi, re.escape(game_text.text(key)))(image)
+        return has_key(text(context, image, roi), key)
     return done
 
 
@@ -425,7 +424,7 @@ def map_floor(context, image):
     Dungeon Progress panel or a dialog too; none on the other 212.
     Lives here, not in map_actions, because stop_floors needs it and map_actions imports this module.
     """
-    return floor_number(text(context, image, MAP_TITLE), r"fl[a-z]*")
+    return floor_number(text(context, image, MAP_TITLE), english_label=r"fl[a-z]*")
 
 
 def number(s):
