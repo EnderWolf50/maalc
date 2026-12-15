@@ -104,7 +104,7 @@ def _pc_language_in(data):
 # client held their values (#782), and 22 -> 23 brings them back, so a version-20 file keeps its own (#813).
 MIGRATIONS = {20: dict, 21: _queue_in_list_order, 22: _sections_back, 23: _queue_as_put_in, 24: _device_in, 25: _pc_language_in}
 # NOTES[n]: the line a task's start logs (TaskStart) while the file on disk is at version n or older, until the GUI writes
-# it back: what its migration changed about what the task reads. 24 has none: no task reads the device, the emulator.
+# it back: what its migration changed about what the task reads. 24 and 25 have none: no task reads the device, and the PC game language (#1012) is English until set.
 NOTES = {
     22: "settings older than version 23: the task options are read from its run, luxcavation and "
         "charge_enkephalin again (#813), each value it lacks at its default; values set in MXU or MFAAvalonia are not read; "

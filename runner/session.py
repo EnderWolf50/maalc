@@ -492,7 +492,7 @@ class Session:
             self.sleep(min(TICK, end - self.now()))
 
     # the bot
-    def start_agent(self, root: Path, identifier: str, bundles: list[Path], language: str = "en") -> None:
+    def start_agent(self, root: Path, identifier: str, bundles: list[Path], language: str) -> None:
         # MAALC_TASKER_PID: this process recognises, so the bot logs its memory at each floor (agent/memlog.py, #391);
         # the bundles this run loaded, which a hot update loads again (runner/layers.py, #944), and the game's language (#1012)
         env = {**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1", "MAALC_TASKER_PID": str(os.getpid()),
