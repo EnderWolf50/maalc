@@ -46,7 +46,24 @@
       "command": {"cmd": "start", "root": null, "device": {"kind": "pc", "address": null, "mumu_index": null, "mumu_manager": null},
                   "tasks": [{"entry": "ClaimMail"}]}
     },
+    {
+      "line": "{\"v\": 1, \"cmd\": \"start\", \"device\": {\"kind\": \"pc\", \"pc_language\": \"zh_cn\"}, \"tasks\": [{\"entry\": \"ClaimMail\"}]}",
+      "command": {"cmd": "start", "root": null, "device": {"kind": "pc", "address": null, "mumu_index": null, "mumu_manager": null, "pc_language": "zh_cn"},
+                  "tasks": [{"entry": "ClaimMail"}]}
+    },
+    {
+      "line": "{\"v\": 1, \"cmd\": \"start\", \"device\": {\"kind\": \"pc\", \"pc_size\": \"1080\", \"pc_language\": \"zh_cn\"}, \"tasks\": [{\"entry\": \"ClaimMail\"}]}",
+      "command": {"cmd": "start", "root": null, "device": {"kind": "pc", "address": null, "mumu_index": null, "mumu_manager": null, "pc_size": "1080", "pc_language": "zh_cn"},
+                  "tasks": [{"entry": "ClaimMail"}]}
+    },
+    {
+      "line": "{\"v\": 1, \"cmd\": \"start\", \"device\": {\"kind\": \"pc\", \"pc_language\": \"en\"}, \"tasks\": [{\"entry\": \"ClaimMail\"}]}",
+      "command": {"cmd": "start", "root": null, "device": {"kind": "pc", "address": null, "mumu_index": null, "mumu_manager": null},
+                  "tasks": [{"entry": "ClaimMail"}]}
+    },
     {"line": "not json", "error": "not JSON"},
+    {"line": "{\"v\": 1, \"cmd\": \"start\", \"device\": {\"kind\": \"pc\", \"pc_language\": \"zh_tw\"}, \"tasks\": [{\"entry\": \"ClaimMail\"}]}", "error": "start: device.pc_language"},
+    {"line": "{\"v\": 1, \"cmd\": \"start\", \"device\": {\"kind\": \"pc\", \"pc_language\": null}, \"tasks\": [{\"entry\": \"ClaimMail\"}]}", "error": "start: device.pc_language"},
     {"line": "[1, 2]", "error": "not a JSON object"},
     {"line": "{\"cmd\": \"scan\"}", "error": "protocol version None"},
     {"line": "{\"v\": 2, \"cmd\": \"scan\"}", "error": "protocol version 2"},

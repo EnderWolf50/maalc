@@ -90,10 +90,19 @@ def _device_in(data):
     return {**data, "device": _with_missing(device_defaults(), data["device"]) if "device" in data else device_defaults()}
 
 
+def _pc_language_in(data):
+    """25 -> 26 (#1012): device.pc_language, English; the kind and the window size stay. A device section broken by hand
+    stays, for the schema check to name it."""
+    device = data.get("device")
+    if not isinstance(device, dict):
+        return data
+    return {**data, "device": _with_missing({"pc_language": device_defaults()["pc_language"]}, device)}
+
+
 # MIGRATIONS[n] turns a version-n dict into a version-(n + 1) dict, one for each n from OLDEST_VERSION up; keep in step with
 # gui/src/model.ts. 20 -> 21 is the identity now: version 21 dropped run, luxcavation and charge_enkephalin while the
 # client held their values (#782), and 22 -> 23 brings them back, so a version-20 file keeps its own (#813).
-MIGRATIONS = {20: dict, 21: _queue_in_list_order, 22: _sections_back, 23: _queue_as_put_in, 24: _device_in}
+MIGRATIONS = {20: dict, 21: _queue_in_list_order, 22: _sections_back, 23: _queue_as_put_in, 24: _device_in, 25: _pc_language_in}
 # NOTES[n]: the line a task's start logs (TaskStart) while the file on disk is at version n or older, until the GUI writes
 # it back: what its migration changed about what the task reads. 24 has none: no task reads the device, the emulator.
 NOTES = {

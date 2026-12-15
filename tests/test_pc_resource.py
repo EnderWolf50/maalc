@@ -15,6 +15,7 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 ASSETS = ROOT / "assets"  # laid out as an install's <root>: resource/base, resource/pc
 LAYER = ASSETS / "resource" / "pc"
+ZH_LAYER = ASSETS / "resource" / "pc_zh_cn"  # the PC Simplified Chinese layer (#1012, ADR 0018), after the PC layer on a zh_cn run
 STEAM = "the game has an update: update it in Steam, then start the bot again"
 
 if __name__ != "__main__":
@@ -38,7 +39,7 @@ def child():
 
     out = {}
     for name, bundles in (("main", [ASSETS / "resource" / "base"]), ("emulator", layers.bundles(ASSETS, "emulator")),
-                          ("pc", layers.bundles(ASSETS, "pc"))):
+                          ("pc", layers.bundles(ASSETS, "pc")), ("pc_zh_cn", layers.bundles(ASSETS, "pc", "zh_cn"))):
         resource = Resource()
         loaded = [resource.post_bundle(str(b)).wait().succeeded for b in bundles]
         out[name] = {"loaded": loaded, "nodes": {n: resource.get_node_data(n) for n in sorted(resource.node_list)}}
@@ -94,42 +95,74 @@ def test_the_install_holds_the_layer_and_the_resource_package_does_not(tmp_path)
     # the zip is install/ (release.yml, test_release_zip.py); the package is base's data/, image/ and pipeline/ (ADR 0012)
     repo, root = tmp_path / "repo", tmp_path / "install"
     for name in ("agent/main.py", "runner/__main__.py", "assets/interface.json", "assets/resource/base/data/client.json", "assets/resource/base/pipeline/a.json",
-                 "assets/resource/pc/pipeline/popups.json"):
+                 "assets/resource/pc/pipeline/popups.json", "assets/resource/pc_zh_cn/pipeline/zh_cn.json"):
         (repo / name).parent.mkdir(parents=True, exist_ok=True)
         (repo / name).write_text('{"client": "1.118.1"}', encoding="utf-8")
     mirror_repo(repo, root, "./python/python.exe")
     write_resource_manifest(root, release=True)
-    assert (root / "resource/pc/pipeline/popups.json").is_file()
+    assert (root / "resource/pc/pipeline/popups.json").is_file() and (root / "resource/pc_zh_cn/pipeline/zh_cn.json").is_file()
     assert sorted(brp.rp.read_manifest(root / "resource" / "base")["files"]) == ["data/client.json", "pipeline/a.json"]
-    assert not any(LAYER in path.parents for path in brp.package_files(ASSETS / "resource" / "base").values())
+    assert not any(LAYER in path.parents or ZH_LAYER in path.parents
+                   for path in brp.package_files(ASSETS / "resource" / "base").values())
 
 
-@pytest.mark.parametrize("kind, bundles", [("emulator", ["base"]), ("pc", ["base", "pc"])])
-def test_the_bot_reloads_the_bundles_its_runner_loaded(monkeypatch, tmp_path, kind, bundles):
-    # the bot is started with the runner's agent_env; runner/ does not import agent/, so the two spellings meet here
+def test_the_layers_by_device_kind_and_game_language(tmp_path):
+    # #1012: the emulator is base alone whatever the language; PC English is base, pc; PC Simplified Chinese adds its layer
+    root = tmp_path
+    names = lambda kind, language: [b.name for b in layers.bundles(root, kind, language)]  # noqa: E731
+    assert names("emulator", "en") == ["base"] and names("emulator", "zh_cn") == ["base"]
+    assert names("pc", "en") == ["base", "pc"] and layers.bundles(root, "pc") == layers.bundles(root, "pc", "en")
+    assert names("pc", "zh_cn") == ["base", "pc", "pc_zh_cn"]
+    assert [layers.game_language(k, lang) for k, lang in (("emulator", "zh_cn"), ("pc", "zh_cn"), ("pc", "en"), ("pc", None))] == [
+        "en", "zh_cn", "en", "en"]
+
+
+def test_the_zh_cn_layer_is_an_empty_bundle_that_loads_and_changes_no_node(loads):
+    # #1012: the folder is there for #1013 to fill; MaaFramework loads it and the nodes are the PC English run's
+    assert layers.bundles(ASSETS, "pc", "zh_cn")[-1] == ZH_LAYER
+    # MaaFramework refuses a bundle whose pipeline/ holds no .json file, so the empty layer holds one with no node in it
+    assert sorted(p.relative_to(ZH_LAYER).as_posix() for p in ZH_LAYER.rglob("*") if p.is_file()) == ["pipeline/zh_cn.json"]
+    assert json.loads((ZH_LAYER / "pipeline" / "zh_cn.json").read_text(encoding="utf-8")) == {}
+    assert loads["pc_zh_cn"]["loaded"] == [True, True, True] and loads["pc_zh_cn"]["nodes"] == loads["pc"]["nodes"]
+
+
+@pytest.mark.parametrize("kind, language, bundles", [("emulator", "en", ["base"]), ("pc", "en", ["base", "pc"]),
+                                                     ("pc", "zh_cn", ["base", "pc", "pc_zh_cn"])])
+def test_the_bot_reloads_the_bundles_its_runner_loaded(monkeypatch, tmp_path, kind, language, bundles):
+    # the bot is started with the runner's agent_env; runner/ does not import agent/, so the two spellings meet here;
+    # a hot update's reload loads the same list, in the same order (#1012)
     assert resource_update.LAYERS_ENV == layers.LAYERS_ENV
     monkeypatch.delenv(layers.LAYERS_ENV, raising=False)
     assert resource_update.bundles(tmp_path / "resource" / "base") == [tmp_path / "resource" / "base"]  # a bot of no runner
-    for name, value in layers.agent_env(layers.bundles(tmp_path, kind)).items():
+    for name, value in layers.agent_env(layers.bundles(tmp_path, kind, language), language).items():
         monkeypatch.setenv(name, value)
     base = tmp_path / "resource" / "base"
-    assert resource_update.bundles(base) == layers.bundles(tmp_path, kind) == [tmp_path / "resource" / b for b in bundles]
+    assert resource_update.bundles(base) == layers.bundles(tmp_path, kind, language) == [tmp_path / "resource" / b for b in bundles]
 
 
-@pytest.mark.parametrize("world, device, names", [
-    (lambda: World(ONE), {}, ["base"]),
-    (lambda: pc_world(ONE, Desk(game())), {"kind": "pc", "address": None}, ["base", "pc"]),
-], ids=["emulator", "pc"])
-def test_a_run_loads_the_bundles_of_its_device_kind_and_hands_their_names_to_its_bot(monkeypatch, tmp_path, world, device, names):
+@pytest.mark.parametrize("world, device, names, language", [
+    (lambda: World(ONE), {}, ["base"], "en"),
+    (lambda: pc_world(ONE, Desk(game())), {"kind": "pc", "address": None}, ["base", "pc"], "en"),
+    (lambda: pc_world(ONE, Desk(game())), {"kind": "pc", "address": None, "pc_language": "zh_cn"}, ["base", "pc", "pc_zh_cn"], "zh_cn"),
+    (lambda: World(ONE), {"pc_language": "zh_cn"}, ["base"], "en"),
+], ids=["emulator", "pc", "pc-zh-cn", "emulator-ignores-the-pc-language"])
+def test_a_run_loads_the_bundles_of_its_device_kind_and_language_and_hands_them_to_its_bot(monkeypatch, tmp_path, world, device, names, language):
+    # the bot gets the layers' names (its hot update loads the same list again) and the game language, both in its environment
     monkeypatch.delenv(layers.LAYERS_ENV, raising=False)
+    monkeypatch.delenv(layers.LANGUAGE_ENV, raising=False)
     world = world()
     run = Run(tmp_path, world)
-    script = f"import os; print('[maalc] layers ' + os.environ.get({layers.LAYERS_ENV!r}, 'none'), flush=True)\n"
+    script = f"import os; print('[maalc] language ' + os.environ.get({layers.LANGUAGE_ENV!r}, 'none'), flush=True)\n"
+    script += f"print('[maalc] layers ' + os.environ.get({layers.LAYERS_ENV!r}, 'none'), flush=True)\n"
     script += f"import time\nwhile not os.path.exists({str(world.bye)!r}): time.sleep(0.02)\n"
     run.session.agent_command = lambda root, identifier: [sys.executable, "-c", script]
     assert run.start(TWO, **device) == "succeeded"
     assert world.bundles == [str(run.root / "resource" / name) for name in names]
     assert f"[maalc] layers {','.join(names)}" in run.lines("agent")
+    assert f"[maalc] language {language}" in run.lines("agent")
+    # a PC run's log says the device and the game language it runs with; an emulator run's log is as it was
+    said = [line for line in run.lines("runner") if line.startswith("[run] device: ")]
+    assert said == ([f"[run] device: pc, game language {language}"] if device.get("kind") == "pc" else [])
 
 
 if __name__ == "__main__":
