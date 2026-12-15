@@ -265,6 +265,8 @@ class Desk:
         note(place=[hwnd, *rect])
     def input_ticks(self):  # the user has not touched the mouse or keyboard (#994)
         return pc.NO_INPUT
+    def cursor_pos(self):  # nor moved the cursor (#1018)
+        return 0, 0
 
 class Job:
     def __init__(self, ok=True, value=None):
