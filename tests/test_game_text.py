@@ -45,3 +45,20 @@ def test_a_key_the_data_lacks_is_named_in_the_error():
 def test_every_key_holds_both_languages():
     keys = json.loads(game_text.DATA.read_text(encoding="utf-8"))["keys"]
     assert keys and [k for k, v in keys.items() if set(v) != {"en", "zh_cn"} or not all(v.values())] == []
+
+
+def test_fill_puts_the_game_s_numbers_in_the_text(monkeypatch):
+    monkeypatch.setenv(game_text.LANGUAGE_ENV, "en")
+    assert game_text.fill("shop.skill_n", 2) == "Skill 2"
+
+
+def test_a_pattern_is_the_keys_words_with_a_gap_and_a_number_in_each_language(monkeypatch):
+    import re
+
+    monkeypatch.setenv(game_text.LANGUAGE_ENV, "en")
+    english = re.compile(game_text.pattern("floor.number"))
+    assert english.search("floor 12")[1] == "12" and english.search("floor12")[1] == "12" and not english.search("floor 123")
+    monkeypatch.setenv(game_text.LANGUAGE_ENV, "zh_cn")
+    chinese = re.compile(game_text.pattern("floor.number"))
+    assert chinese.search("第5层")[1] == "5" and chinese.search("5 层")[1] == "5" and not chinese.search("floor 5")
+    assert game_text.pattern("floor.number", number=r"(?<!\d)1(?!\d)") != game_text.pattern("floor.number")

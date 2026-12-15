@@ -29,7 +29,7 @@ import run_start
 import settlement
 import task_options
 from gifts import main_keyword, resolve_list, want_kind
-from ocrtext import floor_number, has, normalize
+from ocrtext import floor_number, has_key, normalize
 from reasons import Reason, code_line, of_node
 from settings import SettingsError, data_dir, gift_tables, load_settings
 from team_queue import migrate_cursor, resumed_team
@@ -136,6 +136,11 @@ def until(context, done, timeout=2.0, least=0.0, every=0.2):
 def shows(context, roi, pattern, flags=re.I):
     """A done(image) for until(): the OCR text in roi matches pattern."""
     return lambda image: re.search(pattern, normalize(text(context, image, roi)), flags) is not None
+
+
+def shows_key(context, roi, key):
+    """A done(image) for until(): the OCR text in roi has the game text of key (ocrtext.has_key)."""
+    return lambda image: has_key(text(context, image, roi), key)
 
 
 def gone(context, spec, image):
@@ -1282,7 +1287,7 @@ reload_gifts()
 def get_window(context, image):
     """Whether an E.G.O Gift GET! window is over image: its title reads "Gift GET", not a bare "get" of other words (#623;
     over tests/screens only the three GET! windows, test_gift_cells.py)."""
-    return has(text(context, image, GET_TITLE), "Gift GET")
+    return has_key(text(context, image, GET_TITLE), "get.gift_title")
 
 
 def get_plate(context, image):

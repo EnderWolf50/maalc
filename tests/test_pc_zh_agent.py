@@ -38,3 +38,29 @@ def test_a_misread_entry_that_is_not_what_it_says_is_caught():
 def test_each_misread_names_a_still_that_exists(read):
     entry = pz.load_agent_table()["misreads"][read]
     assert (pz.REPO / "tests" / "screens" / f"{entry['still']}.png").is_file()
+
+
+def test_each_agent_entry_reads_in_the_client_english_sample():
+    sample = json.loads((pz.REPO / "tests" / "data" / "client_text.json").read_text(encoding="utf-8"))["text"]
+    table = pz.load_agent_table()
+    assert pz.agent_problems(table, sample) == []
+
+
+def test_the_game_text_file_holds_every_agent_entry_in_both_languages():
+    keys = pz.load_game_text()["keys"]
+    for key, entry in pz.load_agent_table()["keys"].items():
+        assert key in keys, key
+        assert keys[key]["en"] and keys[key]["zh_cn"], key
+        assert keys[key]["zh_cn"] != keys[key]["en"] or "same" in entry or entry.get("zh") is None, key
+
+
+def test_every_key_the_agent_asks_for_by_name_is_in_the_game_text_file():
+    import re
+
+    keys = pz.load_game_text()["keys"]
+    asked = set()
+    for path in (pz.REPO / "agent").glob("*.py"):
+        asked |= set(re.findall(r"""(?:has_key|shows_key)\([^"'()]*(?:,\s*)?((?:"[\w.:]+"(?:,\s*)?)+)""", path.read_text(encoding="utf-8")))
+        asked |= set(re.findall(r"""game_text\.(?:text|fill|pattern)\(\s*"([\w.:]+)\"""", path.read_text(encoding="utf-8")))
+    names = {n for group in asked for n in re.findall(r"[\w.:]+", group)}
+    assert names and sorted(n for n in names if n not in keys) == []

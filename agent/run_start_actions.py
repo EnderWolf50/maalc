@@ -11,6 +11,7 @@ from maa.context import Context
 from maa.custom_action import CustomAction
 from maa.custom_recognition import CustomRecognition
 
+import game_text
 import gift_search
 import memlog
 import pack_cover
@@ -22,9 +23,9 @@ from battle_actions import card_view, deploy, participants
 from actions import (GET_CONFIRM, GET_TITLE, POPUPS, ROOT, RUN, STUCK, TASK, TO_BATTLE, back, box_centre, current_run,
                      data, dismissed_due, finish, flag_hit, get_plate, grid_moved, hands_back, keep_dismissed,
                      keep_floor_capture, log, note_got, number, ocr, on_page, option, options, page_guard,
-                     restart_floor_clock, run_team, screen, scroll, seen, shows, still, stop, stuck, swipe, tap, tap_shown, tap_then,
+                     restart_floor_clock, run_team, screen, scroll, seen, shows, shows_key, still, stop, stuck, swipe, tap, tap_shown, tap_then,
                      text, until)
-from ocrtext import compact, floor_number, has
+from ocrtext import compact, floor_number, fold, has_key
 from reasons import Reason
 from settings import GIFT_KEYWORDS, SettingsError, gift_tables, load_settings
 from team_queue import pick_team
@@ -126,7 +127,7 @@ class PlanRun(CustomAction):
         log(f"new run: {difficulty}, team {team['name']!r} (TEAMS #{team['game_team']}), weekly bonuses left {weekly}, time limit {limit / 60:.0f} min a floor")
         # tap_shown: the dialog slides in, and its words read while it still falls sit outside MirrorEnterDialog's roi on
         # the hub's next look, which then plans the run again (#607, #531).
-        tap_shown(context, 1108, 494, shows(context, ENTER_DIALOG, "Will you enter"), timeout=3)
+        tap_shown(context, 1108, 494, shows_key(context, ENTER_DIALOG, "run.enter_dialog"), timeout=3)
         return True
 
 
@@ -238,7 +239,7 @@ class SelectTeam(CustomAction):
         log(f"team TEAMS #{n}, Starlight Bonus {bonus}")
         # LevelWarning when the team is under the recommended level, else the starlight page; the team page
         # reads through the warning, so leaving it early would have MirrorHub pick the team twice.
-        warning, starlight = shows(context, LEVEL_WARNING, "recommended level"), shows(context, STARLIGHT_HEADER, "Available")
+        warning, starlight = shows_key(context, LEVEL_WARNING, "run.level_warning"), shows_key(context, STARLIGHT_HEADER, "run.starlight_available")
         tap_then(context, 1145, 587, lambda im: warning(im) or starlight(im), timeout=4)
         return True
 
@@ -341,7 +342,7 @@ class BuyStarlight(CustomAction):
             log(f"grace {n} {level} for {price}, {now} left" if now >= 0 else f"grace {n} {level} for {price}, {-now} paid from owned starlight")
             available = now
         run["starlight_unspent"] = max(available, 0)  # added to the Owned box at once unless ConfirmStarlight converts it (#73)
-        tap_then(context, 1195, 672, shows(context, STARLIGHT_DIALOG, "Continue with selected"), timeout=3)
+        tap_then(context, 1195, 672, shows_key(context, STARLIGHT_DIALOG, "run.starlight_continue"), timeout=3)
         return True
 
     @staticmethod
@@ -380,15 +381,15 @@ class ConfirmStarlight(CustomAction):
             # The line under the checkbox: "Any unspent Starlight will be added ..." when off,
             # "Coverts any remaining Starlight ..." when on.
             note = text(context, image, STARLIGHT_NOTE)
-            on = True if has(note, "remaining") else False if has(note, "unspent") else None
+            on = True if has_key(note, "run.convert_on") else False if has_key(note, "run.convert_off") else None
             if on == want:
                 if want:
                     run["starlight_unspent"] = 0
                 # The dialog stays up behind the game's Connecting; MirrorHub would confirm it twice.
-                tap_then(context, 738, 530, shows(context, STARTING_GIFT_HEADER, "Selected E"), timeout=4)
+                tap_then(context, 738, 530, shows_key(context, STARTING_GIFT_HEADER, "run.starting_gift_header_ego"), timeout=4)
                 return True
             if on is not None:
-                tap_then(context, 727, 363, lambda im: has(text(context, im, STARLIGHT_NOTE), "remaining" if want else "unspent"))
+                tap_then(context, 727, 363, lambda im: has_key(text(context, im, STARLIGHT_NOTE), "run.convert_on" if want else "run.convert_off"))
         return stuck("could not set Convert Starlight to Cost")
 
 
@@ -420,7 +421,7 @@ class PickStartingGift(CustomAction):
                 tap_then(context, 970, gift_y, lambda im: self.count(context, im) != before, timeout=1.5)
             still(context, timeout=1.0)  # Live: Select ignores a tap in the picking animation
         # Live: the first tap on Select right after picking is often ignored.
-        header, popup = shows(context, STARTING_GIFT_HEADER, "Selected"), shows(context, GET_TITLE, "GET")
+        header, popup = shows_key(context, STARTING_GIFT_HEADER, "run.starting_gift_header"), shows_key(context, GET_TITLE, "get.title")
         for _ in range(4):
             page_guard(context, "StartingGift")
             if tap_then(context, 1080, 587, lambda im: popup(im) or not header(im), timeout=2.5) is not None:
@@ -437,7 +438,7 @@ class PickStartingGift(CustomAction):
         """
         def switch(image):
             shown = text(context, image, [1100, 145, 85, 28])
-            return False if has(shown, "OFF") else True if has(shown, "ON") else None
+            return False if has_key(shown, "switch.off") else True if has_key(shown, "switch.on") else None
 
         for _ in range(3):
             on = switch(page_guard(context, "StartingGift"))
@@ -473,7 +474,7 @@ class GiftGet(CustomAction):
     """
 
     def run(self, context: Context, argv: CustomAction.RunArg) -> bool:
-        title = shows(context, GET_TITLE, "GET")
+        title = shows_key(context, GET_TITLE, "get.title")
         image = screen(context)
         for _ in range(GIFT_WINDOWS):
             before = note_got(context, image)[0]
@@ -526,9 +527,9 @@ class GiftSearch(CustomAction):
         search = run["team"]["gift_search"]
         wanted = search["gifts"] if search["enabled"] else []
         names = [g["name"] for g in wanted]
-        if has(text(context, screen(context), SEARCH_DIALOG), "Consume"):
+        if has_key(text(context, screen(context), SEARCH_DIALOG), "run.search_consume"):
             # left open by an earlier try: check the picks again
-            tap_then(context, *SEARCH_DIALOG_BUTTONS["cancel"], lambda im: not has(text(context, im, SEARCH_DIALOG), "Consume"), timeout=1.5)
+            tap_then(context, *SEARCH_DIALOG_BUTTONS["cancel"], lambda im: not has_key(text(context, im, SEARCH_DIALOG), "run.search_consume"), timeout=1.5)
         tried, dropped = [], 0
         while True:
             image = page_guard(context, "GiftSearch")
@@ -551,13 +552,13 @@ class GiftSearch(CustomAction):
                 log(f"gift search: {gift['name']} ({gift['keyword']} tier {gift['tier']}) not picked: not on the page, owned or unaffordable")
         if not chosen or unwanted:
             log("gift search: refused" + (f", {chosen} would not unselect" if unwanted else ""))
-            tap_then(context, *SEARCH_REFUSE, shows(context, FORGO_DIALOG, "Forgo"), timeout=2)
+            tap_then(context, *SEARCH_REFUSE, shows_key(context, FORGO_DIALOG, "run.search_forgo"), timeout=2)
             return True
         owned = gift_search.owned_starlight(*(text(context, image, roi) for roi in SEARCH_OWNED))
         # Select asks "Consume N Starlight to search and obtain these E.G.O Gifts?"; the GET! windows are MirrorHub's.
         for _ in range(3):
             page_guard(context, "GiftSearch")
-            asked = tap_then(context, *SEARCH_SELECT, shows(context, SEARCH_DIALOG, "Consume"), timeout=2)
+            asked = tap_then(context, *SEARCH_SELECT, shows_key(context, SEARCH_DIALOG, "run.search_consume"), timeout=2)
             if asked is not None:
                 ask = text(context, asked, SEARCH_DIALOG)
                 break
@@ -566,8 +567,8 @@ class GiftSearch(CustomAction):
         # Live (run13c): the dialog reads while it still drops in on its chains, and a tap then does nothing.
         page_guard(context, "GiftSearch", image=still(context, timeout=1.5))  # also under its Consume dialog (maatools: GiftSearchConfirm.png)
         # The search page reads through the dialog and again before the first window: leaving early would buy twice.
-        tap_then(context, *SEARCH_DIALOG_BUTTONS["confirm"], shows(context, GET_TITLE, "GET"), timeout=4)
-        price = number(ask.split("Starlight")[0])
+        tap_then(context, *SEARCH_DIALOG_BUTTONS["confirm"], shows_key(context, GET_TITLE, "get.title"), timeout=4)
+        price = number(fold(ask).split(fold(game_text.text("run.starlight")))[0])
         # The Owned box counts the Starlight left unspent on the starlight page (#73): not the account's before the run.
         before = owned[0] - RUN.get("starlight_unspent", 0) if owned else None
         after = before - price if before is not None and price is not None else None
@@ -749,7 +750,7 @@ class PassAdversity(CustomAction):
         found = []
 
         def challenge(im):
-            found[:] = [b for t, b in ocr(context, im, ADVERSITY_BUTTON) if has(t, "Challenge")]
+            found[:] = [b for t, b in ocr(context, im, ADVERSITY_BUTTON) if has_key(t, "run.adversity_challenge")]
             return bool(found)
 
         shown = until(context, challenge, timeout=ADVERSITY_SHOWS)
@@ -843,7 +844,7 @@ class PickThemePack(CustomAction):
         note_pack(ranked[i][0])
         RUN["fresh_floor"] = True  # find_bus: the new map takes no drag for its first seconds
         # The page fades out slowly; do not let MirrorHub pull twice.
-        until(context, lambda im: not has(text(context, im, [480, 100, 320, 40]), "FLOOR"), timeout=9)
+        until(context, lambda im: not has_key(text(context, im, [480, 100, 320, 40]), "run.theme_pack_floor"), timeout=9)
         return True
 
     @staticmethod

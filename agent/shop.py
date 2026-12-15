@@ -9,9 +9,10 @@ from itertools import combinations
 
 import numpy as np
 
+import game_text
 from battle import SINNERS
 from gift_search import _runs
-from ocrtext import compact, has
+from ocrtext import compact, has, has_key
 from settings import vestige_ids
 
 ROUNDS = 10
@@ -211,18 +212,18 @@ def sinner_named(text):
     has() drops case, accents and spaces, so "REPLACE RYOSHU'S SKILL" and "ReplaceRyōshū'sSkill" name Ryōshū; no name is a
     part of another, and the title's other words hold none.
     """
-    found = [n for n in SINNERS if has(text, n)]
+    found = [n for n in SINNERS if has(text, game_text.text(f"sinner.{n}"))]
     return found[0] if len(found) == 1 else None
 
 
-# OCR clips the tail of a 130 px name: "Replace Meursault's Skil" and "Replace Gregor's Skil" (2026-11-06 run), so the stem
-# is "Skil", not "Skill". The same clip hits "ID Skil Search"; the buy side and the Replace check both go through these.
-SKILL_STEM = "Skil"
+# OCR clips the tail of a 130 px name: "Replace Meursault's Skil" and "Replace Gregor's Skil" (2026-11-06 run), so the English
+# stem is "Skil" (game text shop.skill_stem), not "Skill". The same clip hits "ID Skil Search" (shop.id_skill); the buy side and
+# the Replace check both go through these.
 
 
 def id_skill_slot(name):
     """Whether a slot name is ID Skill Search (#456), clipped or whole."""
-    return has(name, "ID " + SKILL_STEM)
+    return has_key(name, "shop.id_skill")
 
 
 def any_skill_slot(name):
@@ -230,12 +231,12 @@ def any_skill_slot(name):
 
     Wider than replace_slot on purpose: any Replace name is no gift, even when OCR clips the tail past SKILL_STEM.
     """
-    return has(name, "Replace") or id_skill_slot(name)
+    return has_key(name, "shop.replace") or id_skill_slot(name)
 
 
 def replace_slot(name):
     """Whether a slot name is a Replace <sinner>'s Skill slot: Replace and the Skill stem, and not ID Skill Search."""
-    return has(name, "Replace") and has(name, SKILL_STEM) and not id_skill_slot(name)
+    return has_key(name, "shop.replace") and has_key(name, "shop.skill_stem") and not id_skill_slot(name)
 
 
 def skill_slots(slots):
@@ -256,7 +257,7 @@ def skill_slots(slots):
 def skills_owned(text):
     """(c1, c2, c3) from the dialog's "SKILL 1x3 SKILL 2x2 SKILL 3x1" line, or None unless all three read and they total 5
     or 6 (#264: anything else cancels). Matched compacted: OCR drops spaces, and a "×" drops out."""
-    m = re.search(r"skill1x?(\d)skill2x?(\d)skill3x?(\d)", compact(text))
+    m = re.search("".join(compact(game_text.fill("shop.skill_n", i)) + r"x?(\d)" for i in (1, 2, 3)), compact(text))
     if m is None:
         return None
     owned = tuple(int(d) for d in m.groups())
@@ -475,8 +476,8 @@ def read_slots(results):
         slots.append({
             "name": name,
             "price": int(digits) if digits and "?" not in t else None,
-            "purchased": any(has(u, "Purchased") for u, uy in near if -110 < uy - y < 0),
-            "short": any(has(u, "Enough") for u, uy in near if -110 < uy - y < 0),  # red "Not Enough Cost"
+            "purchased": any(has_key(u, "shop.purchased") for u, uy in near if -110 < uy - y < 0),
+            "short": any(has_key(u, "shop.not_enough") for u, uy in near if -110 < uy - y < 0),  # red "Not Enough Cost"
             "x": x,
             "y": y,
         })

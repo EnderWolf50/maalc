@@ -14,7 +14,7 @@ import settlement
 from actions import (ROOT, RUN, back, box_centre, current_run, data, hands_back, keep_floor_capture, leave_shop, log,
                      map_floor, number, on_map, page_guard, run_continued, saturation, screen, scroll, seen, still, stuck, tap,
                      tap_shown, tap_then, text, until)
-from ocrtext import has
+from ocrtext import has_key
 
 
 # Map page (spec 03 section 7). Offsets are from the MapBus template's top-left corner.
@@ -245,7 +245,7 @@ def enter_node(context):
     """On the node selection panel: log its Clear Rewards, press Enter until the panel is gone."""
     # Only logged: events show no Clear Rewards, a shop shows the next boss's (spec 03 section 7).
     image = screen(context)
-    cost = number(text(context, image, PANEL_COST)) if has(text(context, image, PANEL_REWARDS), "Rewards") else None
+    cost = number(text(context, image, PANEL_COST)) if has_key(text(context, image, PANEL_REWARDS), "map.clear_rewards") else None
     log(f"node panel: Clear Rewards Cost {cost}")
     leave_shop()  # a shop left without its Leave (#118): the next shop is a new visit
     for _ in range(3):
@@ -748,13 +748,13 @@ FORFEIT_DIALOG = [450, 335, 380, 40]
 def forfeit(context):
     """Map after Accept results: settings panel, Forfeit, Confirm `Quit exploring the dungeon?` (spec 03 section 9)."""
     steps = [
-        (GEAR, [520, 212, 240, 30], "Dungeon Progress", True),
-        (FORFEIT, FORFEIT_DIALOG, "Quit exploring", True),
-        (FORFEIT_CONFIRM, FORFEIT_DIALOG, "Quit exploring", False),
+        (GEAR, [520, 212, 240, 30], "map.dungeon_progress", True),
+        (FORFEIT, FORFEIT_DIALOG, "map.quit_exploring", True),
+        (FORFEIT_CONFIRM, FORFEIT_DIALOG, "map.quit_exploring", False),
     ]
     for xy, roi, want, shown in steps:
         def answered(im):
-            return has(text(context, im, roi), want) == shown
+            return has_key(text(context, im, roi), want) == shown
 
         for _ in range(3):
             # the panel and the dialog take the next tap once they stop moving

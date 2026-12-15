@@ -8,6 +8,8 @@ import re
 import unicodedata
 from pathlib import Path
 
+import game_text
+
 LOOKALIKE = str.maketrans("OoDQIl|SsBZz", "000011155822")
 FRACTION = re.compile(r"(\d+)\s*/\s*(\d+)")  # "n / m": a count, a cap or a before and after
 
@@ -48,12 +50,22 @@ def has(text, *phrases):
     return any(compact(p) in t for p in phrases)
 
 
-def floor_number(text, label=r"floor"):
-    """The floor a title or result line names ("SELECT FLOOR 12 THEME PACK" -> 12); None when it shows no number.
+def has_key(read, *keys):
+    """Whether any of the game texts of keys (game_text.json) shows in read: has() with the words of this run's game language."""
+    return has(read, *(game_text.text(k) for k in keys))
 
-    Two digits: the mirror runs to 15 floors (#383). `label` is the regex before the number, case folded.
+
+def floor_number(text, label=None):
+    """The floor a title or result line names ("SELECT FLOOR 12 THEME PACK" -> 12, "选择12层主题卡包" -> 12); None when it shows no number.
+
+    Two digits: the mirror runs to 15 floors (#383). `label` is the regex before the number, case folded, for an English read: a
+    caller's tolerance for the OCR's misreads of "Floor" (r"fl[a-z]*"); another language reads game text's floor.number.
     """
-    m = re.search(label + r"\s*(\d{1,2})(?!\d)", normalize(text))
+    if game_text.language() == "en":
+        rx = (label or game_text.text("floor.word")) + r"\s*(\d{1,2})(?!\d)"
+    else:
+        rx = game_text.pattern("floor.number")
+    m = re.search(rx, normalize(text))
     return int(m[1]) if m else None
 
 

@@ -42,12 +42,23 @@ def text(key):
         raise
 
 
+def fill(key, *values):
+    """The string of key with each `{n}` the game fills in replaced by values[n] ("Skill {0}" -> "Skill 2")."""
+    out = text(key)
+    for n, value in enumerate(values):
+        out = out.replace("{%d}" % n, str(value))
+    return out
+
+
 def pattern(key, number=r"(\d{1,2})(?!\d)"):
     """The regex of key's text for a read that went through ocrtext.normalize: its words literal, any run of spaces a gap
-    (`\\s*`), each `{0}` a number (`number`, one group). The text is folded as ocrtext folds a read."""
+    (`\\s*`), each `{0}` a number (`number`, one group) with a gap after it. The text is folded as ocrtext folds a read."""
     from ocrtext import normalize
 
     out = []
     for part in re.split(r"(\{\d\}|\s+)", normalize(text(key))):
-        out.append(number if re.fullmatch(r"\{\d\}", part) else r"\s*" if part.isspace() else re.escape(part))
-    return "".join(out)
+        if re.fullmatch(r"\{\d\}", part):
+            out.append(number + r"\s*")
+        else:
+            out.append(r"\s*" if part.isspace() else re.escape(part))
+    return re.sub(r"(\\s\*)+", r"\\s*", "".join(out)).removesuffix(r"\s*")
