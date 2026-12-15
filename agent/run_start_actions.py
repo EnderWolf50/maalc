@@ -27,6 +27,7 @@ from actions import (GET_CONFIRM, GET_TITLE, POPUPS, ROOT, RUN, STUCK, TASK, TO_
                      text, until)
 from ocrtext import compact, floor_number, fold, has_key
 from reasons import Reason
+from names import gift_shown_by_name, pack_english, pack_shown, packs_shown
 from settings import GIFT_KEYWORDS, SettingsError, gift_tables, load_settings
 from team_queue import pick_team
 
@@ -578,9 +579,11 @@ class GiftSearch(CustomAction):
 
     @staticmethod
     def chosen(context, image, names):
-        """The gifts the Selected E.G.O Gift panel lists, as the team's names where they match."""
+        """The gifts the Selected E.G.O Gift panel lists, as the team's names where they match. The panel shows each name in the
+        run's game language (#1017), the team's list in English: matched on what the page shows, answered with the team's."""
+        shown = {gift_shown_by_name(n): n for n in names}
         texts = [text(context, image, [922, y, 270, 34]) for y in SEARCH_PANEL_Y]
-        return [run_start.match_name(t, names) or t for t in texts if t.strip()]
+        return [shown.get(run_start.match_name(t, list(shown))) or t for t in texts if t.strip()]
 
     @staticmethod
     def pick(context, gift):
@@ -675,7 +678,7 @@ class GiftSearch(CustomAction):
         before = GiftSearch.chosen(context, image, [])
         after = tap_then(context, x, y, lambda im: GiftSearch.chosen(context, im, []) != before, timeout=1)
         new = [t for t in GiftSearch.chosen(context, after if after is not None else screen(context), []) if t not in before]
-        if new and run_start.match_name(new[0], [name]):
+        if new and run_start.match_name(new[0], [gift_shown_by_name(name)]):
             return True
         if new:
             log(f"gift search: the icon match picked {new[0]}, not {name}: unselected")
@@ -711,6 +714,11 @@ def note_pack(name):
     # A re-run (BokGak) shows the original's title: a card whose BokGak line was read is already the copy's name (one id), else the
     # pull may be either: note both (some recipes name only the re-run).
     RUN["packs"] += [i for i in (ids[name], ids.get(f"{name} BokGak")) if i is not None and i not in RUN["packs"]]
+
+
+def shown_cover(found):
+    """pack_cover.read_cover's (pack, correlation) with the pack by the name the page shows (#1017); None stays None."""
+    return found and (pack_shown(found[0]), *found[1:])
 
 
 def pack_titles(context, image):
@@ -803,7 +811,8 @@ class PickThemePack(CustomAction):
         if not self.set_difficulty(context, floor, want):
             return stuck(f"floor {floor} difficulty did not switch to {'HARD' if want else 'NORMAL'}")
 
-        plan, file_packs, event_packs, file_art = theme_pack_plan(run["settings"], run["team"])
+        # The cards show each pack under the name of the run's game language (#1017); the plan, the data file and the pack ids name it in English
+        plan, file_packs, event_packs, file_art = packs_shown(*theme_pack_plan(run["settings"], run["team"]))
         packs, names, title_art = run_start.floor_reads(file_packs, plan["weights"], file_art, floor)  # #387: the floor's packs
         setting = options()["theme_pack_refresh"]
         prev = None
@@ -821,7 +830,7 @@ class PickThemePack(CustomAction):
                 return stuck("no theme pack titles read")
             keep_floor_capture("pack", floor, page)  # #848: the floor's first dealt hand, once its cards stood still
             ranked = run_start.rank_packs([lines for _, lines in cards], names, plan, title_art,
-                                          lambda i, allowed: pack_cover.read_cover(page, cards[i][0], allowed))
+                                          lambda i, allowed: shown_cover(pack_cover.read_cover(page, cards[i][0], {pack_english(n) for n in allowed})))
             slots = run_start.event_slots(floor, [t for t, _, _ in ranked], event_packs, packs)
             log(f"floor {floor} packs, threshold {plan['threshold']}: "
                 + ", ".join(f"{t} ({w}{', event' if e else ''})" for (t, w, _), e in zip(ranked, slots)))
@@ -841,7 +850,7 @@ class PickThemePack(CustomAction):
         x = cards[i][0]
         log(f"floor {floor}: pull {ranked[i][0]!r} ({ranked[i][1]}{'' if meets else ', below the threshold'})")
         swipe(context, x, 330, x, 650, ms=600, wait=0)
-        note_pack(ranked[i][0])
+        note_pack(pack_english(ranked[i][0]))
         RUN["fresh_floor"] = True  # find_bus: the new map takes no drag for its first seconds
         # The page fades out slowly; do not let MirrorHub pull twice.
         until(context, lambda im: not has_key(text(context, im, [480, 100, 320, 40]), "run.theme_pack_floor"), timeout=9)

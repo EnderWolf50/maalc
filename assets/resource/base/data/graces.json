@@ -1,5 +1,5 @@
 {
-  "note": "Effect text in each language under effects.en and effects.zh. Chinese names and effect text: the Localize Limbus Company release (Simplified Chinese): MirrorDungeonUI_5 titles and DungeonStartBuffs_MD7 templates filled with the client's start-buff values, converted with OpenCC s2tw (Taiwan's glyphs, LLC's words kept), then 松肉->鬆肉. English names and effect text: the game client 1.119.0's EN_MirrorDungeonUI_5.json titles and EN_DungeonStartBuffs_MD7.json templates filled with the same values, keywords named by its EN_Bufs*.json and EN_BattleKeywords*.json. Each effect line is a list of runs, `up` on the text the template colours the game's yellow (#f8c200), what a + or ++ level changed. Chinese text licensed CC BY-NC-SA 4.0 (see NOTICE.md). Written by tools/llc_text.py.",
+  "note": "Effect text in each language under effects.en, effects.zh and effects.cn. Chinese names and effect text: the Localize Limbus Company release (Simplified Chinese): MirrorDungeonUI_5 titles and DungeonStartBuffs_MD7 templates filled with the client's start-buff values, converted with OpenCC s2tw (Taiwan's glyphs, LLC's words kept), then 松肉->鬆肉 (zh), and as LLC wrote them (cn, the PC client's screen, which the Agent compares with). English names and effect text: the game client 1.119.0's EN_MirrorDungeonUI_5.json titles and EN_DungeonStartBuffs_MD7.json templates filled with the same values, keywords named by its EN_Bufs*.json and EN_BattleKeywords*.json. Each effect line is a list of runs, `up` on the text the template colours the game's yellow (#f8c200), what a + or ++ level changed. Chinese text licensed CC BY-NC-SA 4.0 (see NOTICE.md). Written by tools/llc_text.py.",
   "zh_source": "https://github.com/LocalizeLimbusCompany/LocalizeLimbusCompany",
   "zh_release": "2026111401",
   "license": "CC BY-NC-SA 4.0",
@@ -8,6 +8,7 @@
     {
       "en": "Star of the Beginning",
       "zh": "起始之星",
+      "cn": "起始之星",
       "effects": {
         "en": {
           "base": [
@@ -48,12 +49,33 @@
             [{"text": "商店裡展出的飾品數量 +1", "up": false}],
             [{"text": "可免費進行商店普通刷新 ", "up": false}, {"text": "2次", "up": true}]
           ]
+        },
+        "cn": {
+          "base": [
+            [{"text": "初始经费 +150", "up": false}],
+            [{"text": "主题卡包出现数量 +1", "up": false}],
+            [{"text": "商店里展出的饰品数量 +1", "up": false}],
+            [{"text": "可免费进行商店普通刷新1次", "up": false}]
+          ],
+          "plus": [
+            [{"text": "初始经费 ", "up": false}, {"text": "+250", "up": true}],
+            [{"text": "主题卡包出现数量 +1", "up": false}],
+            [{"text": "商店里展出的饰品数量 +1", "up": false}],
+            [{"text": "可免费进行商店普通刷新1次", "up": false}]
+          ],
+          "plus2": [
+            [{"text": "初始经费 ", "up": false}, {"text": "+250", "up": true}],
+            [{"text": "主题卡包出现数量 +1", "up": false}],
+            [{"text": "商店里展出的饰品数量 +1", "up": false}],
+            [{"text": "可免费进行商店普通刷新 ", "up": false}, {"text": "2次", "up": true}]
+          ]
         }
       }
     },
     {
       "en": "Cumulating Starcloud",
       "zh": "層積星雲",
+      "cn": "层积星云",
       "effects": {
         "en": {
           "base": [
@@ -82,12 +104,27 @@
             [{"text": "進入下個階層時，增加當前經費的", "up": false}, {"text": "30%", "up": true}, {"text": "(最多", "up": false}, {"text": "150", "up": true}, {"text": ")", "up": false}],
             [{"text": "售賣飾品所得經費增加", "up": false}, {"text": "100%", "up": true}, {"text": "(每個商店1次)", "up": false}]
           ]
+        },
+        "cn": {
+          "base": [
+            [{"text": "进入下个阶层时，增加当前经费的10%(最多100)", "up": false}],
+            [{"text": "售卖饰品所得经费增加50%(每个商店1次)", "up": false}]
+          ],
+          "plus": [
+            [{"text": "进入下个阶层时，增加当前经费的", "up": false}, {"text": "20%", "up": true}, {"text": "(最多", "up": false}, {"text": "125", "up": true}, {"text": ")", "up": false}],
+            [{"text": "售卖饰品所得经费增加", "up": false}, {"text": "75%", "up": true}, {"text": "(每个商店1次)", "up": false}]
+          ],
+          "plus2": [
+            [{"text": "进入下个阶层时，增加当前经费的", "up": false}, {"text": "30%", "up": true}, {"text": "(最多", "up": false}, {"text": "150", "up": true}, {"text": ")", "up": false}],
+            [{"text": "售卖饰品所得经费增加", "up": false}, {"text": "100%", "up": true}, {"text": "(每个商店1次)", "up": false}]
+          ]
         }
       }
     },
     {
       "en": "Interstellar Travel",
       "zh": "星際旅行",
+      "cn": "星际旅行",
       "effects": {
         "en": {
           "base": [
@@ -126,12 +163,32 @@
             [{"text": "選擇未記錄的主題卡包時，所有人格等級 +3(最多9級)", "up": false}],
             [{"text": "如果解鎖了45個及以上主題卡包圖鑑中的主題卡包，獲得2層拼點威力提升", "up": true}]
           ]
+        },
+        "cn": {
+          "base": [
+            [{"text": "主题卡包出现数量 +1", "up": false}],
+            [{"text": "主题卡包刷新次数 +2", "up": false}],
+            [{"text": "选择未记录的主题卡包时，所有人格等级 +3(最多9级)", "up": false}]
+          ],
+          "plus": [
+            [{"text": "主题卡包出现数量 +1", "up": false}],
+            [{"text": "主题卡包刷新次数 ", "up": false}, {"text": "+3", "up": true}],
+            [{"text": "选择未记录的主题卡包时，所有人格等级 +3(最多9级)", "up": false}],
+            [{"text": "如果解锁了45个及以上主题卡包图鉴中的主题卡包，获得1层拼点威力提升", "up": true}]
+          ],
+          "plus2": [
+            [{"text": "主题卡包出现数量 +1", "up": false}],
+            [{"text": "主题卡包刷新次数 ", "up": false}, {"text": "+4", "up": true}],
+            [{"text": "选择未记录的主题卡包时，所有人格等级 +3(最多9级)", "up": false}],
+            [{"text": "如果解锁了45个及以上主题卡包图鉴中的主题卡包，获得2层拼点威力提升", "up": true}]
+          ]
         }
       }
     },
     {
       "en": "Star-shower",
       "zh": "傾落的流星雨",
+      "cn": "倾落的流星雨",
       "effects": {
         "en": {
           "base": [
@@ -164,12 +221,29 @@
             [{"text": "初始飾品可選擇數 +1", "up": false}],
             [{"text": "選擇遭遇戰獎勵卡中的星芒選項時，經費 +150", "up": true}]
           ]
+        },
+        "cn": {
+          "base": [
+            [{"text": "初始经费 +400", "up": false}],
+            [{"text": "初始饰品可选择数 +1", "up": false}]
+          ],
+          "plus": [
+            [{"text": "初始经费 ", "up": false}, {"text": "+500", "up": true}],
+            [{"text": "初始饰品可选择数 +1", "up": false}],
+            [{"text": "选择遭遇战奖励卡中的星芒选项时，经费 +75", "up": true}]
+          ],
+          "plus2": [
+            [{"text": "初始经费 ", "up": false}, {"text": "+700", "up": true}],
+            [{"text": "初始饰品可选择数 +1", "up": false}],
+            [{"text": "选择遭遇战奖励卡中的星芒选项时，经费 +150", "up": true}]
+          ]
         }
       }
     },
     {
       "en": "Binary Star-shop",
       "zh": "雙星商店",
+      "cn": "双星商店",
       "effects": {
         "en": {
           "base": [
@@ -208,12 +282,32 @@
             [{"text": "提升商店裡更高等級飾品的展出概率", "up": false}],
             [{"text": "進入商店時，獲得等同於當前持有的飾品等級之和的經費(最多150)", "up": true}]
           ]
+        },
+        "cn": {
+          "base": [
+            [{"text": "商店里展出的饰品数量 +1", "up": false}],
+            [{"text": "战斗胜利时获得的经费 +20%", "up": false}],
+            [{"text": "提升商店里更高等级饰品的展出概率", "up": false}]
+          ],
+          "plus": [
+            [{"text": "商店里展出的饰品数量 +1", "up": false}],
+            [{"text": "战斗胜利时获得的经费 ", "up": false}, {"text": "+30%", "up": true}],
+            [{"text": "提升商店里更高等级饰品的展出概率", "up": false}],
+            [{"text": "进入商店时，获得等同于当前持有的饰品等级之和的经费(最多75)", "up": true}]
+          ],
+          "plus2": [
+            [{"text": "商店里展出的饰品数量 +1", "up": false}],
+            [{"text": "战斗胜利时获得的经费 ", "up": false}, {"text": "+40%", "up": true}],
+            [{"text": "提升商店里更高等级饰品的展出概率", "up": false}],
+            [{"text": "进入商店时，获得等同于当前持有的饰品等级之和的经费(最多150)", "up": true}]
+          ]
         }
       }
     },
     {
       "en": "Moon Star-shop",
       "zh": "衛星商店",
+      "cn": "卫星商店",
       "effects": {
         "en": {
           "base": [
@@ -246,12 +340,29 @@
             [{"text": "進入第1層時，隨機獲得", "up": false}, {"text": "3件", "up": true}, {"text": "1級飾品", "up": false}],
             [{"text": "特殊商店出現概率 +25%", "up": true}]
           ]
+        },
+        "cn": {
+          "base": [
+            [{"text": "可免费进行商店关键词刷新 1次", "up": false}],
+            [{"text": "进入第1层时，随机获得1件1级饰品", "up": false}]
+          ],
+          "plus": [
+            [{"text": "可免费进行商店关键词刷新 1次", "up": false}],
+            [{"text": "进入第1层时，随机获得", "up": false}, {"text": "2件", "up": true}, {"text": "1级饰品", "up": false}],
+            [{"text": "特殊商店出现概率 +10%", "up": true}]
+          ],
+          "plus2": [
+            [{"text": "可免费进行商店关键词刷新", "up": false}, {"text": "2次", "up": true}],
+            [{"text": "进入第1层时，随机获得", "up": false}, {"text": "3件", "up": true}, {"text": "1级饰品", "up": false}],
+            [{"text": "特殊商店出现概率 +25%", "up": true}]
+          ]
         }
       }
     },
     {
       "en": "Favor of the Nebulae",
       "zh": "星雲的寵愛",
+      "cn": "星云的宠爱",
       "effects": {
         "en": {
           "base": [
@@ -282,12 +393,28 @@
             [{"text": "進入第6層時，人格等級 +3", "up": true}],
             [{"text": "通過階層時，人格等級 +1(最多+", "up": false}, {"text": "9", "up": true}, {"text": ")", "up": false}]
           ]
+        },
+        "cn": {
+          "base": [
+            [{"text": "进入第1层时，人格等级 +3", "up": false}],
+            [{"text": "通过阶层时，人格等级 +1(最多+5)", "up": false}]
+          ],
+          "plus": [
+            [{"text": "进入第1层时，人格等级 +3", "up": false}],
+            [{"text": "通过阶层时，人格等级 +1(最多+", "up": false}, {"text": "9", "up": true}, {"text": ")", "up": false}]
+          ],
+          "plus2": [
+            [{"text": "进入第1层时，人格等级 +3", "up": false}],
+            [{"text": "进入第6层时，人格等级 +3", "up": true}],
+            [{"text": "通过阶层时，人格等级 +1(最多+", "up": false}, {"text": "9", "up": true}, {"text": ")", "up": false}]
+          ]
         }
       }
     },
     {
       "en": "Starlight Guidance",
       "zh": "星芒的引導",
+      "cn": "星芒的引导",
       "effects": {
         "en": {
           "base": [
@@ -328,12 +455,33 @@
             [{"text": "獲得", "up": false}, {"text": "2", "up": true}, {"text": "層 傷害強化", "up": false}],
             [{"text": "獲得", "up": false}, {"text": "2", "up": true}, {"text": "層 守護", "up": false}]
           ]
+        },
+        "cn": {
+          "base": [
+            [{"text": "最大速度值 +2", "up": false}],
+            [{"text": "获得1层 拼点威力提升", "up": false}],
+            [{"text": "获得1层 伤害强化", "up": false}],
+            [{"text": "获得1层 守护", "up": false}]
+          ],
+          "plus": [
+            [{"text": "最大速度值 ", "up": false}, {"text": "+3", "up": true}],
+            [{"text": "获得", "up": false}, {"text": "2", "up": true}, {"text": "层 拼点威力提升", "up": false}],
+            [{"text": "获得1层 伤害强化", "up": false}],
+            [{"text": "获得1层 守护", "up": false}]
+          ],
+          "plus2": [
+            [{"text": "最大速度值 ", "up": false}, {"text": "+3", "up": true}],
+            [{"text": "获得", "up": false}, {"text": "2", "up": true}, {"text": "层 拼点威力提升", "up": false}],
+            [{"text": "获得", "up": false}, {"text": "2", "up": true}, {"text": "层 伤害强化", "up": false}],
+            [{"text": "获得", "up": false}, {"text": "2", "up": true}, {"text": "层 守护", "up": false}]
+          ]
         }
       }
     },
     {
       "en": "Chance Comet",
       "zh": "偶然的彗星",
+      "cn": "偶然的彗星",
       "effects": {
         "en": {
           "base": [
@@ -376,12 +524,34 @@
             [{"text": "進入第3層、", "up": false}, {"text": "第5層與第7層", "up": true}, {"text": "時，隨機獲得1件", "up": false}, {"text": "所選關鍵詞", "up": true}, {"text": "的", "up": false}, {"text": "4級", "up": true}, {"text": "飾品", "up": false}],
             [{"text": "合成時，隨機獲得比合成產物(3級及以上)低", "up": false}, {"text": "1級", "up": true}, {"text": "的飾品(每個商店最多1次)", "up": false}]
           ]
+        },
+        "cn": {
+          "base": [
+            [{"text": "进入商店时，随机获得1件3级及以下的合成·售卖专用饰品", "up": false}],
+            [{"text": "进入第3层时，随机获得1件3级饰品", "up": false}],
+            [{"text": "合成时，随机获得比合成产物(3级及以上)低2级的饰品(每个商店最多1次)", "up": false}]
+          ],
+          "plus": [
+            [{"text": "进入商店时，获得1件合成·售卖专用饰品", "up": false}],
+            [{"text": "· 第5层及以下：1~3级", "up": true}],
+            [{"text": "· 第6层及以上：2~3级", "up": true}],
+            [{"text": "进入第3层", "up": false}, {"text": "与第5层", "up": true}, {"text": "时，随机获得1件", "up": false}, {"text": "所选关键词", "up": true}, {"text": "的3级饰品", "up": false}],
+            [{"text": "合成时，随机获得比合成产物(3级及以上)低2级的饰品(每个商店最多1次)", "up": false}]
+          ],
+          "plus2": [
+            [{"text": "进入商店时，获得1件合成·售卖专用饰品", "up": false}],
+            [{"text": "· 第5层及以下：2~3级", "up": true}],
+            [{"text": "· 第6层及以上：3~4级", "up": true}],
+            [{"text": "进入第3层、", "up": false}, {"text": "第5层与第7层", "up": true}, {"text": "时，随机获得1件", "up": false}, {"text": "所选关键词", "up": true}, {"text": "的", "up": false}, {"text": "4级", "up": true}, {"text": "饰品", "up": false}],
+            [{"text": "合成时，随机获得比合成产物(3级及以上)低", "up": false}, {"text": "1级", "up": true}, {"text": "的饰品(每个商店最多1次)", "up": false}]
+          ]
         }
       }
     },
     {
       "en": "Perfected Possibility",
       "zh": "全面的可能性",
+      "cn": "全面的可能性",
       "effects": {
         "en": {
           "base": [
@@ -421,6 +591,26 @@
             [{"text": "初始飾品可選擇數 +1", "up": false}],
             [{"text": "進入鏡像迷宮時，", "up": false}, {"text": "選擇獲得3件", "up": true}, {"text": "所選關鍵詞對應的隨機3級飾品(若無該等級的飾品，則會出現更低等級的飾品)", "up": false}],
             [{"text": "進入鏡像迷宮時，獲得黯淡的殘影、", "up": false}, {"text": "微茫的殘影、閃耀的殘影", "up": true}, {"text": "各1個", "up": false}]
+          ]
+        },
+        "cn": {
+          "base": [
+            [{"text": "主题卡包出现数量 +1", "up": false}],
+            [{"text": "初始饰品可选择数 +1", "up": false}],
+            [{"text": "进入镜像迷宫时，选择获得1件所选关键词对应的随机3级饰品(若无该等级的饰品，则会出现更低等级的饰品)", "up": false}],
+            [{"text": "进入镜像迷宫时，获得1个黯淡的残影", "up": false}]
+          ],
+          "plus": [
+            [{"text": "主题卡包出现数量 +1", "up": false}],
+            [{"text": "初始饰品可选择数 +1", "up": false}],
+            [{"text": "进入镜像迷宫时，", "up": false}, {"text": "选择获得2件", "up": true}, {"text": "所选关键词对应的随机3级饰品(若无该等级的饰品，则会出现更低等级的饰品)", "up": false}],
+            [{"text": "进入镜像迷宫时，获得黯淡的残影、", "up": false}, {"text": "微茫的残影", "up": true}, {"text": "各1个", "up": false}]
+          ],
+          "plus2": [
+            [{"text": "主题卡包出现数量 +1", "up": false}],
+            [{"text": "初始饰品可选择数 +1", "up": false}],
+            [{"text": "进入镜像迷宫时，", "up": false}, {"text": "选择获得3件", "up": true}, {"text": "所选关键词对应的随机3级饰品(若无该等级的饰品，则会出现更低等级的饰品)", "up": false}],
+            [{"text": "进入镜像迷宫时，获得黯淡的残影、", "up": false}, {"text": "微茫的残影、闪耀的残影", "up": true}, {"text": "各1个", "up": false}]
           ]
         }
       }

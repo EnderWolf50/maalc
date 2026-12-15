@@ -45,7 +45,7 @@ APPLIED = ((("data",), "format", rp.FORMAT), (("image", "pipeline"), "template",
 # module.function of every functools cache that holds something read from data/; the test that scans agent/ fails on a
 # cache neither listed here nor named there as not on data/.
 DATA_CACHES = ("settings._recipes", "settings.gift_tables", "settings.shop_gifts", "settings.vestige_ids",
-               "gifts._game_tables", "gifts.default_list", "event_actions.event_table", "run_start_actions.pack_ids",
+               "gifts._game_tables", "gifts.default_list", "names._data", "names._search_ids", "names._pack_cn", "names._events", "run_start_actions.pack_ids",
                "pack_cover.covers", "battle.stagger_word")
 # module.function that rebuild, in place, what a module built from data/ when it was imported (other modules hold the same
 # objects through `from actions import GIFTS`), in this order

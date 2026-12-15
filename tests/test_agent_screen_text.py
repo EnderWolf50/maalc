@@ -22,19 +22,15 @@ WORD = re.compile(r"[A-Za-z]{3,}")  # an English word outside a regex's own synt
 
 # (module, the literal as written): why it stays English
 EXEMPT = {
-    ("rewards.py", r"\bcheck\b"): "name data (#1017): an event option's hint, from the event table's text",
-    ("rewards.py", r"\bdepending on\b"): "name data (#1017): an event option's hint",
-    ("rewards.py", r"\bwin the battle|\d%\s*chance"): "name data (#1017): an event option's hint",
     ("rewards.py", "???"): "language-free: the game's own mark of a random option",
-    ("rewards.py", r"E\.?\s*G\.?\s*O\b.*Gift|\bgain an? ("): "name data (#1017): an event option's hint, the gift it gives",
     ("rewards.py", r"\s([IVX]+)\s*$"): "language-free: the Roman numeral that ends a trial's name",
+    ("rewards.py", r"(?<![A-Za-z])([IVX]+)\s*$"): "language-free: the Roman numeral that ends a Chinese trial's name",
     ("recovery.py", r"mCurrentFocus=(?:null|Window\{\S+ \S+ ([^/\s}]+))"): "language-free: Android's dumpsys window, not the game's screen",
-    ("run_start.py", " BokGak"): "name data (#1017): the line a theme pack's re-run copy shows, with its pack's name",
-    ("run_start.py", "LIMBUS"): "name data (#1017): what a theme pack card shows besides its title (the logo)",
-    ("run_start.py", "COMPANY"): "name data (#1017): the theme pack card's logo",
-    ("run_start.py", "LIMBUS COMPANY"): "name data (#1017): the theme pack card's logo",
-    ("run_start.py", "CAUTION"): "name data (#1017): the theme pack card's stamp",
-    ("run_start.py", "CLEAR BONUS"): "name data (#1017): the theme pack card's caption",
+    ("run_start.py", "LIMBUS"): "language-free: the theme pack card's logo, a picture (no zh card is read yet: #953)",
+    ("run_start.py", "COMPANY"): "language-free: the theme pack card's logo, a picture (#953)",
+    ("run_start.py", "LIMBUS COMPANY"): "language-free: the theme pack card's logo, a picture (#953)",
+    ("run_start.py", "CAUTION"): "language-free: the theme pack card's stamp, a picture (#953)",
+    ("run_start.py", "CLEAR BONUS"): "language-free: the theme pack card's caption, a picture (#953)",
 }
 
 

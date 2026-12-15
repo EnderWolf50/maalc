@@ -5,6 +5,7 @@ import pytest
 import yaml
 
 import gift_cells
+import names
 import run_start as rs
 from ocrtext import compact
 
@@ -636,3 +637,43 @@ def test_floor_5s_leftmost_rerun_copy_is_not_an_event_pack():
     # before the copies were packs, a BokGak card read as its original: an event story pack on floor 5's leftmost
     ranked = rs.rank_packs([["Miracle in District 20", "BokGak"], ["Vain Pride"]], DATA_NAMES, DATA_YAML["default_plan"])
     assert rs.event_slots(5, [t for t, _, _ in ranked], set(DATA_YAML["event_packs"]), DATA_NAMES) == [False, False]
+
+
+# -- the PC client in Simplified Chinese (#1017): the cards show LLC's names, the plan and the data file name the packs in English --
+
+def chinese_reads(monkeypatch, floor):
+    """(plan, packs, event packs, the floor's shown names, its title art) of a Chinese run, as PickThemePack builds them."""
+    monkeypatch.setenv("MAALC_GAME_LANGUAGE", "zh_cn")
+    plan, packs, event_packs, art = names.packs_shown(DATA_YAML["default_plan"], DATA_YAML["packs"], set(DATA_YAML["event_packs"]), DATA_TITLE_ART)
+    _, shown, art = rs.floor_reads(packs, plan["weights"], art, floor)
+    return plan, packs, event_packs, shown, art
+
+
+def test_a_chinese_card_is_the_pack_whose_shown_name_its_title_reads_and_weighs_what_the_plan_weighs_it(monkeypatch):
+    plan, _, _, shown, art = chinese_reads(monkeypatch, 1)
+    weights = DATA_YAML["default_plan"]["weights"]
+    ranked = rs.rank_packs([["被遗忘者们"], ["无归属者"], ["自动工厂"]], shown, plan, art)
+    assert [(t, how) for t, _, how in ranked] == [("被遗忘者们", "name"), ("无归属者", "name"), ("自动工厂", "name")]
+    assert [w for _, w, _ in ranked] == [weights["The Forgotten"], weights["The Outcast"], weights["Automated Factory"]]
+    assert [names.pack_english(t) for t, _, _ in ranked] == ["The Forgotten", "The Outcast", "Automated Factory"]
+
+
+def test_a_chinese_card_with_the_re_run_line_is_the_copy_and_one_without_it_the_original(monkeypatch):
+    plan, _, _, shown, art = chinese_reads(monkeypatch, 5)
+    for lines, expected in ((["20区的奇迹", "复刻"], "20区的奇迹 复刻"), (["20区的奇迹"], "20区的奇迹"), (["20区的奇迹 复刻"], "20区的奇迹 复刻"),
+                            (["WARP快车谋杀案", "复刻"], "WARP快车谋杀案 复刻"), (["深夜清扫"], "深夜清扫")):
+        assert rs.match_card(lines, shown)[0] == expected, lines
+        assert rs.rank_packs([lines], shown, plan, art)[0][0] == expected, lines
+
+
+def test_a_chinese_floor_without_a_re_run_copys_original_names_its_card_the_copy_when_the_line_is_lost(monkeypatch):
+    plan, _, _, shown, art = chinese_reads(monkeypatch, 7)  # floors 6-10 show the copies only (#615)
+    assert [t for t, _, _ in rs.rank_packs([["20区的奇迹"], ["肉斩骨断", "复刻"]], shown, plan, art)] == ["20区的奇迹 复刻", "肉斩骨断 复刻"]
+
+
+def test_a_chinese_re_run_has_no_keyword_and_is_not_floor_5s_event_pack(monkeypatch):
+    plan, packs, event_packs, shown, art = chinese_reads(monkeypatch, 5)
+    copies = [n for n in shown if n.endswith(" 复刻")]
+    assert len(copies) == 6 and not any(c in rs.pack_keywords(shown) for c in copies)
+    ranked = rs.rank_packs([["20区的奇迹", "复刻"], ["自傲"]], shown, plan, art)
+    assert rs.event_slots(5, [t for t, _, _ in ranked], event_packs, packs) == [False, False]

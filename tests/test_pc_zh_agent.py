@@ -64,3 +64,29 @@ def test_every_key_the_agent_asks_for_by_name_is_in_the_game_text_file():
         asked |= set(re.findall(r"""game_text\.(?:text|fill|pattern)\(\s*"([\w.:]+)\"""", path.read_text(encoding="utf-8")))
     names = {n for group in asked for n in re.findall(r"[\w.:]+", group)}
     assert names and sorted(n for n in names if n not in keys) == []
+
+
+def test_a_data_entry_must_read_in_an_event_hint_of_each_language():
+    # #1017: an event option's hint is each event's own text, no key of the game's text files holds it
+    table = {"keys": {"hint.check": {"data": "an event option's hint", "re": True, "en": r"\bcheck\b", "zh": "判定"}}, "misreads": {}}
+    hints = {"en": ["Wrath Advantage check. Pass to gain a Burn E.G.O Gift."], "zh": ["暴怒优势判定 成功时，获得1件烧伤E.G.O饰品"]}
+    assert pz.agent_problems(table, None, None, hints) == []
+    assert pz.agent_entries(table, None) == {"hint.check": {"en": r"\bcheck\b", "zh_cn": "判定"}}
+    assert pz.agent_sources(table) == []
+    missing = pz.agent_problems({"keys": {"hint.check": {"data": "x", "re": True, "en": r"\bcheck\b", "zh": "战斗胜利后"}}}, None, None, hints)
+    assert len(missing) == 1 and "战斗胜利后" in missing[0]
+    assert pz.agent_problems({"keys": {"hint.x": {"data": "x", "en": "check"}}}, None, None, hints)  # no zh: a data entry names both
+
+
+def test_the_hint_entries_read_in_the_event_data_of_each_language():
+    # every hint key of the table matches at least one hint of the event table (English) and of the event text (LLC's)
+    assert pz.agent_problems(pz.load_agent_table(), None, None) == []
+    assert {k for k in pz.load_agent_table()["keys"] if k.startswith("hint.")} == {"hint.check", "hint.depending", "hint.battle", "hint.gift", "hint.gain"}
+
+
+def test_the_keyword_keys_name_the_eleven_gift_keywords_in_the_game_text_file():
+    keys = pz.load_game_text()["keys"]
+    from settings import GIFT_KEYWORDS
+    assert {k: keys[f"keyword.{k}"]["zh_cn"] for k in GIFT_KEYWORDS} == {
+        "Burn": "烧伤", "Bleed": "流血", "Tremor": "震颤", "Rupture": "破裂", "Sinking": "沉沦", "Poise": "呼吸法", "Charge": "充能",
+        "Slash": "斩击", "Pierce": "突刺", "Blunt": "打击", "Keywordless": "泛用"}

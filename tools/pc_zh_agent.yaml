@@ -130,3 +130,22 @@ keys:
   sinner.Sinclair: {from: "IntroductionPreset:introduce_word_33", en: Sinclair}
   sinner.Outis: {from: "IntroductionPreset:introduce_word_28", en: Outis}
   sinner.Gregor: {from: "IntroductionPreset:introduce_word_23", en: Gregor}
+  # A gift's keyword: the tab of the Gift Search page, the badge's word in an event option's hint and a gift card's text
+  keyword.Burn: {from: "EgoGiftCategory:Combustion", en: Burn}
+  keyword.Bleed: {from: "EgoGiftCategory:Laceration", en: Bleed}
+  keyword.Tremor: {from: "EgoGiftCategory:Vibration", en: Tremor}
+  keyword.Rupture: {from: "EgoGiftCategory:Burst", en: Rupture}
+  keyword.Sinking: {from: "EgoGiftCategory:Sinking", en: Sinking}
+  keyword.Poise: {from: "EgoGiftCategory:Breath", en: Poise}
+  keyword.Charge: {from: "EgoGiftCategory:Charge", en: Charge}
+  keyword.Slash: {from: "EgoGiftCategory:Slash", en: Slash}
+  keyword.Pierce: {from: "EgoGiftCategory:Penetrate", en: Pierce}
+  keyword.Blunt: {from: "EgoGiftCategory:Hit", en: Blunt}
+  keyword.Keywordless: {from: "EgoGiftCategory:None", en: Keywordless}
+  # What an event option's hint (the text under its line) says: each event's own text, no game text key holds it. `data`: the entry
+  # reads, as a regex, in at least one hint of data/event_table.json (English) and of data/event_text.json (LLC's `hint_cn`)
+  hint.check: {data: "an event option's hint", re: true, en: "\\bcheck\\b", zh: 判定}
+  hint.depending: {data: "an event option's hint", re: true, en: "\\bdepending on\\b", zh: 根据后续选项}
+  hint.battle: {data: "an event option's hint", re: true, en: "\\bwin the battle|\\d%\\s*chance", zh: "战斗胜利后|\\d%概率"}
+  hint.gift: {data: "an event option's hint", re: true, en: "E\\.?\\s*G\\.?\\s*O\\b.*Gift", zh: "E\\.G\\.O饰品"}
+  hint.gain: {data: "an event option's hint", re: true, en: "\\bgain an? ", zh: "获得\\d*件"}

@@ -66,3 +66,16 @@
 它們是合成字，等 #953 用實機簡中截圖重裁；在那之前只有合成圖命中它們。
 `Battle/BattleStart`（START 牌）沒有簡中版：簡中客戶端上那塊貼圖是否翻譯沒有任何證據，英文模板照舊，#953 看到實機圖再決定。
 
+## 名稱比對用的合成圖（#1017）
+
+鏡牢讀名稱的地方（飾品、主題包、事件選項、試煉），簡中跑的是 LLC 的簡中原文。`names/` 資料夾的四張（不在上表，`test_pc_zh_mirror_recognition.py` 只看上表那一層）同樣是合成圖：英文截圖上，凡是資料檔裡有名稱的字
+（飾品名、主題包名、試煉名與效果行、事件選項與提示行，以及「獲得E.G.O飾品」「追加的苦難」「拒絕飾品」「已拥有」）都換成 LLC 簡中字，其餘仍是英文。
+**每一張都等 #953 換掉。** 要用實機圖確認的事，記在 #953 的筆記：簡中字型下的羅馬數字（合成圖上讀成「ⅡI」、「Iı」，所以試煉名只能靠效果行認）、
+卡包封面的標題帶、「復刻」那一行。
+
+| 檔案 | 取自（`tests/screens/`） | 代表的畫面 | 用它的測試 |
+| --- | --- | --- | --- |
+| `names/boss-gift-trials.synthetic.png` | `BossGiftTrials.png` | 頭目戰後選飾品頁：三張卡的飾品名、試煉名與效果行 | `test_trial_screens.py`（簡中參數） |
+| `names/theme-pack-cards.synthetic.png` | `ThemePackNormal.png` | 第 1 層主題包頁，五張卡的標題 | `test_names_screens.py` |
+| `names/event-options.synthetic.png` | `EventChoices.png` | 事件選項頁（事件 901069），兩個選項 | `test_names_screens.py` |
+| `names/gift-choice-cards.synthetic.png` | `GiftChoiceNoCount.png` | 戰後選飾品頁，三張卡的飾品名與「已拥有」 | `test_names_screens.py` |

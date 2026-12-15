@@ -11,6 +11,7 @@ from maa.custom_action import CustomAction
 import battle
 import game_text
 import gift_cells
+import names
 import rewards
 import shop
 from actions import (DIALOG_CANCEL, DIALOG_CONFIRM, DIALOG_TEXT, GET_CONFIRM, GET_TITLE, GIFTS, GIFT_IDS, GIFT_NAMES, GIFT_TIERS,
@@ -1336,7 +1337,7 @@ class Shop(CustomAction):
                 slot["page"] = 1
             shown += lower
         slots = [s for s in shown if shop.on_sale(s)]
-        avoid = [g["name"] for g in avoided]
+        avoid = [names.gift_shown(g["id"], g["name"]) for g in avoided]  # as the name plates show them (#1017)
         avoid_ids = [g["id"] for g in avoided]
         offers, ids = [], {}
         for i, slot in enumerate(slots):

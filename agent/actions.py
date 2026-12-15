@@ -22,6 +22,7 @@ from maa.define import Rect
 
 import gift_cells
 import hub_text
+import names
 import recovery
 import resource_package
 import resource_update
@@ -1263,7 +1264,7 @@ GET_TITLE, GET_CONFIRM = [520, 160, 240, 40], (640, 532)
 GET_NAME = [320, 405, 180, 80]  # the red plate under the gift's icon
 GIFTS = []  # every gift a cell may show (#297)
 GIFT_NAMES = {}
-GIFT_IDS = {}  # an English name plate's gift (#329)
+GIFT_IDS = {}  # a name plate's gift (#329): its name as this run's screen shows it, English or LLC's Simplified (#1017)
 GIFT_TIERS = {}
 
 
@@ -1276,7 +1277,7 @@ def reload_gifts():
     GIFT_NAMES.clear()
     GIFT_NAMES.update({e["id"]: e["en"] for e in GIFTS})
     GIFT_IDS.clear()
-    GIFT_IDS.update({e["en"]: e["id"] for e in GIFTS})
+    GIFT_IDS.update({names.gift_shown(e["id"], e["en"]): e["id"] for e in GIFTS})
     GIFT_TIERS.clear()
     GIFT_TIERS.update({e["id"]: e["tier"] for e in GIFTS})
 
