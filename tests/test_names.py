@@ -169,3 +169,17 @@ def test_the_factory_s_chinese_question_takes_no(language):
     assert questions["<您热爱自身所处的这座都市吗？>"] == questions["<您热爱自身所处的都市吗？>"] == "不是。"
     import rewards
     assert rewards.pick_choice(["是。", "不是。"], "Burn", questions["<您热爱自身所处的这座都市吗？>"]) == 1
+
+
+def test_trials_by_shown_keys_each_trial_by_the_name_its_card_shows(language):
+    # a boss gift page's pool: rewards.read_trial looks a card's name up in this table
+    import rewards
+    table = yaml.safe_load((DATA / "trials.yaml").read_text(encoding="utf-8"))
+    pool = rewards.trials_of(table, 12)
+    assert pool
+    language("en")
+    assert names.trials_by_shown(pool) == pool
+    language(ZH)
+    shown = names.trials_by_shown(pool)
+    assert len(shown) == len(pool) and not set(shown) & set(pool)
+    assert {t["id"] for t in shown.values()} == {t["id"] for t in pool.values()}

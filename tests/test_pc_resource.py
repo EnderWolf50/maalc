@@ -20,6 +20,7 @@ STEAM = "the game has an update: update it in Steam, then start the bot again"
 
 if __name__ != "__main__":
     import build_resource_package as brp
+    import game_text
     import reasons
     import resource_update
     from test_pipeline import load_nodes
@@ -141,6 +142,7 @@ def test_the_bot_reloads_the_bundles_its_runner_loaded(monkeypatch, tmp_path, ki
     # the bot is started with the runner's agent_env; runner/ does not import agent/, so the two spellings meet here;
     # a hot update's reload loads the same list, in the same order (#1012)
     assert resource_update.LAYERS_ENV == layers.LAYERS_ENV
+    assert game_text.LANGUAGE_ENV == layers.LANGUAGE_ENV
     monkeypatch.delenv(layers.LAYERS_ENV, raising=False)
     assert resource_update.bundles(tmp_path / "resource" / "base") == [tmp_path / "resource" / "base"]  # a bot of no runner
     for name, value in layers.agent_env(layers.bundles(tmp_path, kind, language), language).items():

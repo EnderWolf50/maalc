@@ -38,7 +38,7 @@ def words(s):
     return WORD.search(re.sub(r"\\.", "", s))
 
 
-KEYED = {"text", "fill", "pattern", "has_key", "shows_key"}  # game_text.text(key) and the callers that take a key: their string is a key, not a word
+KEYED = {"text", "regex", "fill", "pattern", "has_key", "shows_key"}  # game_text.text(key) and the callers that take a key: their string is a key, not a word
 
 
 def call_name(call):

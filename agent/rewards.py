@@ -115,8 +115,8 @@ def _hint(key, text):
     """Whether an option's hint or OCR text shows the words of game text `key` (a regex, tools/pc_zh_agent.yaml `hint.*`): the
     English one as written, case folded; a Chinese one over the folded text with its spaces dropped (#1017)."""
     if chinese():
-        return re.search(fold(game_text.text(key)).casefold(), normalize(text).replace(" ", ""))
-    return re.search(game_text.text(key), text, re.I)
+        return re.search(fold(game_text.regex(key)).casefold(), normalize(text).replace(" ", ""))
+    return re.search(game_text.regex(key), text, re.I)
 
 
 def _keyword(keyword, text):
@@ -130,8 +130,8 @@ def _gift(text):
     # A third option's hint may be cut off at the panel edge: "... Pass to gain a Sinking".
     if chinese():
         words = "|".join(re.escape(fold(game_text.text(f"keyword.{k}"))) for k in KEYWORDS)
-        return _hint("hint.gift", text) or re.search(fold(game_text.text("hint.gain")).casefold() + f"({words})", normalize(text).replace(" ", ""))
-    return re.search(rf"{game_text.text('hint.gift')}|{game_text.text('hint.gain')}({'|'.join(KEYWORDS)})\b", text, re.I)
+        return _hint("hint.gift", text) or re.search(fold(game_text.regex("hint.gain")).casefold() + f"({words})", normalize(text).replace(" ", ""))
+    return re.search(rf"{game_text.regex('hint.gift')}|{game_text.regex('hint.gain')}({'|'.join(KEYWORDS)})\b", text, re.I)
 
 
 def _rank(text, entry, keyword):
@@ -272,18 +272,20 @@ def choice_scrollbar(image):
 
 def odds_rank(caption):
     """0 (Very Low) to 4 (Very High) for a skill-check caption; None when it reads as none of them."""
-    shown = [compact(game_text.text(k)) for k in ODDS]
     c = compact(caption)
     if game_text.language() != "en":  # a word of its own for each level: the longest one the caption holds
+        shown = [compact(game_text.text(k)) for k in ODDS]
         found = [i for i, t in enumerate(shown) if t in c]
         return max(found, key=lambda i: len(shown[i])) if found else None
+    words = [game_text.text(k) for k in ODDS]  # very low, low, normal, high, very high
     c = re.sub(r"[^a-z]", "", c)  # OCR drops the space and may misread the tail ("Normat")
-    very = shown[0][:len(shown[0]) - len(shown[1])]  # "verylow" without "low": "very"
-    rest = c[len(very):] if c.startswith(very) else c
-    level = next((i for i in (3, 1, 2) if rest[:2] == shown[i][:2]), None)  # high, low, normal: the first two letters tell them
-    if level is None or (c.startswith(very) and level == 2):
+    word = words[4].removesuffix(words[3]).strip()  # "very"
+    very = c.startswith(word)
+    rest = c[len(word):] if very else c
+    level = next((w for w in (words[3], words[1], words[2]) if rest[:2] == w[:2]), None)
+    if level is None or (very and level == words[2]):
         return None
-    return {1: 0, 3: 4}[level] if c.startswith(very) else level
+    return words.index(f"{word} {level}" if very else level)
 
 
 def pick_checker(captions, skip=(), lowest=False):

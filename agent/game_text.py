@@ -1,8 +1,8 @@
 """The game's text for this run (#1014, ADR 0018): `text(key)` is the string the screen shows for a key, in the run's language.
 
 The runner puts the language in the bot's environment (MAALC_GAME_LANGUAGE: `en` or `zh_cn`, runner/layers.py; the emulator is
-always `en`); a bot no runner started has none and is English. The data is game_text.json, key -> {en, zh_cn}, written by
-tools/pc_zh_text.py. The English of a key is what the Agent matched before the keys existed, so English runs compare as they did.
+always `en`); a bot no runner started has none and is English. The data is game_text.json, key -> {en, zh_cn} (and `"re": true` for a key whose strings are regexes: read with `regex`, not `text`),
+written by tools/pc_zh_text.py. The English of a key is what the Agent matched before the keys existed, so English runs compare as they did.
 
 What a caller compares the screen with is `text(key)` through ocrtext (`has`, `compact`), which compares CJK text as Simplified
 and takes the OCR's measured misreads for what the screen has. A pattern is built from a key by `pattern(key)`.
@@ -32,14 +32,27 @@ def language():
     return value
 
 
-def text(key):
-    """The string of key in this run's language."""
+def _entry(key):
     try:
-        return _keys()[key][language()]
+        return _keys()[key]
     except KeyError:
-        if key not in _keys():
-            raise KeyError(f"no game text {key!r}") from None
-        raise
+        raise KeyError(f"no game text {key!r}") from None
+
+
+def text(key):
+    """The string of key in this run's language. A regex key (`"re": true` in the data) is read with `regex`: its string is a pattern, not what the screen shows."""
+    entry = _entry(key)
+    if entry.get("re"):
+        raise ValueError(f"game text {key!r} is a regex: read it with regex()")
+    return entry[language()]
+
+
+def regex(key):
+    """The pattern of a regex key in this run's language (a string of the data flagged `"re": true`)."""
+    entry = _entry(key)
+    if not entry.get("re"):
+        raise ValueError(f"game text {key!r} is not a regex: read it with text()")
+    return entry[language()]
 
 
 def fill(key, *values):

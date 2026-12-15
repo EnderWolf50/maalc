@@ -1,6 +1,6 @@
 # What the Agent reads of the PC Simplified Chinese client (#1014, ADR 0018), kept by hand. tools/pc_zh_text.py reads it with
 # tools/pc_zh_table.yaml and writes agent/game_text.json (the keys below, with the table's) and agent/cjk_fold.json.
-# tests/test_pc_zh_agent.py holds the files to it.
+# tests/test_pc_zh_text.py holds the files to it.
 #
 # misreads: a character the OCR read where the screen shows another, on the PC stills (tests/screens/pc-zh-*.png), each from a
 #           read of a game text: `is` the character the text has, `word` the text, `as` what the OCR read of it, `still` the

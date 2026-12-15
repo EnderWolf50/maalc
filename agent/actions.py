@@ -20,6 +20,7 @@ from maa.custom_action import CustomAction
 from maa.custom_recognition import CustomRecognition
 from maa.define import Rect
 
+import game_text
 import gift_cells
 import hub_text
 import names
@@ -140,8 +141,16 @@ def shows(context, roi, pattern, flags=re.I):
 
 
 def shows_key(context, roi, key):
-    """A done(image) for until(): the OCR text in roi has the game text of key (ocrtext.has_key)."""
-    return lambda image: has_key(text(context, image, roi), key)
+    """A done(image) for until(): the OCR text in roi has the game text of key.
+
+    English matches as `shows` always did (the key's text, case-blind, on normalized text, so a space the OCR dropped is no match);
+    another language goes through ocrtext.has_key, compact text (#1014).
+    """
+    def done(image):
+        if game_text.language() == "en":
+            return shows(context, roi, re.escape(game_text.text(key)))(image)
+        return has_key(text(context, image, roi), key)
+    return done
 
 
 def gone(context, spec, image):
@@ -415,7 +424,7 @@ def map_floor(context, image):
     Dungeon Progress panel or a dialog too; none on the other 212.
     Lives here, not in map_actions, because stop_floors needs it and map_actions imports this module.
     """
-    return floor_number(text(context, image, MAP_TITLE), r"fl[a-z]*")
+    return floor_number(text(context, image, MAP_TITLE), english_label=r"fl[a-z]*")
 
 
 def number(s):

@@ -226,7 +226,7 @@ def test_a_chinese_boss_card_reads_its_badge_and_its_trial_by_llc_s_effect_line_
     table = yaml.safe_load((ROOT / "assets/resource/base/data/trials.yaml").read_text(encoding="utf-8"))
     pool_trials = rewards.trials_of(table, pool)
     shown = names.trials_shown(pool_trials)
-    by_shown = {shown[n]: t for n, t in pool_trials.items()}
+    by_shown = names.trials_by_shown(pool_trials)
     got_level, got_name, line = read_zh[f"{name} {x}"]
     assert got_level == level
     assert rewards.read_trial(got_name, line, by_shown) == (shown[trial], "effects")

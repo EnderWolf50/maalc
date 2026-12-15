@@ -304,6 +304,16 @@ def misread_map(agent_table):
     return {read: entry["is"] for read, entry in agent_table["misreads"].items()}
 
 
+def confusions(table, agent_table):
+    """character -> the characters the PC's OCR reads for it: the table's own `confusions`, plus each `misreads` entry of the Agent
+    table turned round (the OCR read `天` where the text has `关`: `关` -> `天`). One list of measured misreads, two readers (#1010)."""
+    out = dict(table.get("confusions") or {})
+    for read, is_ in misread_map(agent_table).items():
+        if read not in out.get(is_, ""):
+            out[is_] = out.get(is_, "") + read
+    return out
+
+
 def misread_problems(agent_table):
     """Where a `misreads` entry does not say what it claims: `as` is `word` with the one character `read` where `is` is, and the
     two folds do not meet (a misread is folded after the script, so it may not be a Traditional character, and its target may not
@@ -380,6 +390,8 @@ def agent_entries(agent_table, zh):
             out[key] = {"en": entry["en"], "zh_cn": entry["zh"]}
         else:
             out[key] = {"en": entry["en"], "zh_cn": entry.get("zh") or CLOSING.sub("", _plain(zh[entry["from"]]))}
+        if entry.get("re"):
+            out[key]["re"] = True  # the data says it: game_text.text refuses a pattern, game_text.regex a literal
     return out
 
 
@@ -447,7 +459,7 @@ def game_text_text(keys, release, client):
                      f"(EN_<stem>.json, game client {client}) and the Localize Limbus Company release's Simplified Chinese "
                      "(LLC_zh-CN/<stem>.json, as the PC client shows it: not converted). The keys with a colon are the ones "
                      "tools/pc_zh_table.yaml names; the others (`shop.leave`) are the Agent's, from tools/pc_zh_agent.yaml: their English "
-                     "is what the Agent matched before the keys existed, their Chinese the part of LLC's text it matches. Chinese text "
+                     "is what the Agent matched before the keys existed, their Chinese the part of LLC's text it matches; a key with `\"re\": true` holds regexes (read it with regex()). Chinese text "
                      "licensed CC BY-NC-SA 4.0 (see NOTICE.md). Written by tools/pc_zh_text.py."),
             "client": client, **credit(release)}
     rows = ",\n".join(f"    {json.dumps(k)}: {json.dumps(v, ensure_ascii=False)}" for k, v in sorted(keys.items()))
@@ -457,7 +469,7 @@ def game_text_text(keys, release, client):
 
 def sample_text(english, client):
     rows = ",\n".join(f"    {json.dumps(k)}: {json.dumps(v, ensure_ascii=False)}" for k, v in sorted(english.items()))
-    note = ("The client's English text of the keys tools/pc_zh_table.yaml names, copied from its EN_<stem>.json files: what "
+    note = ("The client's English text of the keys tools/pc_zh_table.yaml names and the `from` keys of tools/pc_zh_agent.yaml, copied from its EN_<stem>.json files: what "
             "tests/test_pc_zh_text.py reads the base nodes' expected texts against. Written by tools/pc_zh_text.py.")
     return "{\n" + f'  "note": {json.dumps(note)},\n  "client": {json.dumps(client)},\n  "text": {{\n' + rows + "\n  }\n}\n"
 
@@ -493,11 +505,14 @@ def main():
     english_dir = unpack / "raw/Localize/en"
     en = _texts_of(lambda stem: {x["id"]: x.get("content", x.get("name")) for x in json.loads(
         (english_dir / f"EN_{stem}.json").read_text(encoding="utf-8-sig"))["dataList"]}, every)
-    problems = english_problems(table, nodes, en) + agent_problems(agent, en, zh) + misread_problems(agent)
-    if problems:
-        raise SystemExit("the client's English no longer reads as the base nodes' expected:\n" + "\n".join(problems))
+    failed = [(why, found) for why, found in (
+        ("the client's English no longer reads as the base nodes' expected", english_problems(table, nodes, en)),
+        ("an Agent entry of tools/pc_zh_agent.yaml does not read in the game's text", agent_problems(agent, en, zh)),
+        ("a misread of tools/pc_zh_agent.yaml is not what it says", misread_problems(agent))) if found]
+    if failed:
+        raise SystemExit("\n".join(f"{why}:\n" + "\n".join(found) for why, found in failed))
     client = unpack_client(unpack)
-    made = layer(table, nodes, zh, table.get("confusions"))
+    made = layer(table, nodes, zh, confusions(table, agent))
     entries = agent_entries(agent, zh)
     if clash := sorted(set(entries) & set(keys)):
         raise SystemExit(f"an Agent key is a game text key too: {clash}")

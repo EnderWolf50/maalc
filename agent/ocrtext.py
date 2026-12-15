@@ -55,14 +55,15 @@ def has_key(read, *keys):
     return has(read, *(game_text.text(k) for k in keys))
 
 
-def floor_number(text, label=None):
+def floor_number(text, english_label=None):
     """The floor a title or result line names ("SELECT FLOOR 12 THEME PACK" -> 12, "选择12层主题卡包" -> 12); None when it shows no number.
 
-    Two digits: the mirror runs to 15 floors (#383). `label` is the regex before the number, case folded, for an English read: a
-    caller's tolerance for the OCR's misreads of "Floor" (r"fl[a-z]*"); another language reads game text's floor.number.
+    Two digits: the mirror runs to 15 floors (#383). `english_label` is for an English read only: the regex before the number, case
+    folded, a caller's tolerance for the OCR's misreads of "Floor" (r"fl[a-z]*"). Another language ignores it and reads game
+    text's floor.number.
     """
     if game_text.language() == "en":
-        rx = (label or game_text.text("floor.word")) + r"\s*(\d{1,2})(?!\d)"
+        rx = (english_label or game_text.text("floor.word")) + r"\s*(\d{1,2})(?!\d)"
     else:
         rx = game_text.pattern("floor.number")
     m = re.search(rx, normalize(text))

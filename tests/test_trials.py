@@ -452,7 +452,7 @@ def test_every_trial_s_chinese_line_reads_as_its_effects_and_its_name_as_itself_
     for pool in {t["pool"] for t in table["trials"].values()}:
         trials = r.trials_of(table, pool)
         shown = names.trials_shown(trials)
-        by_shown = {shown[n]: t for n, t in trials.items()}
+        by_shown = names.trials_by_shown(trials)
         assert len(by_shown) == len(trials), pool
         for n, t in trials.items():
             assert shown[n] != n, n  # LLC's name, not the English fallback

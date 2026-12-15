@@ -10,7 +10,8 @@
 #             test check it); the base expected is what the regex means in English.
 #   independent  the expected has letters the Chinese screen shows the same: drawn into the picture, or digits. Say why.
 # confusions: a character -> the characters the PC's OCR reads for it; each becomes a class (`邮` -> `[邮曲B]`). Each comes from
-#             a read on the PC stills (#1011), not a guess. Add one only with the still it was read on.
+#             a read on the PC stills (#1011), not a guess. Add one only with the still it was read on. The Agent table's `misreads`
+#             (tools/pc_zh_agent.yaml) are added to these by the generator: a misread is written there once.
 # pending:  the nodes with an English expected the table does not cover yet, and the ticket that does. The test fails for an
 #           English expected on neither the table nor this list, and for a node here that has nothing left to cover.
 #
@@ -230,8 +231,9 @@ nodes:
   PassBanner:
     all_of.PassBannerCaption: {independent: "the caption is the season banner's own art, drawn in English on the Chinese client too (SEASON 8 LIMBUS PASS read on pc-zh-main)"}
 
-# None yet: every read of the first batch's nodes on the PC stills was exact (#1011's table: the reads inside each node's roi);
-# the misreads it lists (关闭 as 天闭, 邮箱 as 邮相) came from full-page band reads. The mechanism is in place for the first one a roi read shows.
+# The misreads measured on the PC stills (tools/pc_zh_agent.yaml `misreads`, each with the still it was read on: 关 as 天, 量 as 是,
+# 掷 as 执, 启 as 户 or 后) are classes here too: the generator turns each round (`关` -> `[关天]`), so the Agent's list and the
+# pipeline's are one. A confusion only the pipeline needs goes below, with the still it was read on.
 confusions: {}
 
 pending: {}
