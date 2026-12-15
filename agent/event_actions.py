@@ -501,7 +501,7 @@ class PickGift(CustomAction):
         avoid = [names.gift_shown(g["id"], g["name"]) for g in avoided_gifts(run["team"])]  # as the cards show them (#1017)
         shown = names.trials_shown(pool)  # the cards show a trial under the name of the run's game language
         english = {s: n for n, s in shown.items()}
-        by_shown = {shown[n]: t for n, t in pool.items()}
+        by_shown = names.trials_by_shown(pool)
         wanting = want_of(run)
         cards, trial_names = [], []
         for x, card in zip(centres, lines):

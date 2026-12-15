@@ -137,3 +137,9 @@ def trial_shown(english, entry):
 def trials_shown(pool):
     """{English name: the name the card shows} of a pool of trials (rewards.trials_of)."""
     return {n: trial_shown(n, t) for n, t in pool.items()}
+
+
+def trials_by_shown(pool):
+    """{the name the card shows: the trial} of a pool of trials: the table rewards.read_trial looks a card's name up in."""
+    shown = trials_shown(pool)
+    return {shown[n]: t for n, t in pool.items()}
