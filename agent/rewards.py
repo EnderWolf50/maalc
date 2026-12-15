@@ -7,13 +7,14 @@ import re
 from difflib import SequenceMatcher
 from typing import NamedTuple
 
+import game_text
 from gift_cells import name_id
 from gift_search import select_count
-from ocrtext import compact, has, normalize
+from ocrtext import compact, has_key, normalize
 from run_start import match_name
 from settings import GIFT_KEYWORDS
 
-ODDS = ("very low", "low", "normal", "high", "very high")
+ODDS = ("odds.very_low", "odds.low", "odds.normal", "odds.high", "odds.very_high")  # game text keys, the worst first
 GIFT_SCORE = {"pack-want": 9, "want": 6, "material": 5.5, "main": 3, "other": 2, "owned": 0}  # by category (#416)
 WANT_CLASSES = ("pack-want", "want", "material")  # gifts.want_kind's classes, scored in GIFT_SCORE (#416)
 TIER_STEP = 0.5  # a main or other gift's score per tier above I (#381)
@@ -252,13 +253,18 @@ def choice_scrollbar(image):
 
 def odds_rank(caption):
     """0 (Very Low) to 4 (Very High) for a skill-check caption; None when it reads as none of them."""
-    c = re.sub(r"[^a-z]", "", compact(caption))  # OCR drops the space and may misread the tail ("Normat")
-    very = c.startswith("very")
-    rest = c[4:] if very else c
-    level = next((w for w in ("high", "low", "normal") if rest[:2] == w[:2]), None)
-    if level is None or (very and level == "normal"):
+    shown = [compact(game_text.text(k)) for k in ODDS]
+    c = compact(caption)
+    if game_text.language() != "en":  # a word of its own for each level: the longest one the caption holds
+        found = [i for i, t in enumerate(shown) if t in c]
+        return max(found, key=lambda i: len(shown[i])) if found else None
+    c = re.sub(r"[^a-z]", "", c)  # OCR drops the space and may misread the tail ("Normat")
+    very = shown[0][:len(shown[0]) - len(shown[1])]  # "verylow" without "low": "very"
+    rest = c[len(very):] if c.startswith(very) else c
+    level = next((i for i in (3, 1, 2) if rest[:2] == shown[i][:2]), None)  # high, low, normal: the first two letters tell them
+    if level is None or (c.startswith(very) and level == 2):
         return None
-    return ODDS.index(f"very {level}" if very else level)
+    return {1: 0, 3: 4}[level] if c.startswith(very) else level
 
 
 def pick_checker(captions, skip=(), lowest=False):
@@ -272,13 +278,13 @@ def pick_checker(captions, skip=(), lowest=False):
 
 def card_type(text):
     """The reward card type its text stands for, or None (spec 03 section 11)."""
-    if has(text, "starlight"):
+    if has_key(text, "card.starlight"):
         return "Starlight"
-    if has(text, "resource"):
+    if has_key(text, "card.resource"):
         return "E.G.O Resource"
-    if has(text, "cost"):
-        return "Cost & Keyword Gift Chance" if has(text, "gift", "chance") else "Cost"
-    if has(text, "gift"):
+    if has_key(text, "card.cost"):
+        return "Cost & Keyword Gift Chance" if has_key(text, "card.gift", "card.chance") else "Cost"
+    if has_key(text, "card.gift"):
         return "Random E.G.O Gift"
     return None
 
@@ -410,7 +416,7 @@ def category(kind, want):
 
 def card_title(lines):
     """The title of a card from its [(y, OCR line)]: the topmost lines, joined in the order read (left to right) ("Owned" is no title)."""
-    rows = [(y, t) for y, t in lines if compact(t) != "owned"]
+    rows = [(y, t) for y, t in lines if compact(t) != compact(game_text.text("event.owned"))]
     if not rows:
         return ""
     top = min(y for y, _ in rows)
@@ -466,7 +472,7 @@ def pick_gifts(ranked, read, tap, has_trials=False):
     shown = read()
     if select_count(shown) is None and len(ranked) > 1:
         shown = read()
-    if not has_trials and compact(shown) == "select":
+    if not has_trials and compact(shown) == compact(game_text.text("card.select")):
         tap(ranked[0])
         return ranked[:1]
     count = select_count(shown)

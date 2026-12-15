@@ -3,16 +3,39 @@
 OCR reads full-width forms, odd case, accents and stray or missing spaces; compare normalised text on both sides.
 """
 
+import json
 import re
 import unicodedata
+from pathlib import Path
+
+import game_text
 
 LOOKALIKE = str.maketrans("OoDQIl|SsBZz", "000011155822")
 FRACTION = re.compile(r"(\d+)\s*/\s*(\d+)")  # "n / m": a count, a cap or a before and after
 
 
+def _fold_table():
+    """What each CJK character folds to (cjk_fold.json, written by tools/pc_zh_text.py): a Traditional one to its Simplified one,
+    then the OCR's measured misreads to the character the screen has. A character folds once, to where both steps send it."""
+    fold = json.loads(Path(__file__).with_name("cjk_fold.json").read_text(encoding="utf-8"))
+    misreads = fold["misreads"]
+    table = {ord(k): misreads.get(v, v) for k, v in fold["simplify"].items()}
+    table.update({ord(k): v for k, v in misreads.items() if ord(k) not in table})
+    return table
+
+
+FOLD = _fold_table()
+
+
+def fold(s):
+    """CJK text as Simplified, the OCR's measured misreads as what the screen has: LLC's text on the PC is Simplified, and a read
+    may come out Traditional or with a character the OCR got wrong. Nothing else changes."""
+    return s.translate(FOLD)
+
+
 def normalize(s):
-    """NFKC, case folded, accents dropped (Ryōshū -> ryoshu), runs of spaces as one."""
-    s = unicodedata.normalize("NFKD", unicodedata.normalize("NFKC", s or "").casefold())
+    """NFKC, case folded, CJK folded to Simplified (fold), accents dropped (Ryōshū -> ryoshu), runs of spaces as one."""
+    s = unicodedata.normalize("NFKD", fold(unicodedata.normalize("NFKC", s or "").casefold()))
     return " ".join("".join(c for c in s if not unicodedata.combining(c)).split())
 
 
@@ -27,12 +50,22 @@ def has(text, *phrases):
     return any(compact(p) in t for p in phrases)
 
 
-def floor_number(text, label=r"floor"):
-    """The floor a title or result line names ("SELECT FLOOR 12 THEME PACK" -> 12); None when it shows no number.
+def has_key(read, *keys):
+    """Whether any of the game texts of keys (game_text.json) shows in read: has() with the words of this run's game language."""
+    return has(read, *(game_text.text(k) for k in keys))
 
-    Two digits: the mirror runs to 15 floors (#383). `label` is the regex before the number, case folded.
+
+def floor_number(text, label=None):
+    """The floor a title or result line names ("SELECT FLOOR 12 THEME PACK" -> 12, "选择12层主题卡包" -> 12); None when it shows no number.
+
+    Two digits: the mirror runs to 15 floors (#383). `label` is the regex before the number, case folded, for an English read: a
+    caller's tolerance for the OCR's misreads of "Floor" (r"fl[a-z]*"); another language reads game text's floor.number.
     """
-    m = re.search(label + r"\s*(\d{1,2})(?!\d)", normalize(text))
+    if game_text.language() == "en":
+        rx = (label or game_text.text("floor.word")) + r"\s*(\d{1,2})(?!\d)"
+    else:
+        rx = game_text.pattern("floor.number")
+    m = re.search(rx, normalize(text))
     return int(m[1]) if m else None
 
 

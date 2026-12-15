@@ -9,15 +9,16 @@ from maa.context import Context
 from maa.custom_action import CustomAction
 
 import battle
+import game_text
 import gift_cells
 import rewards
 import shop
 from actions import (DIALOG_CANCEL, DIALOG_CONFIRM, DIALOG_TEXT, GET_CONFIRM, GET_TITLE, GIFTS, GIFT_IDS, GIFT_NAMES, GIFT_TIERS,
                      RUN, PageGone, avoided_gifts, current_run, data, hands_back, leave_shop, log, number, ocr, on_map,
-                     owned_now, page_guard, run_packs, saturation, screen, scroll, seen, shows, still, stuck, tap,
+                     owned_now, page_guard, run_packs, saturation, screen, scroll, seen, shows, shows_key, still, stuck, tap,
                      tap_moved, tap_settled, tap_shown, tap_then, text, until)
 from gifts import effective, purchases, recipe_fusion, state
-from ocrtext import compact, digits, has, normalize
+from ocrtext import compact, digits, has, has_key, normalize
 from settings import GIFT_KEYWORDS, gift_tables, vestige_ids
 
 
@@ -116,7 +117,7 @@ REPLACE_OPTIONS = {"s1_s2": (312, 340), "s2_s3": (638, 340), "s1_s3": (963, 340)
 REPLACE_CANCEL, REPLACE_CONFIRM = (507, 542), (790, 542)
 REPLACE_ASK = [420, 486, 440, 28]  # 2nd layer only: "Spend 45 Cost to replace this Skill?" (y 493-508)
 # What DIALOG_TITLE reads on both layers, the counts line lying inside it: to_main's tell, at no extra OCR.
-REPLACE_MARK = ("Skills Owned", "SKILL1x", "SKILL2x")
+REPLACE_MARK = (game_text.text("shop.skills_owned"), game_text.fill("shop.skill_n", 1) + "x", game_text.fill("shop.skill_n", 2) + "x")
 REPLACE_SETTLE = 4  # s the final Confirm waits for the main page's new Cost: CONNECTING ~0.3 s, the page ~0.6 s later (#453)
 # ID Skill Search (#456; spec 02 「ID Skill Search」), measured on tests/screens/ShopIdSkillSearch*.png. Its slot opens the
 # select mode; a portrait there opens the Replace dialog above, at its own prices; its Return is BOTTOM_RIGHT.
@@ -488,7 +489,7 @@ def owned_label(context, image):
     limited fusion's sits over it, neither used (#205). (None, the last screenshot, px) when the list ends without it."""
     up = 0
     for _ in range(GRID_SCROLLS):
-        box = next((b for t, b in ocr(context, image, FUSE_LIST) if has(t, "Gifts Owned")), None)
+        box = next((b for t, b in ocr(context, image, FUSE_LIST) if has_key(t, "shop.gifts_owned")), None)
         if box:
             return box[1] + box[3] // 2, image, up
         moved, image = drag_grid(context, "fuse", GRID_STROKE)
@@ -705,7 +706,7 @@ def gift_get(context):
     comes up in 4.5 s. Its gift's mark is on that screenshot already (#449: the 2026-11-04 recording at 30 fps shows the
     title and the "EX" from the popup's first frame, 0.3 s before the tap took it away)."""
     def title(image):
-        return has(text(context, image, GET_TITLE), "GET")
+        return has_key(text(context, image, GET_TITLE), "get.title")
     image = until(context, title, timeout=4.5)
     if image is None:
         return None
@@ -778,7 +779,7 @@ class Shop(CustomAction):
                 return True
             # The dialog slides down; Confirm takes no tap before it stops.
             page_guard(context, "Shop", image=image)
-            if tap_shown(context, *BOTTOM_RIGHT, lambda im: has(text(context, im, LEAVE_DIALOG), "Leave the shop"),
+            if tap_shown(context, *BOTTOM_RIGHT, lambda im: has_key(text(context, im, LEAVE_DIALOG), "shop.leave"),
                          timeout=1.5) is not None:
                 log(f"shop: leave with {read_cost(context)} Cost")
                 # Up to the old 2 s for the map: MirrorHub must not find the shop fading out and start a new visit.
@@ -813,28 +814,28 @@ class Shop(CustomAction):
         if on_map(context, image):
             return "map"
         title = text(context, image, DIALOG_TITLE)
-        if has(text(context, image, GET_TITLE), "GET"):
+        if has_key(text(context, image, GET_TITLE), "get.title"):
             return GET_CONFIRM
-        if has(title, "Purchase"):
+        if has_key(title, "shop.purchase"):
             return PURCHASE_CANCEL
         # Before the Refresh fee: the dialog's Cost digits (x 1020-1061) overlap REFRESH["normal"]'s box (#455).
         if has(title, *REPLACE_MARK):
             return REPLACE_CANCEL
-        if has(title, "Keyword Refresh"):
+        if has_key(title, "shop.keyword_refresh"):
             return KEYWORD_CANCEL
-        if has(title, "Keyword Selection"):
+        if has_key(title, "shop.keyword_selection"):
             return (490, 566)  # its Cancel
-        if has(title, "Gift Info"):  # a bought offer tapped: only a tap outside it closes it
+        if has_key(title, "shop.gift_info"):  # a bought offer tapped: only a tap outside it closes it
             return OUTSIDE
-        if has(title, "E.G.O Gift"):  # the fuse or sell page, a keyword picked or not (#214)
+        if has_key(title, "shop.ego_gift"):  # the fuse or sell page, a keyword picked or not (#214)
             log(f"shop: {title!r} closed")
             return PAGE_CLOSE
-        if has(text(context, image, LEAVE_DIALOG), "Leave the shop"):
+        if has_key(text(context, image, LEAVE_DIALOG), "shop.leave"):
             return LEAVE_CANCEL
-        if has(text(context, image, HEAL_TITLE), "Heal"):
+        if has_key(text(context, image, HEAL_TITLE), "shop.heal"):
             return BOTTOM_RIGHT
         # Before the Refresh fee too: it still reads in ID Skill Search's select mode (#456), whose Return leaves it.
-        if has(text(context, image, SELECT_TITLE), "Select a Sinner"):
+        if has_key(text(context, image, SELECT_TITLE), "shop.select_sinner"):
             return BOTTOM_RIGHT
         if number(text(context, image, REFRESH["normal"][1])) is not None:
             return "main"
@@ -864,7 +865,7 @@ class Shop(CustomAction):
         kind, n = plan
         for x in dead[:n] if kind == "revive" else [None]:
             page_guard(context, "Shop")
-            if tap_shown(context, *SHOP_BUTTONS["heal"], lambda im: has(text(context, im, HEAL_TITLE), "Heal"), timeout=2) is None:
+            if tap_shown(context, *SHOP_BUTTONS["heal"], lambda im: has_key(text(context, im, HEAL_TITLE), "shop.heal"), timeout=2) is None:
                 log("shop: the heal page did not open")
                 break
             before = read_cost(context, HEAL_COST)
@@ -876,7 +877,7 @@ class Shop(CustomAction):
             else:
                 tap_settled(context, *HEAL_OPTIONS[kind], timeout=1.5)
                 # only a dead sinner takes the tap; then Select shows
-                tap_shown(context, x, 655, lambda im: has(text(context, im, BOTTOM_LABEL), "Select"), timeout=1.2)
+                tap_shown(context, x, 655, lambda im: has_key(text(context, im, BOTTOM_LABEL), "card.select"), timeout=1.2)
                 tap_shown(context, *BOTTOM_RIGHT, paid, timeout=2)
             after = read_cost(context, HEAL_COST)
             log(f"shop: {kind}: {before} -> {after} Cost")
@@ -885,7 +886,7 @@ class Shop(CustomAction):
             if kind == "revive" and "alive" in RUN:
                 RUN["alive"] += 1
             # the result's Leave: back to the shop
-            tap_then(context, *BOTTOM_RIGHT, lambda im: not has(text(context, im, HEAL_TITLE), "Heal"), timeout=2)
+            tap_then(context, *BOTTOM_RIGHT, lambda im: not has_key(text(context, im, HEAL_TITLE), "shop.heal"), timeout=2)
             Shop.to_main(context)
         Shop.to_main(context)
 
@@ -981,7 +982,7 @@ class Shop(CustomAction):
         before, selecting = read_cost(context), False
         for entry in entries:
             if not selecting:
-                if Shop.open_offer(context, slot, "Select a Sinner", SELECT_TITLE) is None:
+                if Shop.open_offer(context, slot, "shop.select_sinner", SELECT_TITLE) is None:
                     visit["id_searched"] = True  # #264: a slot that opens nothing counts as handled
                     break
                 selecting = True
@@ -1005,7 +1006,7 @@ class Shop(CustomAction):
         """
         sinner, head = entry["sinner"], "shop: ID Skill Search: "
         page_guard(context, "Shop")  # the Shop node reads the select mode's title
-        image = tap_shown(context, SHOP_PORTRAIT_X[battle.SINNERS.index(sinner)], 655, shows(context, REPLACE_TITLE, "Replace"),
+        image = tap_shown(context, SHOP_PORTRAIT_X[battle.SINNERS.index(sinner)], 655, shows_key(context, REPLACE_TITLE, "shop.replace"),
                           timeout=1.5, rest=1.0)
         if image is None:
             log(f"{head}{sinner!r}'s portrait opened no dialog")
@@ -1149,7 +1150,7 @@ class Shop(CustomAction):
         is left open. The run's memory of the counts (note_skills) never runs ahead of the game's.
         """
         sinner = slot["sinner"]
-        image = Shop.open_offer(context, slot, "Replace", REPLACE_TITLE)
+        image = Shop.open_offer(context, slot, "shop.replace", REPLACE_TITLE)
         if image is None:
             return "handled"
         if (read := Shop.read_own_dialog(context, "shop: ", sinner, image)) is None:
@@ -1180,7 +1181,7 @@ class Shop(CustomAction):
             Shop.cancel_replace(context)
             return False
         page_guard(context, "Shop")
-        ask = tap_shown(context, *REPLACE_CONFIRM, shows(context, REPLACE_ASK, rf"spend\s*\d+\s*{unit}"), timeout=2, rest=1.0)
+        ask = tap_shown(context, *REPLACE_CONFIRM, shows(context, REPLACE_ASK, game_text.text(f"shop.spend_{unit.lower()}")), timeout=2, rest=1.0)
         if ask is None:
             log(f"{head}{sinner!r}: no second confirm asking {unit}: back to the shop")
             return False
@@ -1292,7 +1293,7 @@ class Shop(CustomAction):
         """Read the owned gifts off the sell page into visit["owned"] (note_owned); nothing is tapped but the page's button.
         It stays unknown when the page does not open."""
         page_guard(context, "Shop")
-        if tap_shown(context, *SHOP_BUTTONS["sell"], shows(context, DIALOG_TITLE, "Sell"), timeout=2) is not None:
+        if tap_shown(context, *SHOP_BUTTONS["sell"], shows_key(context, DIALOG_TITLE, "shop.sell"), timeout=2) is not None:
             note_owned(team, visit, owned_cells(context, "sell")[0])
         Shop.to_main(context)
 
@@ -1437,8 +1438,8 @@ class Shop(CustomAction):
         return None
 
     @staticmethod
-    def open_offer(context, slot, title="Purchase", roi=DIALOG_TITLE):
-        """Tap an offer; the screenshot of the dialog it opens (title read in roi: a purchase's, or a skill replacement's), or
+    def open_offer(context, slot, title="shop.purchase", roi=DIALOG_TITLE):
+        """Tap an offer; the screenshot of the dialog it opens (title: its game text key, read in roi: a purchase's, or a skill replacement's), or
         None when none opened."""
         # Its text and Cost preview are read once it stops.
         page_guard(context, "Shop")
@@ -1446,10 +1447,10 @@ class Shop(CustomAction):
             slot = Shop.find_offer(context, slot)
             if slot is None:
                 return None
-        image = tap_shown(context, slot["x"], slot["y"] - 50, shows(context, roi, title), timeout=1.5, rest=1.0)
+        image = tap_shown(context, slot["x"], slot["y"] - 50, shows_key(context, roi, title), timeout=1.5, rest=1.0)
         if image is not None:
             return image
-        log(f"shop: {slot['name']!r} opened no {title.lower()} dialog")
+        log(f"shop: {slot['name']!r} opened no {game_text.text(title).lower()} dialog")
         return None
 
     @staticmethod
@@ -1464,7 +1465,7 @@ class Shop(CustomAction):
             return False
         visit["sold"] = True
         page_guard(context, "Shop")
-        if tap_shown(context, *SHOP_BUTTONS["sell"], shows(context, DIALOG_TITLE, "Sell"), timeout=2) is None:  # the grid slides in
+        if tap_shown(context, *SHOP_BUTTONS["sell"], shows_key(context, DIALOG_TITLE, "shop.sell"), timeout=2) is None:  # the grid slides in
             Shop.to_main(context)
             return False
         cost = read_cost(context, SELL_COST)
@@ -1535,7 +1536,7 @@ class Shop(CustomAction):
         "51 > 146", #174), so the cell tap was not taken (#611): the cell is found again and tapped once more, then Sell.
         A Cost that reads anything else may be a pick whose Sell tap was lost: a second cell tap would unpick it.
         """
-        asks = shows(context, DIALOG_TEXT, r"Sell.*Cost")
+        asks = shows(context, DIALOG_TEXT, game_text.text("shop.sell_ask"))
         for again in (False, True):
             at = cell_at(context, grid, cell)
             if at is None:
@@ -1571,7 +1572,7 @@ class Shop(CustomAction):
         keyword = team["keyword"]
         # The page zooms in: a tap before it stops is lost.
         page_guard(context, "Shop")
-        if tap_shown(context, *SHOP_BUTTONS["fuse"], shows(context, DIALOG_TITLE, "Fuse"), timeout=2) is None:
+        if tap_shown(context, *SHOP_BUTTONS["fuse"], shows_key(context, DIALOG_TITLE, "shop.fuse"), timeout=2) is None:
             Shop.to_main(context)
             return False
         tap_settled(context, *FUSE_CENTRE)

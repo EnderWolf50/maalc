@@ -38,6 +38,8 @@ PC = REPO / "assets/resource/pc/pipeline"
 LAYER_FILE = REPO / "assets/resource/pc_zh_cn/pipeline/zh_cn.json"
 TABLE = REPO / "tools/pc_zh_table.yaml"
 GAME_TEXT = REPO / "agent/game_text.json"
+AGENT_TABLE = REPO / "tools/pc_zh_agent.yaml"
+FOLD = REPO / "agent/cjk_fold.json"
 SAMPLE = REPO / "tests/data/client_text.json"
 
 KEY = re.compile(r"<<([^<>]+)>>")
@@ -227,6 +229,133 @@ def english_problems(table, nodes, english):
     return problems
 
 
+# --- the glyph fold (#1014) --------------------------------------------------------------------------------------------
+
+def _opencc_dictionary(name):
+    """{character: its first replacement} of one of OpenCC's one-character dictionaries (`from<TAB>to [to ...]`)."""
+    import opencc
+
+    path = Path(opencc.__file__).parent / "dictionary" / f"{name}.txt"
+    out = {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        head, _, tails = line.partition("\t")
+        if len(head) == 1 and tails and len(tails.split()[0]) == 1:
+            out[head] = tails.split()[0]
+    return out
+
+
+def simplify_map():
+    """Each Traditional character (Taiwan's and Hong Kong's variant glyphs too) -> its Simplified one, from OpenCC's dictionaries
+    TSCharacters, TWVariantsRev and HKVariantsRev; the characters that stay themselves are left out."""
+    to_simplified = _opencc_dictionary("TSCharacters")
+    standard = {**_opencc_dictionary("HKVariantsRev"), **_opencc_dictionary("TWVariantsRev")}
+    out = {}
+    for char in sorted(set(to_simplified) | set(standard)):
+        folded = to_simplified.get(standard.get(char, char), standard.get(char, char))
+        if folded != char:
+            out[char] = folded
+    return out
+
+
+def load_agent_table():
+    return yaml.safe_load(AGENT_TABLE.read_text(encoding="utf-8"))
+
+
+def misread_map(agent_table):
+    """read character -> the character the text has, from the Agent table's `misreads`."""
+    return {read: entry["is"] for read, entry in agent_table["misreads"].items()}
+
+
+def misread_problems(agent_table):
+    """Where a `misreads` entry does not say what it claims: `as` is `word` with the one character `read` where `is` is, and the
+    two folds do not meet (a misread is folded after the script, so it may not be a Traditional character, and its target may not
+    be one that is folded again)."""
+    problems = []
+    simplify = simplify_map()
+    reads = agent_table["misreads"]
+    for read, entry in reads.items():
+        word, seen = entry["word"], entry["as"]
+        differs = [(a, b) for a, b in zip(word, seen) if a != b]
+        if len(word) != len(seen) or differs != [(entry["is"], read)]:
+            problems.append(f"{read}: {seen!r} is not {word!r} with {read} for {entry['is']}")
+        if read in simplify:
+            problems.append(f"{read}: a Traditional character is folded in its script, not as a misread")
+        if entry["is"] in reads or entry["is"] in simplify:
+            problems.append(f"{read}: its target {entry['is']} is folded again")
+    return problems
+
+
+def fold_text(simplify, misreads):
+    note = ("What ocrtext folds a CJK character to before a comparison (#1014). simplify: a Traditional character (Taiwan's and Hong "
+            "Kong's variants too) to its Simplified one, written from OpenCC's TSCharacters, TWVariantsRev and HKVariantsRev "
+            "dictionaries (OpenCC, Apache License 2.0; see NOTICE.md); the Agent reads this file and not OpenCC. misreads: a "
+            "character the OCR read for another on the PC's Simplified Chinese screens, to the one the screen has (tools/pc_zh_agent.yaml "
+            "keeps the evidence). Written by tools/pc_zh_text.py.")
+    def rows(table):
+        return ",\n".join(f"    {json.dumps(k, ensure_ascii=False)}: {json.dumps(v, ensure_ascii=False)}" for k, v in sorted(table.items()))
+    return ("{\n" + f'  "note": {json.dumps(note)},\n  "simplify": {{\n{rows(simplify)}\n  }},\n  "misreads": {{\n{rows(misreads)}\n  }}\n' + "}\n")
+
+
+# --- the Agent's keys (#1014) ------------------------------------------------------------------------------------------
+
+def agent_sources(agent_table):
+    """The game text keys (`Stem:id`) the Agent's entries take their Chinese from, sorted."""
+    return sorted({e["from"] for e in agent_table["keys"].values() if "from" in e})
+
+
+def _plain(text):
+    """A game text as the screen shows it: no rich text tags, its lines joined by a space."""
+    return " ".join(MARKUP.sub("", text).split())
+
+
+def _agent_ocrtext():
+    """agent/ocrtext.py, the Agent's own comparison (the tool checks a key's text the way the Agent reads it)."""
+    import sys
+
+    agent = str(REPO / "agent")
+    if agent not in sys.path:
+        sys.path.insert(0, agent)
+    import ocrtext
+
+    return ocrtext
+
+
+def agent_entries(agent_table, zh):
+    """key -> {en, zh_cn} of the Agent's entries; `zh` is key -> LLC's Chinese text of each `from`. The Chinese: the entry's `zh` part,
+    else the whole text without its tags and its closing punctuation; `same` entries give one string for both."""
+    out = {}
+    for key, entry in agent_table["keys"].items():
+        if "same" in entry:
+            out[key] = {"en": entry["same"], "zh_cn": entry["same"]}
+        else:
+            out[key] = {"en": entry["en"], "zh_cn": entry.get("zh") or CLOSING.sub("", _plain(zh[entry["from"]]))}
+    return out
+
+
+def agent_problems(agent_table, en, zh=None):
+    """Where an Agent entry does not read in the game's text: its `en` (and its `zh`, when `zh` is given) must be in the text of
+    `from` as ocrtext compares (a regex: it must match); `en` is the client's English, `zh` LLC's Chinese (key -> text)."""
+    ocr = _agent_ocrtext()
+    problems = []
+    for key, entry in agent_table["keys"].items():
+        if "same" in entry:
+            problems += [f"{key}: a `same` entry needs a `why`"] if not entry.get("why") else []
+            continue
+        for language, texts, wanted in (("en", en, entry["en"]), ("zh", zh, entry.get("zh", ""))):
+            if texts is None or (language == "zh" and not wanted):
+                continue
+            text = _plain(texts[entry["from"]])
+            if entry.get("re"):
+                shown = ocr.normalize(re.sub(r"\{\d\}", "1", text))
+                if not re.search(wanted, shown, re.I):
+                    problems.append(f"{key}: the {language} pattern {wanted!r} does not match {entry['from']}, {text!r}")
+            elif ocr.compact(wanted) not in ocr.compact(text):
+                problems.append(f"{key}: {wanted!r} is not in the {language} text of {entry['from']}, {text!r}")
+        if entry.get("re") and not entry.get("zh"):
+            problems.append(f"{key}: a regex entry needs its `zh`")
+    return problems
+
+
 # --- the files -------------------------------------------------------------------------------------------------------
 
 def load_game_text():
@@ -253,8 +382,10 @@ def game_text_text(keys, release, client):
     from llc_text import credit
     head = {"note": ("Game text by key (`<file stem>:<id>` of the game's text files): the client's English "
                      f"(EN_<stem>.json, game client {client}) and the Localize Limbus Company release's Simplified Chinese "
-                     "(LLC_zh-CN/<stem>.json, as the PC client shows it: not converted). The keys are the ones "
-                     "tools/pc_zh_table.yaml names. Chinese text licensed CC BY-NC-SA 4.0 (see NOTICE.md). Written by tools/pc_zh_text.py."),
+                     "(LLC_zh-CN/<stem>.json, as the PC client shows it: not converted). The keys with a colon are the ones "
+                     "tools/pc_zh_table.yaml names; the others (`shop.leave`) are the Agent's, from tools/pc_zh_agent.yaml: their English "
+                     "is what the Agent matched before the keys existed, their Chinese the part of LLC's text it matches. Chinese text "
+                     "licensed CC BY-NC-SA 4.0 (see NOTICE.md). Written by tools/pc_zh_text.py."),
             "client": client, **credit(release)}
     rows = ",\n".join(f"    {json.dumps(k)}: {json.dumps(v, ensure_ascii=False)}" for k, v in sorted(keys.items()))
     lines = ",\n".join(f"  {json.dumps(k)}: {json.dumps(v, ensure_ascii=False)}" for k, v in head.items())
@@ -291,21 +422,27 @@ def main():
     args = parser.parse_args()
     unpack = args.unpack or local_dir("unpack")
     table, nodes = load_table(), effective_nodes()
+    agent = load_agent_table()
     keys = table_keys(table)
+    every = sorted(set(keys) | set(agent_sources(agent)))
     z = llc_text.release_zip(args.release)
-    zh = _texts_of(lambda stem: {x["id"]: x["content"] for x in llc_text.read(z, stem + ".json")}, keys)
+    zh = _texts_of(lambda stem: {x["id"]: x["content"] for x in llc_text.read(z, stem + ".json")}, every)
     english_dir = unpack / "raw/Localize/en"
     en = _texts_of(lambda stem: {x["id"]: x["content"] for x in json.loads(
-        (english_dir / f"EN_{stem}.json").read_text(encoding="utf-8-sig"))["dataList"]}, keys)
-    problems = english_problems(table, nodes, en)
+        (english_dir / f"EN_{stem}.json").read_text(encoding="utf-8-sig"))["dataList"]}, every)
+    problems = english_problems(table, nodes, en) + agent_problems(agent, en, zh) + misread_problems(agent)
     if problems:
         raise SystemExit("the client's English no longer reads as the base nodes' expected:\n" + "\n".join(problems))
     client = unpack_client(unpack)
     made = layer(table, nodes, zh, table.get("confusions"))
-    GAME_TEXT.write_text(game_text_text({k: {"en": en[k], "zh_cn": zh[k]} for k in keys}, args.release, client), encoding="utf-8")
+    entries = agent_entries(agent, zh)
+    if clash := sorted(set(entries) & set(keys)):
+        raise SystemExit(f"an Agent key is a game text key too: {clash}")
+    GAME_TEXT.write_text(game_text_text({**{k: {"en": en[k], "zh_cn": zh[k]} for k in keys}, **entries}, args.release, client), encoding="utf-8")
     SAMPLE.parent.mkdir(parents=True, exist_ok=True)
     SAMPLE.write_text(sample_text(en, client), encoding="utf-8")
     LAYER_FILE.write_text(layer_text(made, args.release), encoding="utf-8")
+    FOLD.write_text(fold_text(simplify_map(), misread_map(agent)), encoding="utf-8")
     print(f"release {args.release}, client {client}: {len(keys)} keys, {len(made)} nodes in the layer")
 
 

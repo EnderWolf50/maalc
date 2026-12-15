@@ -8,7 +8,7 @@ from difflib import SequenceMatcher
 from functools import lru_cache
 
 import settlement
-from ocrtext import compact, has
+from ocrtext import compact, has_key
 
 # Grace base prices, numbered as on the starlight page (spec 04 section 7).
 # Live 2026-10-14: base / + / ++ cost 1x / 2x / 3x the base price.
@@ -103,7 +103,7 @@ def difficulty_label(shown):
     INFINITY (floors 6-10) and EXTREME (11-15) are the game data's uiConfig.difficultyLabel: either is a HARD run, since
     floor 6 takes floors 1-5 all HARD (#386). Floors 6 and 7 show HARD live (#854); past floor 7 no capture yet (#855).
     """
-    return True if has(shown, "HARD", "INFINITY", "EXTREME") else False if has(shown, "NORMAL") else None
+    return True if has_key(shown, "difficulty.hard", "difficulty.infinity", "difficulty.extreme") else False if has_key(shown, "difficulty.normal") else None
 
 
 def difficulty_move(floor, shown_hard, want_hard):
