@@ -27,6 +27,7 @@ from actions import (GET_CONFIRM, GET_TITLE, POPUPS, ROOT, RUN, STUCK, TASK, TO_
                      text, until)
 from ocrtext import compact, floor_number, fold, has_key
 from reasons import Reason
+from names import gift_shown_by_name
 from settings import GIFT_KEYWORDS, SettingsError, gift_tables, load_settings
 from team_queue import pick_team
 
@@ -578,9 +579,11 @@ class GiftSearch(CustomAction):
 
     @staticmethod
     def chosen(context, image, names):
-        """The gifts the Selected E.G.O Gift panel lists, as the team's names where they match."""
+        """The gifts the Selected E.G.O Gift panel lists, as the team's names where they match. The panel shows each name in the
+        run's game language (#1017), the team's list in English: matched on what the page shows, answered with the team's."""
+        shown = {gift_shown_by_name(n): n for n in names}
         texts = [text(context, image, [922, y, 270, 34]) for y in SEARCH_PANEL_Y]
-        return [run_start.match_name(t, names) or t for t in texts if t.strip()]
+        return [shown.get(run_start.match_name(t, list(shown))) or t for t in texts if t.strip()]
 
     @staticmethod
     def pick(context, gift):
@@ -675,7 +678,7 @@ class GiftSearch(CustomAction):
         before = GiftSearch.chosen(context, image, [])
         after = tap_then(context, x, y, lambda im: GiftSearch.chosen(context, im, []) != before, timeout=1)
         new = [t for t in GiftSearch.chosen(context, after if after is not None else screen(context), []) if t not in before]
-        if new and run_start.match_name(new[0], [name]):
+        if new and run_start.match_name(new[0], [gift_shown_by_name(name)]):
             return True
         if new:
             log(f"gift search: the icon match picked {new[0]}, not {name}: unselected")

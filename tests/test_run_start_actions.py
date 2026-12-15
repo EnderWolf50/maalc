@@ -22,6 +22,7 @@ import gifts
 import recovery
 import gift_search
 import memlog
+import names
 import pack_cover
 import run_start
 import settlement
@@ -874,6 +875,23 @@ def test_a_picked_gift_is_checked_once_the_panel_shows_it(context, clock):
     page(context, {(922, 205, 270, 34): lambda clicks, looks: "Spiderweb Entangled in Red" if clicks else None})
     assert run_start_actions.GiftSearch.tap_and_check(context, np.zeros((720, 1280, 3), np.uint8), 300, 300, SPIDERWEB["name"])
     no_fixed_wait(clock)
+
+
+def test_a_picked_gift_is_checked_by_the_name_the_chinese_panel_shows(context, clock, monkeypatch):
+    # #1017: the PC client's panel names the gift in LLC's Simplified text; the team's list names it in English
+    monkeypatch.setenv("MAALC_GAME_LANGUAGE", "zh_cn")
+    shown = names.gift_shown_by_name(SPIDERWEB["name"])
+    assert shown != SPIDERWEB["name"]
+    page(context, {(922, 205, 270, 34): lambda clicks, looks: shown if clicks else None})
+    assert run_start_actions.GiftSearch.tap_and_check(context, np.zeros((720, 1280, 3), np.uint8), 300, 300, SPIDERWEB["name"])
+
+
+def test_the_chinese_panel_lists_the_teams_gifts_by_their_english_names(context, monkeypatch):
+    monkeypatch.setenv("MAALC_GAME_LANGUAGE", "zh_cn")
+    page(context, {(922, 205, 270, 34): lambda clicks, looks: names.gift_shown_by_name(SPIDERWEB["name"])})
+    image = np.zeros((720, 1280, 3), np.uint8)
+    assert run_start_actions.GiftSearch.chosen(context, image, [SPIDERWEB["name"], "Another Gift"]) == [SPIDERWEB["name"]]
+    assert run_start_actions.GiftSearch.chosen(context, image, ["Another Gift"]) == [names.gift_shown_by_name(SPIDERWEB["name"])]  # no match: as read
 
 
 def test_n_acquired_gift_popups_are_closed_in_one_action(context, clock):
