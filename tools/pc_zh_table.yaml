@@ -84,24 +84,34 @@ nodes:
   RecoverToWindow:
     ".": "<<MainUIText:mainui_dungeon_progress_rate>>"
 
+  # Daily tasks (#1015): the enkephalin window, the luxcavation and the pass missions
+  AssemblePrompt:
+    ".": "<<ShopUI:shopui_ask_create_enkephalin_module>>"
+  AssembleTooMany:
+    ".": "<<ShopUI:enkephalin_module_count_max_desc>>"
+  ChargePrompt:
+    ".": "<<ShopUI:shopui_charge_enkephalin_about>>"
+  LuxResult:
+    all_of.LuxClearRewards: "<<MainUIText:clear_reward>>"
+    all_of.LuxModuleCost: "<<MainUIText:mainui_battleresult_consumable>>"
+  LuxWon:
+    ".": "^<<MainUIText:mainui_battleresult_victory>>$"
+  LuxLost:
+    ".": "^<<MainUIText:mainui_battleresult_defeat>>$"
+  LuxTeamSelect:
+    all_of.LuxTeamsHeader: "^<<MainUIText:mainui_organization>>$"
+    all_of.LuxToBattle: "<<MainUIText:mainui_sinners_startbattle>>"
+  PassExpRow:
+    # the row of the missions page, "Clear EXP Luxcavation {0} time(s)": the thread row says Thread (纺锤) instead of EXP (经验)
+    ".": "<<BattlePass_Mission:EXPDUNGEON_CLEAR>>"
+  PassBanner:
+    all_of.PassBannerCaption: {independent: "the caption is the season banner's own art, drawn in English on the Chinese client too (SEASON 8 LIMBUS PASS read on pc-zh-main)"}
+
 # None yet: every read of the first batch's nodes on the PC stills was exact (#1011's table: the reads inside each node's roi);
 # the misreads it lists (关闭 as 天闭, 邮箱 as 邮相) came from full-page band reads. The mechanism is in place for the first one a roi read shows.
 confusions: {}
 
 pending:
-  # assemble_modules.json
-  AssemblePrompt: "daily (#1015)"
-  AssembleTooMany: "daily (#1015)"
-  # charge_enkephalin.json
-  ChargePrompt: "daily (#1015)"
-  # luxcavation.json
-  LuxLost: "daily (#1015)"
-  LuxResult: "daily (#1015)"
-  LuxTeamSelect: "daily (#1015)"
-  LuxWon: "daily (#1015)"
-  PassExpRow: "daily (#1015)"
-  # pass_missions.json
-  PassBanner: "daily (#1015)"
   # mirror_dungeon.json
   AdversityPage: "mirror (#1016)"
   BattleMenu: "mirror (#1016)"

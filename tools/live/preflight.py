@@ -1,6 +1,6 @@
 """Cheap checks before a costly step of a live test, and two that run during the run (the maalc-live-test skill).
 
-    uv run --group probe python tools/live/preflight.py screen [--install DIR] [--port 16384 | --device pc] [--shot OUT.png]
+    uv run --group probe python tools/live/preflight.py screen [--install DIR] [--port 16384 | --device pc [--pc-language zh_cn]] [--shot OUT.png]
     uv run python tools/live/preflight.py recording --out DIR [--seconds 15]
     uv run python tools/live/preflight.py plan --log run.log [--within 60] [--resumed]
 
@@ -12,7 +12,8 @@ with the reason). Run it before any pytest or install rebuild: a game update fou
 `--device pc` reads the PC client's window (#949) through the PC window controller, with the PC resource layer over
 resource/base as a PC run loads it (runner/layers.py), under the ticket that holds the emulator lane only
 (tools/live/device.py). There Steam updates the client: an update notice is a `stop` (the PC layer stops the run at it,
-#944), and an outdated client is updated in Steam.
+#944), and an outdated client is updated in Steam. `--pc-language zh_cn` (a client with the LLC localization, #1012) loads the Chinese layer too, which is what reads its
+main screen (#1015).
 
 **recording** says whether the recording in progress in `--out` (the `.mkv` its live `rec_<profile>.state.json` names)
 grew over `--seconds`. A file that did not grow, or that ffmpeg has not written yet because no frame came, is a `note:`
@@ -44,7 +45,7 @@ for path in (TOOLS, TOOLS.parent):  # tools/ for live and local_dir, the repo fo
 
 from live import device, screen_probe  # noqa: E402
 from local_dir import main_checkout  # noqa: E402
-from runner import layers  # noqa: E402
+from runner import layers, protocol  # noqa: E402
 
 # Pipeline node -> (verdict, what it means), in the order the probe tries them: the first that hits names the screen.
 SCREENS = {
@@ -81,9 +82,9 @@ def first_hit(node_names: list[str]) -> str | None:
     return screen_probe.first_hit(node_names, SCREENS)
 
 
-def look(root: Path, port: int, shot: Path | None, kind: str = "emulator") -> str | None:
+def look(root: Path, port: int, shot: Path | None, kind: str = "emulator", pc_language: str = "en") -> str | None:
     """The name of the first known node that reads the device's screen now (None: none of them): the emulator at port,
-    or the PC window with the PC layer loaded over base."""
+    or the PC window with the PC layer loaded over base (and the Chinese layer over it when the client shows zh_cn)."""
     import os
 
     os.environ["MAAFW_BINARY_PATH"] = str(root / "maafw")
@@ -99,7 +100,7 @@ def look(root: Path, port: int, shot: Path | None, kind: str = "emulator") -> st
     if shot:
         save(ctl, shot)
     res = Resource()
-    for bundle in layers.bundles(root, kind):
+    for bundle in layers.bundles(root, kind, pc_language):
         res.post_bundle(str(bundle)).wait()
     t = Tasker()
     t.bind(res, ctl)
@@ -202,6 +203,8 @@ def main(argv=None) -> int:
     s.add_argument("--install", type=Path, default=main_checkout() / "install")
     s.add_argument("--port", type=int, default=16384)
     device.add_device(s)
+    s.add_argument("--pc-language", choices=protocol.PC_LANGUAGES, default="en",
+                   help="the language the PC client shows (zh_cn: the LLC localization module, #1012): its layer is loaded too")
     s.add_argument("--shot", type=Path)
     r = sub.add_parser("recording")
     r.add_argument("--out", type=Path, required=True)
@@ -214,9 +217,12 @@ def main(argv=None) -> int:
     which.add_argument("--resumed", action="store_true", help="the bot is to pick up a run in progress")
     a = ap.parse_args(argv)
     if a.command == "screen":
+        if a.pc_language != "en" and a.device != "pc":
+            ap.error("--pc-language is the PC client's: give --device pc")
         if a.device == "pc" and device.pc_refused():
             return 1
-        return screen(a.install.resolve(), a.port, a.shot, see=partial(look, kind=a.device), kind=a.device)
+        seen = partial(look, kind=a.device, **({"pc_language": a.pc_language} if a.pc_language != "en" else {}))
+        return screen(a.install.resolve(), a.port, a.shot, see=seen, kind=a.device)
     if a.command == "recording":
         return recording_check(a.out, a.seconds)
     return plan_line(a.log, a.within, a.pattern, resumed=a.resumed)

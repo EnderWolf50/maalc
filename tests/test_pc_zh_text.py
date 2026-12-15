@@ -238,3 +238,29 @@ def test_the_retry_popup_of_the_chinese_layer_does_not_read_the_retry_stage_butt
 
     expected = pz.load_layer()["RetryPopup"]["all_of"][1]["expected"]
     assert re.search(expected, "重试") and not re.search(expected, "重试关卡")
+
+
+# --- the daily tasks (#1015) ----------------------------------------------------------------------------------------
+
+DAILY = ("AssemblePrompt", "AssembleTooMany", "ChargePrompt", "LuxLost", "LuxResult", "LuxTeamSelect", "LuxWon", "PassBanner",
+         "PassExpRow")
+
+
+def test_the_daily_nodes_are_on_the_table_and_no_longer_pending():
+    table = pz.load_table()
+    assert [n for n in DAILY if n not in table["nodes"]] == []
+    assert [n for n, why in table["pending"].items() if "#1015" in why or n in DAILY] == []
+
+
+def test_the_daily_prompts_and_labels_of_the_layer_read_the_clients_chinese_text():
+    layer = pz.load_layer()
+    for node, text in {"AssemblePrompt": "要制作脑啡肽模块吗？", "AssembleTooMany": "无法制作脑啡肽模块；您的库存已满。",
+                       "ChargePrompt": "要补充140脑啡肽吗？", "LuxWon": "战斗胜利", "LuxLost": "战斗失败",
+                       "PassExpRow": "清剿经验采光1次"}.items():
+        assert re.search(layer[node]["expected"], text), node
+    # the thread row of the missions page is not the EXP row
+    assert not re.search(layer["PassExpRow"]["expected"], "清剿纺锤采光1次")
+    assert all(re.search(sub["expected"], text) for sub, text in zip(
+        layer["LuxResult"]["all_of"], ("通关奖励", "模块消耗"), strict=True))
+    assert all(re.search(sub["expected"], text) for sub, text in zip(
+        layer["LuxTeamSelect"]["all_of"], ("编队", "开始战斗"), strict=True))
