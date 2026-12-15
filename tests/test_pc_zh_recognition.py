@@ -27,8 +27,8 @@ FIRST_NODES = ("ClientOutdated", "Connecting", "DeviceRooted", "DownloadDialog",
          "PreviousSessionExpired", "RecoverTitle", "RecoverToWindow", "RetryPopup", "SettingsMenu", "UpdateDialog",
          "UserAgreement")
 # The daily tasks (#1015): the OCR nodes the table covers and the templates the layer redraws (EnkephalinWindow, LuxPanel,
-# LuxConsecLabel, LuxExpEnterButton as LuxExpEnter's template, LuxThreadEnterButton, PassDailyLit, PassWeeklyLit,
-# PassMissionsTab), read through their nodes.
+# LuxConsecLabel, LuxExpEnterButton as LuxExpEnter's template, LuxThreadEnterButton, LuxLevelSelect and the Level Select's Enter
+# row (LuxThreadLevel), PassDailyLit, PassWeeklyLit, PassSeasonalLit, PassMissionsTab), read through their nodes.
 DAILY_NODES = ("AssemblePrompt", "AssembleTooMany", "ChargePrompt", "EnkephalinWindow", "LuxConsecLabel", "LuxExpEnter",
                "LuxLost", "LuxPanel", "LuxResult", "LuxTeamSelect", "LuxThreadEnter", "LuxThreadLevel", "LuxWon", "PassBanner",
                "PassDailyLit", "PassExpRow", "PassMissionsTab", "PassSeasonalLit", "PassWeeklyLit")
@@ -42,9 +42,9 @@ HITS = {
     "pc-zh-downloading-resources": ["Downloading"],  # the download screen's text is English on this client too
     "pc-zh-downloading-update": ["Downloading"],
     "pc-zh-drive": ["GoToMirrorEntry", "HomeGameUp", "HomeWindowTab", "NavDrive"],  # the Drive page: its card, the Window tab unlit
+    "pc-zh-battle-pass": ["PassMissionsTab"],  # the pass page's Pass Missions tab, not the one lit
     # the Charge Enkephalin window over the main page (its title is the redrawn EnkephalinWindow; the Drive tab shows): the
     # boxes and Lunacy tabs ask "Recharge N Enkephalin?", the modules tab "Assemble Enkephalin Modules?"
-    "pc-zh-battle-pass": ["PassMissionsTab"],  # the pass page's Pass Missions tab, not the one lit
     "pc-zh-enkephalin-boxes": ["ChargePrompt", "EnkephalinWindow", "GoToMirrorEntry", "NavMainTabs"],
     "pc-zh-enkephalin-lunacy": ["ChargePrompt", "EnkephalinWindow", "GoToMirrorEntry", "NavMainTabs"],
     "pc-zh-enkephalin-modules": ["AssemblePrompt", "EnkephalinWindow", "GoToMirrorEntry", "NavMainTabs"],
@@ -125,7 +125,7 @@ def reads():
 
 
 @pytest.mark.parametrize("page", PAGES)
-def test_a_zh_page_hits_the_first_batch_nodes_listed_for_it_and_none_other(reads, page):
+def test_a_zh_page_hits_the_layer_nodes_listed_for_it_and_none_other(reads, page):
     assert reads[page] == HITS.get(page, [])
 
 

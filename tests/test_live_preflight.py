@@ -220,6 +220,7 @@ def test_a_pc_screen_check_names_the_screen_with_the_chinese_layer_when_told_the
     assert seen == [("pc", "zh_cn")] and "main screen" in capsys.readouterr().out
 
 
-def test_the_emulators_screen_check_has_no_pc_language(tmp_path):
+def test_the_emulators_screen_check_has_no_pc_language(tmp_path, capsys):
     with pytest.raises(SystemExit):
         pf.main(["screen", "--pc-language", "zh_cn", "--install", str(tmp_path)])
+    assert "give --device pc" in capsys.readouterr().err  # not argparse's unknown-option error
