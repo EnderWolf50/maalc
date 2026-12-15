@@ -17,6 +17,7 @@ import pytest
 
 AGENT = Path(__file__).resolve().parent.parent / "agent"
 READERS = {"compact", "normalize", "text", "ocr"}  # what turns the screen into a string the Agent compares
+KEY = re.compile(r"[a-z_]+\.[a-z_0-9]+")  # a game text key, for a parameter that takes one
 WORD = re.compile(r"[A-Za-z]{3,}")  # an English word outside a regex's own syntax (\d, \s, (?i))
 
 # (module, the literal as written): why it stays English
@@ -94,9 +95,9 @@ def sites(path):
     names = module_constants(tree)
     found = []
 
-    def add(node, where):
+    def add(node, where, keyed=False):
         for lit in literals(where, names):
-            if words(lit):
+            if words(lit) and not (keyed and KEY.fullmatch(lit)):
                 found.append((node.lineno, lit))
 
     for node in ast.walk(tree):
@@ -105,11 +106,21 @@ def sites(path):
             if name == "has":
                 for arg in node.args[1:]:
                     add(node, arg)
+            elif name == "open_offer" and len(node.args) >= 3:  # takes the dialog title's key
+                add(node, node.args[2], keyed=True)
             elif name == "shows" and len(node.args) >= 3:
                 add(node, node.args[2])
             elif name in {"search", "match", "fullmatch", "findall", "finditer", "split"} and node.args and len(node.args) >= 2:
                 if isinstance(node.func, ast.Attribute) and isinstance(node.func.value, ast.Name) and node.func.value.id == "re":
                     add(node, node.args[0])
+        elif isinstance(node, ast.Dict):  # a spec for gone(): {"roi": ..., "expected": regex}
+            for k, v in zip(node.keys, node.values):
+                if isinstance(k, ast.Constant) and k.value == "expected":
+                    add(node, v)
+        elif isinstance(node, ast.FunctionDef):  # a default that names a word, as open_offer's title
+            for arg, default in zip(reversed(node.args.args), reversed(node.args.defaults)):
+                if arg.arg in {"title", "word", "label"}:
+                    add(node, default, keyed=True)
         elif isinstance(node, ast.Compare) and len(node.comparators) == 1:
             left, right = node.left, node.comparators[0]
             if isinstance(node.ops[0], (ast.Eq, ast.NotEq, ast.In, ast.NotIn)):
@@ -163,3 +174,12 @@ def test_the_scan_lets_a_game_text_key_and_a_word_that_is_not_compared_pass(tmp_
         "    re.search(r'\\d+\\s*/\\s*\\d+', read)\n"
     )
     assert found_in(tmp_path, source) == []
+
+
+def test_the_scan_finds_a_word_in_a_gone_spec_a_title_default_and_an_open_offer_call(tmp_path):
+    source = (
+        "def f(context, slot, title='Purchase'):\n"
+        "    gone(context, {'roi': R, 'expected': 'Choices'}, image)\n"
+        "    Shop.open_offer(context, slot, 'Replace')\n"
+    )
+    assert sorted(found_in(tmp_path, source)) == ["Choices", "Purchase", "Replace"]

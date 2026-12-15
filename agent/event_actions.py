@@ -158,7 +158,7 @@ class Event(CustomAction):
                 log(f"event: {options[i][0]!r} did nothing: try another")
                 tried.add(options[i][0])
             # A lit card changes the panel before the page goes: MirrorHub reading Choices would take one again.
-            elif (after := until(context, gone(context, {"roi": CHOICES_HEADER, "expected": "Choices"}, image), timeout=EVENT_TAKE)) is None:
+            elif (after := until(context, gone(context, {"roi": CHOICES_HEADER, "expected": re.escape(game_text.text("event.choices"))}, image), timeout=EVENT_TAKE)) is None:
                 log(f"event: Choices still up {EVENT_TAKE} s after taking {options[i][0]!r}")
             else:
                 if REPEATING_PAGES & rewards.event_ids(" ".join(story), event_table()):

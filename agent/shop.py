@@ -229,7 +229,7 @@ def id_skill_slot(name):
 def any_skill_slot(name):
     """Whether a slot name is any skill offer (Replace <sinner>'s Skill or ID Skill Search, #610): not a gift offer.
 
-    Wider than replace_slot on purpose: any Replace name is no gift, even when OCR clips the tail past SKILL_STEM.
+    Wider than replace_slot on purpose: any Replace name is no gift, even when OCR clips the tail past the skill stem (shop.skill_stem).
     """
     return has_key(name, "shop.replace") or id_skill_slot(name)
 

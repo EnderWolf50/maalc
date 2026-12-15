@@ -982,7 +982,7 @@ class Shop(CustomAction):
         before, selecting = read_cost(context), False
         for entry in entries:
             if not selecting:
-                if Shop.open_offer(context, slot, "Select a Sinner", SELECT_TITLE) is None:
+                if Shop.open_offer(context, slot, "shop.select_sinner", SELECT_TITLE) is None:
                     visit["id_searched"] = True  # #264: a slot that opens nothing counts as handled
                     break
                 selecting = True
@@ -1150,7 +1150,7 @@ class Shop(CustomAction):
         is left open. The run's memory of the counts (note_skills) never runs ahead of the game's.
         """
         sinner = slot["sinner"]
-        image = Shop.open_offer(context, slot, "Replace", REPLACE_TITLE)
+        image = Shop.open_offer(context, slot, "shop.replace", REPLACE_TITLE)
         if image is None:
             return "handled"
         if (read := Shop.read_own_dialog(context, "shop: ", sinner, image)) is None:
@@ -1438,8 +1438,8 @@ class Shop(CustomAction):
         return None
 
     @staticmethod
-    def open_offer(context, slot, title="Purchase", roi=DIALOG_TITLE):
-        """Tap an offer; the screenshot of the dialog it opens (title read in roi: a purchase's, or a skill replacement's), or
+    def open_offer(context, slot, title="shop.purchase", roi=DIALOG_TITLE):
+        """Tap an offer; the screenshot of the dialog it opens (title: its game text key, read in roi: a purchase's, or a skill replacement's), or
         None when none opened."""
         # Its text and Cost preview are read once it stops.
         page_guard(context, "Shop")
@@ -1447,10 +1447,10 @@ class Shop(CustomAction):
             slot = Shop.find_offer(context, slot)
             if slot is None:
                 return None
-        image = tap_shown(context, slot["x"], slot["y"] - 50, shows(context, roi, title), timeout=1.5, rest=1.0)
+        image = tap_shown(context, slot["x"], slot["y"] - 50, shows_key(context, roi, title), timeout=1.5, rest=1.0)
         if image is not None:
             return image
-        log(f"shop: {slot['name']!r} opened no {title.lower()} dialog")
+        log(f"shop: {slot['name']!r} opened no {game_text.text(title).lower()} dialog")
         return None
 
     @staticmethod
