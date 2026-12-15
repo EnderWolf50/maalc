@@ -917,11 +917,11 @@ def test_hands_back_leaves_the_runtime_cache_of_a_long_task_alone():
 ])
 def test_an_english_key_is_matched_as_the_regex_it_replaced(context, monkeypatch, read, shown):
     monkeypatch.delenv("MAALC_GAME_LANGUAGE", raising=False)
-    monkeypatch.setattr(actions, "text", lambda context, image, roi, only_rec=False: read)
+    patch_all(monkeypatch, "text", lambda context, image, roi, only_rec=False: read)
     assert actions.shows_key(context, [0, 0, 1, 1], "run.enter_dialog")(None) is shown
 
 
 def test_a_chinese_key_is_matched_on_compact_text(context, monkeypatch):
     monkeypatch.setenv("MAALC_GAME_LANGUAGE", "zh_cn")
-    monkeypatch.setattr(actions, "text", lambda context, image, roi, only_rec=False: "是 否 进入 西西弗斯之镜")
+    patch_all(monkeypatch, "text", lambda context, image, roi, only_rec=False: "是 否 进入 西西弗斯之镜")
     assert actions.shows_key(context, [0, 0, 1, 1], "run.enter_dialog")(None) is True
