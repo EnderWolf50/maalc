@@ -341,6 +341,16 @@ def agent_sources(agent_table):
     return sorted({e["from"] for e in agent_table["keys"].values() if "from" in e})
 
 
+def event_hints():
+    """{"en", "zh"}: every event option's hint, the client's English (data/event_table.json) and LLC's Simplified Chinese
+    (data/event_text.json's `hint_cn`), for the entries of the table that no game text key holds."""
+    data = REPO / "assets/resource/base/data"
+    table = json.loads((data / "event_table.json").read_text(encoding="utf-8"))
+    text = json.loads((data / "event_text.json").read_text(encoding="utf-8"))["events"]
+    return {"en": [o["hint"] for part in ("events", "pages") for e in table[part] for o in e["options"] if o["hint"]],
+            "zh": [o["hint_cn"] for e in text.values() for o in e["options"] if o.get("hint_cn")]}
+
+
 def _plain(text):
     """A game text as the screen shows it: no rich text tags, its lines joined by a space."""
     return " ".join(MARKUP.sub("", text).split())
@@ -360,24 +370,39 @@ def _agent_ocrtext():
 
 def agent_entries(agent_table, zh):
     """key -> {en, zh_cn} of the Agent's entries; `zh` is key -> LLC's Chinese text of each `from`. The Chinese: the entry's `zh` part,
-    else the whole text without its tags and its closing punctuation; `same` entries give one string for both."""
+    else the whole text without its tags and its closing punctuation; `same` entries give one string for both, `data` entries
+    (an event option's hint, which no game text key holds) their own `en` and `zh`."""
     out = {}
     for key, entry in agent_table["keys"].items():
         if "same" in entry:
             out[key] = {"en": entry["same"], "zh_cn": entry["same"]}
+        elif "data" in entry:
+            out[key] = {"en": entry["en"], "zh_cn": entry["zh"]}
         else:
             out[key] = {"en": entry["en"], "zh_cn": entry.get("zh") or CLOSING.sub("", _plain(zh[entry["from"]]))}
     return out
 
 
-def agent_problems(agent_table, en, zh=None):
+def agent_problems(agent_table, en, zh=None, hints=None):
     """Where an Agent entry does not read in the game's text: its `en` (and its `zh`, when `zh` is given) must be in the text of
-    `from` as ocrtext compares (a regex: it must match); `en` is the client's English, `zh` LLC's Chinese (key -> text)."""
+    `from` as ocrtext compares (a regex: it must match); `en` is the client's English, `zh` LLC's Chinese (key -> text). A `data`
+    entry must read (a regex: match) in at least one of `hints`, the event options' hints of each language (event_hints)."""
     ocr = _agent_ocrtext()
     problems = []
     for key, entry in agent_table["keys"].items():
         if "same" in entry:
             problems += [f"{key}: a `same` entry needs a `why`"] if not entry.get("why") else []
+            continue
+        if "data" in entry:
+            hints = hints or event_hints()
+            for language, wanted in (("en", entry.get("en")), ("zh", entry.get("zh"))):
+                if not wanted:
+                    problems.append(f"{key}: a data entry needs its `{language}`")
+                    continue
+                shown = ocr.fold(wanted)  # the Agent compares folded text with a folded pattern
+                reads = (lambda h: re.search(shown, ocr.normalize(h), re.I)) if entry.get("re") else (lambda h: ocr.compact(wanted) in ocr.compact(h))
+                if not any(reads(h) for h in hints[language]):
+                    problems.append(f"{key}: the {language} text {wanted!r} reads in no event option's hint")
             continue
         for language, texts, wanted in (("en", en, entry["en"]), ("zh", zh, entry.get("zh", ""))):
             if texts is None or (language == "zh" and not wanted):
@@ -464,9 +489,9 @@ def main():
     keys = table_keys(table)
     every = sorted(set(keys) | set(agent_sources(agent)))
     z = llc_text.release_zip(args.release)
-    zh = _texts_of(lambda stem: {x["id"]: x["content"] for x in llc_text.read(z, stem + ".json")}, every)
+    zh = _texts_of(lambda stem: {x["id"]: x.get("content", x.get("name")) for x in llc_text.read(z, stem + ".json")}, every)
     english_dir = unpack / "raw/Localize/en"
-    en = _texts_of(lambda stem: {x["id"]: x["content"] for x in json.loads(
+    en = _texts_of(lambda stem: {x["id"]: x.get("content", x.get("name")) for x in json.loads(
         (english_dir / f"EN_{stem}.json").read_text(encoding="utf-8-sig"))["dataList"]}, every)
     problems = english_problems(table, nodes, en) + agent_problems(agent, en, zh) + misread_problems(agent)
     if problems:
