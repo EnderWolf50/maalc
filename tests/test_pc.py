@@ -747,8 +747,9 @@ def test_a_press_the_cursor_moved_during_goes_through_is_logged_and_counted():
 
 
 def test_a_failed_read_of_the_cursor_waits_and_its_give_up_names_the_read():
-    # no input came, but a cursor that cannot be read cannot be shown still
+    # the user types on, so Windows saw input, and a cursor that cannot be read cannot be shown still
     desk = Desk(game())
+    desk.idle = lambda: 0.0
     desk.cursor_pos = lambda: None  # GetCursorPos failed
     inner = Timed(desk)
     ctl = watched(desk, inner)
@@ -757,6 +758,17 @@ def test_a_failed_read_of_the_cursor_waits_and_its_give_up_names_the_read():
     assert desk.now == pytest.approx(600) and inner.at == []
     assert ctl.problem == pc.Problem("PcIdleUnknown", {}, "GetCursorPos failed at the end of a 10 min wait for the "
                                                           "user: no input went out")
+
+
+def test_a_failed_read_of_the_cursor_with_no_input_for_three_tenths_of_a_second_does_not_wait():
+    # no input at all came (GetLastInputInfo), so no cursor moved: the press goes, and its release counts nothing
+    desk = Desk(game())
+    desk.cursor_pos = lambda: None
+    inner = Timed(desk)
+    ctl = watched(desk, inner)
+    assert ctl.touch_down(0, 960, 540, 1) and ctl.touch_up(0)
+    assert [c for c, _ in inner.at] == ["down", "up", "inactive"] and ctl.busy_presses == 0
+    assert not any(line.startswith("waiting") for line in ctl.said)
 
 
 def test_a_give_up_after_reads_that_saw_the_cursor_move_and_failed_reads_since_says_the_read_failed():
@@ -959,22 +971,30 @@ def test_a_cursor_moved_during_the_presss_last_look_starts_the_wait_again():
     assert ctl.said[0].startswith("waiting for the user to stop the mouse: ")
 
 
-def failing_at_each_send(desk):
-    """desk.cursor_pos that works at the connect and then, by turns, at a press's wait and fails at its send."""
-    reads = []
+def failing_at_each_send(desk, ctl, sends=None):
+    """desk's reads of the cursor and of the last input (GetCursorPos, GetLastInputInfo) failing at a press's send, its
+    reads under the gate, at the first `sends` sends (None: each); elsewhere they work, no input came and the cursor
+    stays where it was. The two reads of a send fail together, the cursor's first, as Controller.read_cursor reads."""
+    failed, cursor, ticks = [], desk.cursor_pos, desk.input_ticks
 
-    def cursor_pos():
-        reads.append(1)
-        return None if len(reads) > 1 and len(reads) % 2 == 1 else Desk.CURSOR
-    desk.cursor_pos = cursor_pos
+    def failing(read):
+        def at_send():
+            if not ctl.gate.locked() or sends is not None and len(failed) >= sends:
+                return read()
+            if read is ticks:  # the send's second read: the send is counted once
+                failed.append(desk.now)
+            return None
+        return at_send
+    desk.cursor_pos, desk.input_ticks = failing(cursor), failing(ticks)
 
 
 def test_a_read_that_fails_at_the_send_steps_before_the_wait_starts_again():
-    # the wait's read works and the send's fails, by turns: each turn sleeps, so the loop cannot spin
+    # the wait's reads work and the send's fail, three times: the wait goes at once (no input came), the send sends
+    # the press back, and each turn sleeps a step, so the loop cannot spin
     desk = Desk(game())
-    reading(desk, Desk.CURSOR, *[Desk.CURSOR, None] * 3)  # the connect's read, then three turns; all work after
     inner = Timed(desk)
     ctl = watched(desk, inner)
+    failing_at_each_send(desk, ctl, sends=3)
     assert ctl.click(10, 20)
     assert desk.now == pytest.approx(3 * pc.CURSOR_STEP + pc.BACK_AFTER)
     assert [c for c, _ in inner.at] == ["click", "inactive"]
@@ -1008,11 +1028,11 @@ def test_the_runners_stop_waits_for_a_press_being_posted():
 
 
 def test_reads_that_fail_at_each_send_give_up_on_the_first_ones_deadline_with_the_read_as_the_reason():
-    # the wait's read works and the send's fails, on and on: the press's 10 min run from the first time it was sent back
+    # the wait's reads work and the send's fail, on and on: the press's 10 min run from the first time it was sent back
     desk = Desk(game())
-    failing_at_each_send(desk)
     inner = Timed(desk)
     ctl = watched(desk, inner)
+    failing_at_each_send(desk, ctl)
     assert not ctl.click(10, 20)
     assert inner.at == [] and desk.now == pytest.approx(600) and ctl.problem.code == "PcIdleUnknown"
     assert ctl.said[-1] == "the wait for the user gave up: waited 0.0 s"
@@ -1229,9 +1249,9 @@ def test_a_step_back_to_the_wait_ends_at_the_presss_deadline():
     # starts at 600.14 s, and one of 50 ms would end at 600.19 s; the steps stop at the deadline, as the wait's sleeps do
     desk = Desk(game())
     slept = []
-    failing_at_each_send(desk)
     looking(desk, lambda: setattr(desk, "now", desk.now + 0.052), at=1)
     ctl = watched(desk, Timed(desk))
+    failing_at_each_send(desk, ctl)
     sleep = ctl.sleep
 
     def noted(s):

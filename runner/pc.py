@@ -48,9 +48,10 @@ again. From the stop on only the release of a press or a key already out goes; a
 in order with the release MaaFramework's post_stop sends from the runner's thread (ControllerAgent.cpp
 auto_release_pressed). That release covers only the touches of MaaFramework's own clicks and swipes (auto_up): a touch
 down the bot sends itself (agent/actions.py drag, ControllerAgent.h TouchParam auto_up false) the runner's end releases
-(release_held). A failed read of the cursor waits on, as no motion can be ruled out, and a give-up whose last read
-failed says so (PcIdleUnknown). The wait blocks the bot's action that tapped, so the bot's clocks run on through it: a
-time limit that spans taps (a floor's 45 min, a battle's 20, an event's 180 s, a battle hold's 6 s) counts it.
+(release_held). A failed read of the cursor waits on unless Windows saw no input at all for STILL s, as nothing else
+rules out motion, and a give-up whose last read failed says so (PcIdleUnknown). The wait blocks the bot's action that
+tapped, so the bot's clocks run on through it: a time limit that spans taps (a floor's 45 min, a battle's 20, an event's
+180 s, a battle hold's 6 s) counts it.
 
 Known limits (#994). The gate decides a press and queues its job; the inner controller's own thread sends it later
 (MessageInput.cpp touch_down: WM_MOUSEMOVE, 10 ms, then the button), so a stop or the user's motion in that gap still
@@ -277,19 +278,20 @@ class Controller:
     def usable(self, sends: bool = False) -> bool:
         return self.ready(sends=sends) is not None
 
-    def cursor_still(self) -> float:
-        """Seconds the cursor has stood still at this read of it (#1018): since it was first read at the point it is at,
-        or since Windows last saw any input (the Windows object's input_ticks) when that came first, as no input moved
-        it; 0.0 when the read failed, which rules out no motion. The read is noted (still)."""
+    def read_cursor(self) -> float:
+        """Reads the cursor (#1018), noted in still, and gives the seconds it has stood still: since it was first read at
+        the point it is at, or since Windows last saw any input (the Windows object's input_ticks) when that came first,
+        as no input moved it. A failed read of the cursor rules out no motion on its own, so it counts from this read,
+        or from that last input."""
         now, at, ticks = self.clock(), self.windows.cursor_pos(), self.windows.input_ticks()
         since = self.still.since if at is not None and at == self.still.at else now
         if ticks is not None:
             since = min(since, now - idle_seconds(*ticks))
         self.still = Still(at, since)
-        return 0.0 if at is None else now - since
+        return now - since
 
     def idle_wait(self, end: float | None = None) -> float | None:
-        """Before a press (#994, #1018): the seconds it waited until the cursor had stood still STILL s (cursor_still),
+        """Before a press (#994, #1018): the seconds it waited until the cursor had stood still STILL s (read_cursor),
         0.0 when it already had, with no sleep; None when the wait ended without that: the runner's stop, or
         IDLE_GIVE_UP s after it began, which holds PcUserActive (PcIdleUnknown when its last read of the cursor failed).
         It reads the cursor every CURSOR_STEP s; each wake looks at the stop and that deadline before the read it woke
@@ -303,22 +305,22 @@ class Controller:
             began = self.clock()
             self.hold(self.gave_up())
             return self.waited_for(began, "the wait for the user gave up")
-        if (held := self.cursor_still()) >= STILL:
+        if (still_for := self.read_cursor()) >= STILL:
             return 0.0
         began = self.clock()
         end = self.deadline = began + IDLE_GIVE_UP if end is None else end
         self.say("waiting for the user to stop the mouse: "
-                 + ("GetCursorPos failed" if self.still.at is None else f"the cursor stood still {held:.1f} s"))
+                 + ("GetCursorPos failed" if self.still.at is None else f"the cursor stood still {still_for:.1f} s"))
         while True:
             if self.stopping:
                 return self.waited_for(began, "the wait for the user ended, the run is stopping")
             if (left := end - self.clock()) <= 0:
                 self.hold(self.gave_up())
                 return self.waited_for(began, "the wait for the user gave up")
-            if held >= STILL:
+            if still_for >= STILL:
                 return self.waited_for(began, f"the cursor stood still {STILL:g} s", True)
             self.sleep(min(CURSOR_STEP, left))
-            held = self.cursor_still()
+            still_for = self.read_cursor()
 
     def gave_up(self) -> Problem:
         """The problem of a wait that gave up, by its last read of the cursor: the user moving the mouse, or a read that
@@ -355,7 +357,7 @@ class Controller:
                 self.say("the wait for the user gave up: its deadline passed during the press's last look")
                 return None
             if look is not None:
-                if self.wait_idle and self.cursor_still() < STILL:
+                if self.wait_idle and self.read_cursor() < STILL:
                     return self.AGAIN
                 self.pressed, self.sent_at = look.rect, self.still.at
             return post()
@@ -381,8 +383,8 @@ class Controller:
                         self.say(touch_line(x, y, look))
                     yield None if job is None else (look, job)
                     return
-            # one step before the wait starts again: a read that failed at the send and worked in the wait would
-            # otherwise turn this loop with no sleep, and with no deadline
+            # one step before the wait starts again: reads that failed at the send (GetLastInputInfo's too) and worked
+            # in the wait would otherwise turn this loop with no sleep, and with no deadline
             end = self.deadline = self.clock() + IDLE_GIVE_UP if end is None else end
             self.sleep(max(0.0, min(CURSOR_STEP, end - self.clock())))
 
@@ -399,7 +401,7 @@ class Controller:
         sent, self.sent_at = self.sent_at, None
         if sent is None:
             return
-        self.cursor_still()
+        self.read_cursor()
         if self.still.at is not None and self.still.at != sent:
             self.busy_presses += 1
             self.say("the user moved the mouse during this press: it went through as sent")
@@ -447,7 +449,7 @@ class Controller:
         if not self.usable():
             return False
         if self.wait_idle:  # the cursor's first read: from here on a cursor left where it was stands still
-            self.cursor_still()
+            self.read_cursor()
         self.inner = self.make_inner(self.hwnd)
         # .succeeded, not .connected: a custom controller's connected is a method (maa/controller.py CustomController)
         return self.inner.post_connection().wait().succeeded
@@ -658,7 +660,7 @@ class Win32Windows:
     def cursor_pos(self) -> tuple[int, int] | None:
         """The user's cursor on the screen (GetCursorPos, read only, #1018), in physical pixels (aware); off Windows a
         point that never moves. None when the read fails (Windows: when this desktop is not the one taking input):
-        the controller waits on, as no motion can be ruled out."""
+        the controller then waits on unless Windows saw no input at all for STILL s (input_ticks)."""
         if self.user32 is None:
             return 0, 0
         point = self.wintypes.POINT()
