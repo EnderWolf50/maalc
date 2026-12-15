@@ -20,6 +20,7 @@ from maa.custom_action import CustomAction
 from maa.custom_recognition import CustomRecognition
 from maa.define import Rect
 
+import game_text
 import gift_cells
 import hub_text
 import names
@@ -140,8 +141,17 @@ def shows(context, roi, pattern, flags=re.I):
 
 
 def shows_key(context, roi, key):
-    """A done(image) for until(): the OCR text in roi has the game text of key (ocrtext.has_key)."""
-    return lambda image: has_key(text(context, image, roi), key)
+    """A done(image) for until(): the OCR text in roi has the game text of key.
+
+    English matches as `shows` always did (the key's text as a case-blind regex on normalized text, so a space the OCR dropped is
+    no match); another language goes through ocrtext.has_key, compact text (#1014).
+    """
+    def done(image):
+        read = text(context, image, roi)
+        if game_text.language() == "en":
+            return re.search(re.escape(game_text.text(key)), normalize(read), re.I) is not None
+        return has_key(read, key)
+    return done
 
 
 def gone(context, spec, image):
