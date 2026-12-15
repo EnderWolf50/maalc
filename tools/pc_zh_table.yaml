@@ -14,7 +14,7 @@
 # pending:  the nodes with an English expected the table does not cover yet, and the ticket that does. The test fails for an
 #           English expected on neither the table nor this list, and for a node here that has nothing left to cover.
 #
-# First batch (#1013): the title, the global popups, the navigation and the mailbox.
+# First batch (#1013): the title, the global popups, the navigation and the mailbox. Second (#1016): the mirror dungeon.
 
 nodes:
   # The title and its dialogs
@@ -83,6 +83,128 @@ nodes:
     all_of.DungeonProgressToWindow: "<<MainUIText:to_window>>"
   RecoverToWindow:
     ".": "<<MainUIText:mainui_dungeon_progress_rate>>"
+  # The mirror dungeon (#1016). A key is the one the screen's string is under; where the screen's own key could not be told
+  # (no real still of the page, only the page's synthetic one), the keys of the same English are listed side by side.
+  # The entry page
+  MirrorEntryNewRun:
+    # "Before Entry" has two keys of the same text. The PC's entry page (pc-zh-mirror-entry) shows the floor line instead
+    # (西西弗之镜 第1层) while a run is paused, so it is MirrorEntryPaused's below
+    ".": "<<MirrorDungeonUI_3:mirror_dungeon_progress_text_before>>|<<MirrorDungeonUI_4:mirror_dungeon_progress_text_before_exploration>>"
+  MirrorEntryPaused:
+    # SEASON: as NavDrive's, the floor line's key is a season's (progress_text_8 is season 8's)
+    ".": "<<MirrorDungeonUI_8:mirror_dungeon_progress_text_8>>"
+    custom_action_param.next.[0]: "^<<MainUIText:mainui_organization>>$"
+    custom_action_param.next.[1]: "^<<MirrorDungeonUI:mirrordungeon_progress>>$"
+  MirrorEntryUnclaimed:
+    ".": "<<MirrorDungeonUI:explore_dungeon_finished>>"
+    custom_action_param.next: "<<MainUIText:mainui_dungeon_finished_reward>>"
+  ParallelModeOn:
+    # the key holds the label; the entry page adds ON. On the PC the label reads with its warning icon as a letter in front
+    # and a full-width colon (pc-zh-mirror-entry: "C平行叠加模式：ON")
+    ".":
+      template: "<<MirrorDungeonUI_5_InfinityFloor:InfinityFloor_Mode_Button_Title>>.*[:：]\\s*[Oo0]N\\b"
+      screen: "<<MirrorDungeonUI_5_InfinityFloor:InfinityFloor_Mode_Button_Title>> ON"
+  ParallelModeOff:
+    ".":
+      template: "<<MirrorDungeonUI_5_InfinityFloor:InfinityFloor_Mode_Button_Title>>.*[:：]\\s*[O0]FF"
+      screen: "<<MirrorDungeonUI_5_InfinityFloor:InfinityFloor_Mode_Button_Title>> OFF"
+  MirrorEnterDialog:
+    ".": "<<MainUIText:mainui_mirror_entrance_entry>>"
+    custom_action_param.next: "<<MirrorDungeonUI_8:mirror_dungeon_progress_text_8>>"
+  ResumeDialog:
+    ".": "^<<MirrorDungeonUI:mirrordungeon_progress>>$"
+    custom_action_param.gone: "^<<MirrorDungeonUI:mirrordungeon_progress>>$"
+  ExplorationReward:
+    ".": "<<MainUIText:mainui_dungeon_finished_reward>>"
+  ClaimPopup:
+    ".": "<<MainUIText:mainui_acquired_reward>>|<<BattlePass:battlepass_level_upgrade>>"
+    custom_action_param.gone: "<<MainUIText:mainui_acquired_reward>>|<<BattlePass:battlepass_level_upgrade>>"
+  LevelWarning:
+    # the mirror's Hard-difficulty warning and the stage entrance warning, which share their first line's end
+    ".": "<<MirrorDungeonUI_6:mirror_hard_recommended_level_popup_desctiption>>|<<MainUIText-a1c7p1:stage_recommend_level_popup_dungeon_entrance_desc>>"
+    custom_action_param.next: "<<MirrorDungeonUI_6:mirror_dungeon_available_starlight>>"
+  TeamSelect:
+    ".": "^<<MainUIText:mainui_organization>>$"
+  StarlightPage:
+    ".": "<<MirrorDungeonUI_6:mirror_dungeon_available_starlight>>"
+  StarlightConfirm:
+    ".": "<<MirrorDungeonUI_5:mirror_start_buff_purchase_modal_description>>"
+  # Starting gift, gift search and theme packs
+  StartingGift:
+    # the switch's label is two lines (Activate Gift / Search); the first line is what the English expected reads
+    all_of.StartingGiftHeader: "<<MirrorDungeonUI_3:mirror_dungeon_selected_ego_gift>>"
+    all_of.StartingGiftSwitch: "<<MirrorDungeonUI_6:mirror_observation_ego_gift_title_toggle>>"
+  GiftGet:
+    ".": "<<MirrorDungeonUI:mirrordungeon_acquire_ego_gift_popup>>"
+  GiftSearch:
+    ".": "<<MirrorDungeonUI_6:mirror_observation_ego_gift_title>>"
+  GiftSearchForgo:
+    ".": "<<MirrorDungeonUI_6:mirror_dungeon_ask_give_up_ego_gift_observation>>"
+    custom_action_param.next.[0]: {independent: "NOW LOADING is drawn in English on the Chinese client too (read on pc-zh-title-download)"}
+    custom_action_param.next.[1]: "<<MirrorDungeonUI_4:mirrordungeon_select_theme_pack_at_floor>>"
+  ThemePack:
+    # the title is the string in capitals on the screen
+    ".": "<<MirrorDungeonUI_4:mirrordungeon_select_theme_pack_at_floor>>"
+  AdversityPage:
+    ".": "<<MirrorDungeonUI_6:mirror_select_constraint_title>>"
+  # Rewards, events, the shop
+  RewardCardForgo:
+    # the dialog's second line (the first says no reward is chosen yet)
+    ".": "<<MirrorDungeonUI_4:dungeon_opportunity_to_select_rewards_remaining#1>>"
+    custom_action_param.gone: "<<MirrorDungeonUI_4:dungeon_opportunity_to_select_rewards_remaining#1>>"
+  GiftRefuseDialog:
+    ".": "<<MirrorDungeonUI_5:mirror_dungeon_get_ego_gift_with_enemy_buff_less_count>>"
+    custom_action_param.gone: "<<MirrorDungeonUI_5:mirror_dungeon_get_ego_gift_with_enemy_buff_less_count>>"
+  RewardCard:
+    ".": "<<MirrorDungeonUI_4:dungeon_battle_reawrd_card_selection>>"
+  GiftChoice:
+    ".": "<<MirrorDungeonUI_2:mirror_dungeon_give_up_ego_gift>>"
+  Shop:
+    any_of.ShopLeave: "^<<MirrorDungeonUI_2:dungeon_shop_out>>$"
+    any_of.ShopSelectSinner: "<<MirrorDungeonUI_7:ui_blocker_mirror_dungeon_detect_personality_skill>>"
+  ShopFusionAvailable:
+    ".": "<<MirrorDungeonUI_7:mirror_dungeon_combine_panel_combinable_egoGift_tag>>"
+  Event:
+    # SKIP is the story button's own text; no key holds it, so it stays, and 跳过 is the game's word for it elsewhere
+    # (BattleUIText:choice_result_skip, MainUIText:battle_skip): not read on a still, to confirm at #953
+    ".": "<<BattleUIText:ab_event_next>>|<<BattleUIText:choice_event_resume>>|<<BattleUIText:ab_event_decision>>|SKIP|跳过"
+  ProgressPanel:
+    ".": "^<<BattleUIText:choice_event_resume>>$"
+    custom_action_param.gone: "^<<BattleUIText:choice_event_resume>>$"
+  # Battle and the run's end
+  WipeDialog:
+    ".": "<<MirrorDungeonUI_6:mirror_dungeon_ask_after_defeat_desc>>"
+  Victory:
+    ".": "<<MainUIText:mainui_battleresult_victory>>"
+  Formation:
+    ".": "<<RailwayDungeonUI_4:railway_dungeon_4_formation_reset>>"
+  BattleMenu:
+    custom_action_param.gone: "<<BattleUIText:resumption>>|<<MainUIText:resume>>"
+  LuxBattleMenu:
+    custom_action_param.gone: "<<BattleUIText:resumption>>|<<MainUIText:resume>>"
+  RunVictory:
+    ".": "^<<MainUIText:mainui_battleresult_victory>>$"
+    custom_action_param.gone: "^<<MainUIText:mainui_battleresult_victory>>$"
+  DefeatScreen:
+    ".": "^<<MainUIText:mainui_battleresult_defeat>>$"
+    custom_action_param.gone: "^<<MainUIText:mainui_battleresult_defeat>>$"
+  ExplorationComplete:
+    ".": "<<MirrorDungeonUI:explore_dungeon_finished>>"
+    custom_action_param.next: "<<MainUIText:mainui_dungeon_finished_reward>>"
+    custom_action_param.gone: "<<MirrorDungeonUI:explore_dungeon_finished>>"
+  # The mirror's popups (popups.json) and the pause confirmation (recovery.json)
+  ParallelModePrompt:
+    all_of.ParallelModePromptCancel: "<<MainUIText:mainui_cancel>>$"
+    all_of.ParallelModePromptText: "<<MirrorDungeonUI_5_InfinityFloor:InfinityFloor_CheckEnter_Modal_Desc>>"
+  ExtremeModePrompt:
+    all_of.ExtremeModePromptCancel: "<<MainUIText:mainui_cancel>>$"
+    all_of.ExtremeModePromptText: "<<MirrorDungeonUI_6:InfinityFloor_Extreme_CheckEnter_Modal_Desc>>"
+  HiddenBattle:
+    # an icon in front of the button's text reads as a letter or a sign
+    all_of.HiddenBattleSkip: "^\\W*[A-Za-z]?\\s*<<MirrorDungeonUI_6:mirror_hidden_stage_information_quit_button>>$"
+    all_of.HiddenBattleTitle: "<<MirrorDungeonUI_6:mirror_dungeon_hidden_stage_title>>"
+  RecoverPauseConfirm:
+    ".": "<<StoryDungeonUI:story_ask_move_to_main>>"
 
 # None yet: every read of the first batch's nodes on the PC stills was exact (#1011's table: the reads inside each node's roi);
 # the misreads it lists (关闭 as 天闭, 邮箱 as 邮相) came from full-page band reads. The mechanism is in place for the first one a roi read shows.
@@ -102,46 +224,3 @@ pending:
   PassExpRow: "daily (#1015)"
   # pass_missions.json
   PassBanner: "daily (#1015)"
-  # mirror_dungeon.json
-  AdversityPage: "mirror (#1016)"
-  BattleMenu: "mirror (#1016)"
-  ClaimPopup: "mirror (#1016)"
-  DefeatScreen: "mirror (#1016)"
-  Event: "mirror (#1016)"
-  ExplorationComplete: "mirror (#1016)"
-  ExplorationReward: "mirror (#1016)"
-  Formation: "mirror (#1016)"
-  GiftChoice: "mirror (#1016)"
-  GiftGet: "mirror (#1016)"
-  GiftRefuseDialog: "mirror (#1016)"
-  GiftSearch: "mirror (#1016)"
-  GiftSearchForgo: "mirror (#1016)"
-  LevelWarning: "mirror (#1016)"
-  LuxBattleMenu: "mirror (#1016)"
-  MirrorEnterDialog: "mirror (#1016)"
-  MirrorEntryNewRun: "mirror (#1016)"
-  MirrorEntryPaused: "mirror (#1016)"
-  MirrorEntryUnclaimed: "mirror (#1016)"
-  ParallelModeOff: "mirror (#1016)"
-  ParallelModeOn: "mirror (#1016)"
-  ProgressPanel: "mirror (#1016)"
-  ResumeDialog: "mirror (#1016)"
-  RewardCard: "mirror (#1016)"
-  RewardCardForgo: "mirror (#1016)"
-  RunVictory: "mirror (#1016)"
-  Shop: "mirror (#1016)"
-  StarlightConfirm: "mirror (#1016)"
-  StarlightPage: "mirror (#1016)"
-  StartingGift: "mirror (#1016)"
-  TeamSelect: "mirror (#1016)"
-  ThemePack: "mirror (#1016)"
-  Victory: "mirror (#1016)"
-  WipeDialog: "mirror (#1016)"
-  # popups.json
-  ExtremeModePrompt: "mirror (#1016)"
-  HiddenBattle: "mirror (#1016)"
-  ParallelModePrompt: "mirror (#1016)"
-  # recovery.json
-  RecoverPauseConfirm: "mirror (#1016)"
-  # shop.json
-  ShopFusionAvailable: "mirror (#1016)"
