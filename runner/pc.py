@@ -24,30 +24,36 @@ Null, so MaaFramework builds no input unit for it (v5.16.1 Win32ControlUnitMgr.c
 gives none, and the connect still succeeds). The methods that move the cursor, take the foreground or need a driver are
 listed in FORBIDDEN and refused by name.
 
-The user's mouse and keyboard (#994): a WindowPos method aims at the user's real cursor, so a click sent while the user
-moves the mouse may land elsewhere. Before each press (a touch down, a click, a swipe; not a move inside one, not Esc,
-which is a keyboard message to the window) the controller waits until the Windows object says the user has left the
-mouse and keyboard alone IDLE_BEFORE s (GetLastInputInfo), logging the wait when it starts and how long it took. A press
-the user's input came during goes through as sent, logged and counted in the run's summary. One wait over IDLE_GIVE_UP
-holds PcUserActive. The bot's own input never reads as the user's: PostMessageWithWindowPos only posts messages and
-moves the window (SetWindowPos), with block_input and track_hardware_mouse off (Win32ControlUnitMgr.cpp), and neither
-call updates GetLastInputInfo (v5.14.3 and v5.16.1 MessageInput.cpp are the same file). The root-cause fix is a method
-that does not aim at the real cursor: #943's condition D retests the three methods with the user moving the mouse, and
-the wait stays until it shows one that holds. Each press is decided at its send, after its last look: the runner's
-stop, the wait's deadline and the user's last input read again there, under a gate the runner's stop takes too
-(stop_waiting), so a stop that came before sends nothing, a deadline passed during the look gives up, and an input since
-the wait starts the wait again. From the stop on only the release of a press or a key already out goes; a lock keeps
-each press, move and release in order with the release MaaFramework's post_stop sends from the runner's thread
-(ControllerAgent.cpp auto_release_pressed). That release covers only the touches of MaaFramework's own clicks and swipes
-(auto_up): a touch down the bot sends itself (agent/actions.py drag, ControllerAgent.h TouchParam auto_up false) the
-runner's end releases (release_held). A press the user's input came during is one whose last input falls between the
-Windows ticks of its send (the read under the gate, before its job goes out, so an input in the gap below counts) and of
-its release (the read once the release's job returned). A failed read of the last input waits on, and a give-up whose last read failed says so
-(PcIdleUnknown). The wait blocks the bot's action that tapped, so the bot's clocks run on through it: a time limit that
-spans taps (a floor's 45 min, a battle's 20, an event's 180 s, a battle hold's 6 s) counts it.
+The user's mouse (#994, #1018): a WindowPos method aims each mouse message at the user's real cursor, so a click sent
+while the user moves the mouse may land elsewhere. Before each press (a touch down, a click, a swipe; not a move inside
+one, not Esc, which is a keyboard message to the window) the controller waits until the cursor (the Windows object's
+cursor_pos, GetCursorPos) has stood on one point STILL s, read every CURSOR_STEP s, logging the wait when it starts and
+how long it took. The keyboard, and a mouse button or wheel that does not move the cursor, hold no press up. When
+Windows says no input of any kind came for longer (GetLastInputInfo), the cursor did not move either, so a press with
+the user away samples nothing. The controller keeps the point it last read and the time it first read it there (Still)
+from one read to the next, the connect's first, so a user who only types finds no press waiting; a cursor that left a
+point and came back to that very pixel between two reads reads as still (inferred rare). A press the cursor moved during
+(its point at the send and right after the release differ) goes through as sent, logged and counted in the run's
+summary. One wait over IDLE_GIVE_UP holds PcUserActive. The bot's own input does not move the cursor:
+PostMessageWithWindowPos only posts messages and moves the window (SetWindowPos), with block_input and
+track_hardware_mouse off (Win32ControlUnitMgr.cpp), and MaaFramework calls SetCursorPos only for a WithCursorPos method
+or that tracking (v5.16.1 MessageInput.cpp prepare_mouse_position). The cursor read the same before and after each of
+500 rounds of a click and a drag posted to a hidden window of a probe's own, 250 by those calls by hand and 250 through
+MaaFramework's PostMessageWithWindowPos (#1018). The root-cause fix is a method that does not aim at the real cursor:
+#943's condition D retests the three methods with the user moving the mouse, and the wait stays until it shows one that
+holds. Each press is decided at its send, after its last look: the runner's stop, the wait's deadline and the cursor
+read again there, under a gate the runner's stop takes too (stop_waiting), so a stop that came before sends nothing, a
+deadline passed during the look gives up, and a cursor that moved since the wait (or a read that failed) starts the wait
+again. From the stop on only the release of a press or a key already out goes; a lock keeps each press, move and release
+in order with the release MaaFramework's post_stop sends from the runner's thread (ControllerAgent.cpp
+auto_release_pressed). That release covers only the touches of MaaFramework's own clicks and swipes (auto_up): a touch
+down the bot sends itself (agent/actions.py drag, ControllerAgent.h TouchParam auto_up false) the runner's end releases
+(release_held). A failed read of the cursor waits on, as no motion can be ruled out, and a give-up whose last read
+failed says so (PcIdleUnknown). The wait blocks the bot's action that tapped, so the bot's clocks run on through it: a
+time limit that spans taps (a floor's 45 min, a battle's 20, an event's 180 s, a battle hold's 6 s) counts it.
 
 Known limits (#994). The gate decides a press and queues its job; the inner controller's own thread sends it later
-(MessageInput.cpp touch_down: WM_MOUSEMOVE, 10 ms, then the button), so a stop or the user's input in that gap still
+(MessageInput.cpp touch_down: WM_MOUSEMOVE, 10 ms, then the button), so a stop or the user's motion in that gap still
 gets that press out. A WithWindowPos method aims at the live cursor, so some gap between the last look and the message
 always stays; closing this one needs MaaFramework, and the root fix stays #943's condition D. A press that slipped out
 so is released as any other. And post_stop's release runs on the runner's thread and puts the window back by a
@@ -86,14 +92,15 @@ MOUSE = 1 << 8  # MaaWin32InputMethodEnum.PostMessageWithWindowPos
 KEYBOARD = 1 << 2  # MaaWin32InputMethodEnum.PostMessage
 BACK_AFTER = 0.05  # s from a release to inactive (lc-helper device.py WINDOW_BACK_AFTER)
 RELEASE_LIMIT = 5.0  # s the run's end waits on the release of a touch the bot left down (Controller.release_held)
-# the user's mouse and keyboard (#994): a press waits until the user has left both alone IDLE_BEFORE s (Windows'
-# GetLastInputInfo); one wait over IDLE_GIVE_UP s holds PcUserActive. 1 s: #943's condition D live retest (2026-12-04)
-# found WindowPos clicks do not land while the cursor moves (0 of 7: no tab selected, nothing else hit) and drags keep
-# their direction, so a press only needs the mouse still at that moment, and 1 s without input says so (a moving mouse
-# reports input many times a second, inferred); a click the user's motion spoils lands on nothing and the bot's
-# recovery taps again. The user found 5 s too long. 10 min is well under a floor's 45 (agent/recovery.py FLOOR_LIMIT).
-# IDLE_STEP: s at most between two looks while it waits, so the runner's stop ends a wait within it, well inside its STOP_LIMIT
-IDLE_BEFORE, IDLE_GIVE_UP, IDLE_STEP = 1.0, 600.0, 0.5
+# the user's mouse (#994, #1018): a press waits until the cursor has stood on one point STILL s, read every CURSOR_STEP
+# s; one wait over IDLE_GIVE_UP s holds PcUserActive. #943's condition D live retest (2026-12-04) found WindowPos clicks
+# do not land while the cursor moves (0 of 7: no tab selected, nothing else hit) and drags keep their direction, so a
+# press only needs the cursor still at that moment; a click the user's motion spoils lands on nothing and the bot's
+# recovery taps again. 0.3 s: a moving mouse reports motion tens of times a second, so a point held that long means the
+# hand stopped (inferred); the user found 1 s long and typing no reason to wait (2026-12-15). 10 min is well under a
+# floor's 45 (agent/recovery.py FLOOR_LIMIT). CURSOR_STEP is also the most the wait, or a press its send sent back to it,
+# sleeps between two looks, so the runner's stop ends a wait within it, well inside its STOP_LIMIT
+STILL, CURSOR_STEP, IDLE_GIVE_UP = 0.3, 0.05, 600.0
 # (GetTickCount, LASTINPUTINFO.dwTime) of a desk where no input came: the last one 2^31 - 1 ms (24.8 days) back, the
 # farthest a 32-bit tick difference reads as before (idle_seconds); off Windows, and a test's fake desk
 NO_INPUT = (0x7FFFFFFF, 0)
@@ -119,6 +126,13 @@ class Look:
     maximized: bool = False
     fullscreen: bool = False
     rect: tuple = (0, 0, 0, 0)
+
+
+class Still(NamedTuple):
+    """The cursor as the controller last read it (#1018): its point on the screen (None: the read failed) and the time,
+    on the controller's clock, it was first read there or Windows last saw any input, whichever came first."""
+    at: tuple[int, int] | None
+    since: float
 
 
 def games(windows) -> list:
@@ -210,34 +224,25 @@ def idle_seconds(now: int, last: int) -> float:
     return ((now - last) & 0xFFFFFFFF) / 1000
 
 
-def came_during(sent: int, released: int, last: int) -> bool:
-    """Whether the input at tick last (LASTINPUTINFO.dwTime) came while a press was out: from the tick it went out at
-    (sent) to the tick of its release (released), both GetTickCount, the same time base, each end counted. An input in
-    the tick of either end cannot be put before or after it (the ticks are about 15.6 ms), and it counts: one counted
-    that came just outside costs a log line, one missed hides a press that may have gone astray. Ticks wrap (modulo
-    2^32), so each is taken from sent."""
-    return (last - sent) & 0xFFFFFFFF <= (released - sent) & 0xFFFFFFFF
-
-
 class Controller:
     """What the PC window controller does (D4), without MaaFramework: runner/pc_controller.py makes it a custom
     controller, and a test drives it as it is. It speaks through inner(hwnd), made at the connect. Each screencap and
     input looks at the window first (trouble); `problem` holds the first problem found, for the runner. After each
     release (a touch up, a click, a swipe) it puts the window back (back); `say` prints each touch (D7). Each press (a
-    touch down, a click, a swipe) first waits for the user to leave the mouse and keyboard alone (idle_wait, #994), on
-    the clock `clock`; the runner's stop ends a wait (stop_waiting). The #943 probe (tools/live/pc_input_probe.py) checks
-    the window itself, per method, says nothing per touch and sends while the user moves the mouse (#943's condition
-    D): window_back False, say a no-op, wait_idle False."""
+    touch down, a click, a swipe) first waits for the user to stop the mouse (idle_wait, #994, #1018), on the clock
+    `clock`; the runner's stop ends a wait (stop_waiting). The #943 probe (tools/live/pc_input_probe.py) checks the
+    window itself, per method, says nothing per touch and sends while the user moves the mouse (#943's condition D):
+    window_back False, say a no-op, wait_idle False."""
 
     def __init__(self, hwnd, windows, inner=input_controller, sleep=time.sleep, say=None, window_back=True,
                  wait_idle=True, clock=time.monotonic):
         self.hwnd, self.windows, self.make_inner, self.sleep, self.clock = hwnd, windows, inner, sleep, clock
         self.say, self.window_back = say or (lambda line: print(line, flush=True)), window_back
         self.inner, self.problem, self.shape, self.pressed = None, None, (720, 1280, 3), None
-        # #994: whether a press waits for the user, the runner's stop (set from its thread), the Windows tick the press
-        # under way went out at, and for the run's summary the waits, their seconds and the presses the user's input
-        # came during. last_idle: the last read of the user's last input; deadline: the give-up time of the press's wait
-        self.wait_idle, self.stopping, self.sent_at, self.last_idle = wait_idle, False, None, None
+        # #994, #1018: whether a press waits for the user, the runner's stop (set from its thread), the cursor as last
+        # read (still), its point when the press under way went out (sent_at), and for the run's summary the waits,
+        # their seconds and the presses the cursor moved during. deadline: the give-up time of the press's wait
+        self.wait_idle, self.stopping, self.still, self.sent_at = wait_idle, False, Still(None, 0.0), None
         self.deadline = None
         self.waits, self.waited, self.busy_presses = 0, 0.0, 0
         # lock: each press, move, release and key, from its last look to its inner call: MaaFramework's post_stop
@@ -272,94 +277,96 @@ class Controller:
     def usable(self, sends: bool = False) -> bool:
         return self.ready(sends=sends) is not None
 
-    def idle(self) -> float | None:
-        """Seconds since the user's last keyboard or mouse input (the Windows object's input_ticks); None when the
-        read failed. The last read's is kept (last_idle), for a give-up's reason."""
-        ticks = self.windows.input_ticks()
-        self.last_idle = None if ticks is None else idle_seconds(*ticks)
-        return self.last_idle
+    def cursor_still(self) -> float:
+        """Seconds the cursor has stood still at this read of it (#1018): since it was first read at the point it is at,
+        or since Windows last saw any input (the Windows object's input_ticks) when that came first, as no input moved
+        it; 0.0 when the read failed, which rules out no motion. The read is noted (still)."""
+        now, at, ticks = self.clock(), self.windows.cursor_pos(), self.windows.input_ticks()
+        since = self.still.since if at is not None and at == self.still.at else now
+        if ticks is not None:
+            since = min(since, now - idle_seconds(*ticks))
+        self.still = Still(at, since)
+        return 0.0 if at is None else now - since
 
     def idle_wait(self, end: float | None = None) -> float | None:
-        """Before a press (#994): the seconds it waited until the user had left the mouse and keyboard alone
-        IDLE_BEFORE s, 0.0 when they already had; None when the wait ended without that: the runner's stop, or
-        IDLE_GIVE_UP s after it began, which holds PcUserActive (PcIdleUnknown when its last read failed). Each wake
-        looks at the stop and that deadline before the read it woke to, and the last sleep ends at the deadline. Every
-        wait, however it ends, logs how long it took and counts in the summary. The bot's own input does not count (the
-        module's docstring). end: the deadline of a press whose wait starts again (pressing), which holds on to it; a
-        wait that starts notes its deadline (deadline), for the press's send."""
+        """Before a press (#994, #1018): the seconds it waited until the cursor had stood still STILL s (cursor_still),
+        0.0 when it already had, with no sleep; None when the wait ended without that: the runner's stop, or
+        IDLE_GIVE_UP s after it began, which holds PcUserActive (PcIdleUnknown when its last read of the cursor failed).
+        It reads the cursor every CURSOR_STEP s; each wake looks at the stop and that deadline before the read it woke
+        to, and the last sleep ends at the deadline. Every wait, however it ends, logs how long it took and counts in
+        the summary. The bot's own input does not move the cursor (the module's docstring). end: the deadline of a
+        press whose wait starts again (pressing), which holds on to it; a wait that starts notes its deadline
+        (deadline), for the press's send."""
         if not self.wait_idle:
             return 0.0
         if end is not None and self.clock() >= end:  # by the read at the send that sent it back here
             began = self.clock()
-            self.hold(self.gave_up(self.last_idle))
+            self.hold(self.gave_up())
             return self.waited_for(began, "the wait for the user gave up")
-        idle = self.idle()
-        if idle is not None and idle >= IDLE_BEFORE:
+        if (held := self.cursor_still()) >= STILL:
             return 0.0
         began = self.clock()
         end = self.deadline = began + IDLE_GIVE_UP if end is None else end
-        self.say("waiting for the user to leave the mouse and keyboard: "
-                 + (f"last input {idle:.1f} s ago" if idle is not None else "GetLastInputInfo failed"))
+        self.say("waiting for the user to stop the mouse: "
+                 + ("GetCursorPos failed" if self.still.at is None else f"the cursor stood still {held:.1f} s"))
         while True:
             if self.stopping:
                 return self.waited_for(began, "the wait for the user ended, the run is stopping")
             if (left := end - self.clock()) <= 0:
-                self.hold(self.gave_up(idle))
+                self.hold(self.gave_up())
                 return self.waited_for(began, "the wait for the user gave up")
-            if idle is not None and idle >= IDLE_BEFORE:  # a failed read waits on: no input can be ruled out
-                return self.waited_for(began, f"the user left the mouse and keyboard {IDLE_BEFORE:g} s", True)
-            self.sleep(min(IDLE_STEP, IDLE_BEFORE - (idle or 0.0), left))
-            idle = self.idle()
+            if held >= STILL:
+                return self.waited_for(began, f"the cursor stood still {STILL:g} s", True)
+            self.sleep(min(CURSOR_STEP, left))
+            held = self.cursor_still()
 
-    @staticmethod
-    def gave_up(idle: float | None) -> Problem:
-        """The problem of a wait that gave up, by its last read: the user on the mouse or keyboard, or a read that
+    def gave_up(self) -> Problem:
+        """The problem of a wait that gave up, by its last read of the cursor: the user moving the mouse, or a read that
         failed, which says nothing of the user."""
         minutes = f"{IDLE_GIVE_UP / 60:g} min"
-        if idle is None:
-            return Problem("PcIdleUnknown", {}, f"GetLastInputInfo failed at the end of a {minutes} wait for the user: "
+        if self.still.at is None:
+            return Problem("PcIdleUnknown", {}, f"GetCursorPos failed at the end of a {minutes} wait for the user: "
                                                 f"no input went out")
-        return Problem("PcUserActive", {}, f"the user used the mouse or keyboard for {minutes} on end: no input went out")
+        return Problem("PcUserActive", {}, f"the user moved the mouse for {minutes} on end: no input went out")
 
     def waited_for(self, began: float, how: str, done: bool = False) -> float | None:
-        """A wait that started at began ends: logged with how long it took, counted; its seconds when the user left the
-        mouse and keyboard (done), else None."""
+        """A wait that started at began ends: logged with how long it took, counted; its seconds when the cursor stood
+        still (done), else None."""
         waited = self.clock() - began
         self.waits, self.waited = self.waits + 1, self.waited + waited
         self.say(f"{how}: waited {waited:.1f} s")
         return waited if done else None
 
-    AGAIN = object()  # send: the user came back since the wait, which starts again
+    AGAIN = object()  # send: the cursor moved since the wait, which starts again
 
     def send(self, post, look: Look | None = None, end: float | None = None):
         """New input decided and posted under the gate, the runner's stop read there: the inner controller's job, or
         None when the run is stopping or the press's wait reached its deadline end (which holds the give-up's problem,
-        as idle_wait does). A press (look, a touch down, a click, a swipe) reads the user's last input there too, after
-        its last look: one since the wait is AGAIN, and one that went out notes the window rect it must be back at
-        after the release and the tick it went out at. Posting only queues the job (the inner controller's own thread
-        sends it, the module's known limits), so nothing waits under the gate."""
+        as idle_wait does). A press (look, a touch down, a click, a swipe) reads the cursor there too, after its last
+        look: one not still STILL s (moved since the wait, or a read that failed) is AGAIN, and one that went out notes
+        the window rect it must be back at after the release and the cursor's point it went out at. Posting only queues
+        the job (the inner controller's own thread sends it, the module's known limits), so nothing waits under the
+        gate."""
         with self.gate:
             if self.stopping:
                 return None
             if end is not None and self.clock() >= end:
-                self.hold(self.gave_up(self.last_idle))
+                self.hold(self.gave_up())
                 self.say("the wait for the user gave up: its deadline passed during the press's last look")
                 return None
             if look is not None:
-                ticks = self.windows.input_ticks() if self.wait_idle else None
-                if self.wait_idle:
-                    self.last_idle = None if ticks is None else idle_seconds(*ticks)
-                    if self.last_idle is None or self.last_idle < IDLE_BEFORE:
-                        return self.AGAIN
-                self.pressed, self.sent_at = look.rect, None if ticks is None else ticks[0]
+                if self.wait_idle and self.cursor_still() < STILL:
+                    return self.AGAIN
+                self.pressed, self.sent_at = look.rect, self.still.at
             return post()
 
     @contextmanager
     def pressing(self, x: int, y: int, post):
         """A press (a touch down, a click, a swipe) at x, y: the window can take it and the user was waited for
         (idle_wait), then, under the lock, the window looked at again and the press sent (send). Yields (look, job),
-        still under the lock, or None when the press must not go; the user back since the wait (or a read that failed
-        at the send) waits again, IDLE_STEP s on, by the deadline IDLE_GIVE_UP s from the first time it was sent back."""
+        still under the lock, or None when the press must not go; a cursor that moved since the wait (or a read that
+        failed at the send) waits again, CURSOR_STEP s on, by the deadline IDLE_GIVE_UP s from the first time it was
+        sent back."""
         end = self.deadline = None
         while True:
             if self.ready(sends=True) is None or self.idle_wait(end) is None:
@@ -377,7 +384,7 @@ class Controller:
             # one step before the wait starts again: a read that failed at the send and worked in the wait would
             # otherwise turn this loop with no sleep, and with no deadline
             end = self.deadline = self.clock() + IDLE_GIVE_UP if end is None else end
-            self.sleep(max(0.0, min(IDLE_STEP, end - self.clock())))
+            self.sleep(max(0.0, min(CURSOR_STEP, end - self.clock())))
 
     def stop_waiting(self) -> None:
         """The runner stops the run (its post_stop, and its end's release_held, from its own thread): a wait for the
@@ -386,19 +393,21 @@ class Controller:
             self.stopping = True
 
     def count_input_during(self) -> None:
-        """Right after a release (#994): when the user's input came while the press was out (came_during, from the tick
-        it went out at to this read's), the press went through all the same (whether to send it again is #943's to
-        say), logged and counted. A failed read counts nothing."""
+        """Right after a release (#1018): when the cursor is not at the point it was at the press's send, the user moved
+        the mouse while the press was out, and the press went through all the same (whether to send it again is #943's
+        to say), logged and counted. A failed read, at either end, counts nothing."""
         sent, self.sent_at = self.sent_at, None
-        ticks = self.windows.input_ticks() if self.wait_idle and sent is not None else None
-        if ticks is not None and came_during(sent, *ticks):
+        if sent is None:
+            return
+        self.cursor_still()
+        if self.still.at is not None and self.still.at != sent:
             self.busy_presses += 1
-            self.say("the user used the mouse or keyboard during this press: it went through as sent")
+            self.say("the user moved the mouse during this press: it went through as sent")
 
     def summary(self) -> str:
-        """The run's line on the user's mouse and keyboard (#994), for the runner's end of the run."""
-        return (f"the user's mouse and keyboard: {self.waits} waits, {self.waited:.1f} s in all; "
-                f"{self.busy_presses} presses with the user's input during them")
+        """The run's line on the user's mouse (#994, #1018), for the runner's end of the run."""
+        return (f"the user's mouse: {self.waits} waits, {self.waited:.1f} s in all; "
+                f"{self.busy_presses} presses with the mouse moved during them")
 
     def back(self, look: Look) -> bool:
         """After a release (D6): BACK_AFTER, inactive, and the window where it was at the press (at this look when no
@@ -437,6 +446,8 @@ class Controller:
     def connect(self) -> bool:
         if not self.usable():
             return False
+        if self.wait_idle:  # the cursor's first read: from here on a cursor left where it was stands still
+            self.cursor_still()
         self.inner = self.make_inner(self.hwnd)
         # .succeeded, not .connected: a custom controller's connected is a method (maa/controller.py CustomController)
         return self.inner.post_connection().wait().succeeded
@@ -636,13 +647,25 @@ class Win32Windows:
     def input_ticks(self) -> tuple[int, int] | None:
         """(GetTickCount, the tick of the user's last keyboard or mouse input in this session), both ms on one time
         base (GetLastInputInfo, read only, #994); off Windows none came (NO_INPUT). None when the read fails: the
-        controller waits on, as no input can be ruled out."""
+        controller then goes by the cursor's reads alone (#1018)."""
         if self.user32 is None:
             return NO_INPUT
         info = self.LASTINPUTINFO(self.ctypes.sizeof(self.LASTINPUTINFO), 0)
         if not self.user32.GetLastInputInfo(self.ctypes.byref(info)):
             return None
         return self.kernel32.GetTickCount(), info.dwTime
+
+    def cursor_pos(self) -> tuple[int, int] | None:
+        """The user's cursor on the screen (GetCursorPos, read only, #1018), in physical pixels (aware); off Windows a
+        point that never moves. None when the read fails (Windows: when this desktop is not the one taking input):
+        the controller waits on, as no motion can be ruled out."""
+        if self.user32 is None:
+            return 0, 0
+        point = self.wintypes.POINT()
+        with self.aware():
+            if not self.user32.GetCursorPos(self.ctypes.byref(point)):
+                return None
+        return point.x, point.y
 
     def find(self) -> list:
         """(hwnd, class, title) of each top-level visible window, as MaaToolkit's finder lists them (v5.14.3
