@@ -1,5 +1,5 @@
 ---
-status: accepted（#922；第一步 #939）
+status: accepted（#922；第一步 #939；PC 簡中層與遊戲文字 key 見 [ADR 0018](0018-pc-zh-cn-layer-and-game-text-keys.md)）
 ---
 
 # PC 版走自訂控制器與 PC 資源層，base pipeline 與 Agent 不動

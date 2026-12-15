@@ -425,7 +425,7 @@ const zh_tw = {
   "device.pc_language": "遊戲語言",
   "device.pc_language_note": "PC 版遊戲畫面的語言，bot 照它認畫面。只有 PC 版用到，模擬器的遊戲一律是英文。",
   "pc_language.en": "英文", "pc_language.zh_cn": "簡體中文",
-  "device.pc_language_zh_cn": "只支援裝了 LLC 中文化模組的簡體中文版：",
+  "device.pc_language_zh_cn": "只支援裝了 LLC 中文化的簡體中文版：",
   "device.pc_language_llc": "LocalizeLimbusCompany",
   // the runner (#815): Start, Stop, the tasks' states and the live log
   "runner.start": "開始",
