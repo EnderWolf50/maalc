@@ -1,8 +1,9 @@
-"""The first batch of the PC Simplified Chinese layer on the PC stills (#1013, ADR 0018).
+"""The first batch and the daily tasks of the PC Simplified Chinese layer on the PC stills (#1013, #1015, ADR 0018).
 
 Each `pc-zh-*` still runs through the runner's bundle order for a PC run in Simplified Chinese (base, pc, pc_zh_cn;
 runner/layers.py), as tests/test_pc_recognition.py does for the English PC stills with base and pc. The nodes are those of the
-first batch: the title, the global popups, the navigation and the mailbox. A page hits the nodes listed for it and no other
+first batch (the title, the global popups, the navigation and the mailbox) and the daily tasks' (the enkephalin window, the
+luxcavation, the pass missions). A page hits the nodes listed for it and no other
 of them. The English set (test_pc_recognition.py) and the emulator tests are not changed by it.
 
 Run in a child process, as test_pc_recognition.py: pytest holds MaaFramework in AgentServer mode.
@@ -20,11 +21,18 @@ SCREENS = ROOT / "tests" / "screens"
 LAYERS = ("base", "pc", "pc_zh_cn")
 
 # The first batch: each node of tools/pc_zh_table.yaml, the four templates the layer redraws, and the recognitions that read them.
-NODES = ("ClientOutdated", "Connecting", "DeviceRooted", "DownloadDialog", "Downloading", "GoToMirrorEntry", "HomeGameUp",
+FIRST_NODES = ("ClientOutdated", "Connecting", "DeviceRooted", "DownloadDialog", "Downloading", "GoToMirrorEntry", "HomeGameUp",
          "HomeProgressPanel", "HomeReached", "HomeWindowTab", "Loading", "MailClaimAll", "MailEmpty", "MailOpen", "Mailbox",
          "MaintenanceNotice", "ManagerLevelUp", "NavDrive", "NavMainTabs", "NavTitle", "Notices", "PopupButton",
          "PreviousSessionExpired", "RecoverTitle", "RecoverToWindow", "RetryPopup", "SettingsMenu", "UpdateDialog",
          "UserAgreement")
+# The daily tasks (#1015): the OCR nodes the table covers and the templates the layer redraws (EnkephalinWindow, LuxPanel,
+# LuxConsecLabel, LuxExpEnterButton as LuxExpEnter's template, LuxThreadEnterButton, PassDailyLit, PassWeeklyLit,
+# PassMissionsTab), read through their nodes.
+DAILY_NODES = ("AssemblePrompt", "AssembleTooMany", "ChargePrompt", "EnkephalinWindow", "LuxConsecLabel", "LuxExpEnter",
+               "LuxLost", "LuxPanel", "LuxResult", "LuxTeamSelect", "LuxThreadEnter", "LuxWon", "PassBanner", "PassDailyLit",
+               "PassExpRow", "PassMissionsTab", "PassWeeklyLit")
+NODES = FIRST_NODES + DAILY_NODES
 
 # What each still reads, from the stills themselves (looked at one by one, #1011's masked set). The tab bar of the main window
 # (HomeReached, NavMainTabs: the Window tab lit, the Drive tab) and the Window tab unlit (HomeWindowTab) are the redrawn
@@ -34,14 +42,23 @@ HITS = {
     "pc-zh-downloading-resources": ["Downloading"],  # the download screen's text is English on this client too
     "pc-zh-downloading-update": ["Downloading"],
     "pc-zh-drive": ["GoToMirrorEntry", "HomeGameUp", "HomeWindowTab", "NavDrive"],  # the Drive page: its card, the Window tab unlit
-    "pc-zh-enkephalin-boxes": ["GoToMirrorEntry", "NavMainTabs"],  # a window over the main page: the Drive tab shows
-    "pc-zh-enkephalin-lunacy": ["GoToMirrorEntry", "NavMainTabs"],
-    "pc-zh-enkephalin-modules": ["GoToMirrorEntry", "NavMainTabs"],
-    "pc-zh-gear-menu": ["GoToMirrorEntry", "HomeGameUp", "HomeReached", "MailOpen", "NavMainTabs", "SettingsMenu"],
+    # the Charge Enkephalin window over the main page (its title is the redrawn EnkephalinWindow; the Drive tab shows): the
+    # boxes and Lunacy tabs ask "Recharge N Enkephalin?", the modules tab "Assemble Enkephalin Modules?"
+    "pc-zh-battle-pass": ["PassMissionsTab"],  # the pass page's Pass Missions tab, not the one lit
+    "pc-zh-enkephalin-boxes": ["ChargePrompt", "EnkephalinWindow", "GoToMirrorEntry", "NavMainTabs"],
+    "pc-zh-enkephalin-lunacy": ["ChargePrompt", "EnkephalinWindow", "GoToMirrorEntry", "NavMainTabs"],
+    "pc-zh-enkephalin-modules": ["AssemblePrompt", "EnkephalinWindow", "GoToMirrorEntry", "NavMainTabs"],
+    "pc-zh-gear-menu": ["GoToMirrorEntry", "HomeGameUp", "HomeReached", "MailOpen", "NavMainTabs", "PassBanner", "SettingsMenu"],
+    # Luxcavation: the panel title, the Consecutive Battle label of the cards that have one, the Enter of the lit tab
+    "pc-zh-lux-exp": ["LuxConsecLabel", "LuxExpEnter", "LuxPanel"],
+    "pc-zh-lux-thread": ["LuxConsecLabel", "LuxPanel", "LuxThreadEnter"],
     "pc-zh-mail": ["MailClaimAll", "MailEmpty", "Mailbox"],  # the empty box, its Claim All dimmed (the hub tries MailEmpty first)
-    "pc-zh-main": ["GoToMirrorEntry", "HomeGameUp", "HomeReached", "MailOpen", "NavMainTabs"],
+    "pc-zh-main": ["GoToMirrorEntry", "HomeGameUp", "HomeReached", "MailOpen", "NavMainTabs", "PassBanner"],  # the pass banner reads SEASON 8
     "pc-zh-notices-event": ["Notices"],
     "pc-zh-notices-system": ["Notices"],
+    # the pass missions page: the lit tab of the side bar and the row "Clear EXP Luxcavation N time(s)" (the thread row is no hit)
+    "pc-zh-pass-missions-daily": ["PassDailyLit", "PassExpRow"],
+    "pc-zh-pass-missions-weekly": ["PassExpRow", "PassWeeklyLit"],
     "pc-zh-sinners-teams": ["GoToMirrorEntry", "HomeGameUp", "HomeWindowTab", "NavMainTabs"],
     "pc-zh-title": ["GoToMirrorEntry", "HomeGameUp", "NavTitle", "RecoverTitle"],
     "pc-zh-title-connecting": ["Connecting", "GoToMirrorEntry", "HomeGameUp", "NavTitle", "RecoverTitle"],

@@ -434,5 +434,75 @@
     },
     "RecoverToWindow": {
         "expected": "迷宫进度"
+    },
+    "AssemblePrompt": {
+        "expected": "要制作脑啡肽模块吗"
+    },
+    "AssembleTooMany": {
+        "expected": "无法制作脑啡肽模块；您的库存已满"
+    },
+    "ChargePrompt": {
+        "expected": "要补充.*?脑啡肽吗"
+    },
+    "LuxResult": {
+        "all_of": [
+            {
+                "recognition": "OCR",
+                "sub_name": "LuxClearRewards",
+                "roi": [
+                    680,
+                    510,
+                    155,
+                    34
+                ],
+                "expected": "通关奖励"
+            },
+            {
+                "recognition": "OCR",
+                "sub_name": "LuxModuleCost",
+                "roi": [
+                    905,
+                    510,
+                    138,
+                    34
+                ],
+                "expected": "模块消耗"
+            }
+        ]
+    },
+    "LuxWon": {
+        "expected": "^战斗胜利$"
+    },
+    "LuxLost": {
+        "expected": "^战斗失败$"
+    },
+    "LuxTeamSelect": {
+        "all_of": [
+            {
+                "recognition": "OCR",
+                "sub_name": "LuxTeamsHeader",
+                "roi": [
+                    80,
+                    272,
+                    100,
+                    28
+                ],
+                "expected": "^编队$"
+            },
+            {
+                "recognition": "OCR",
+                "sub_name": "LuxToBattle",
+                "roi": [
+                    1075,
+                    570,
+                    140,
+                    38
+                ],
+                "expected": "开始战斗"
+            }
+        ]
+    },
+    "PassExpRow": {
+        "expected": "清剿经验采光.*?次"
     }
 }
