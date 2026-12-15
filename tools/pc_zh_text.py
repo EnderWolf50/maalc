@@ -38,6 +38,8 @@ PC = REPO / "assets/resource/pc/pipeline"
 LAYER_FILE = REPO / "assets/resource/pc_zh_cn/pipeline/zh_cn.json"
 TABLE = REPO / "tools/pc_zh_table.yaml"
 GAME_TEXT = REPO / "agent/game_text.json"
+AGENT_TABLE = REPO / "tools/pc_zh_agent.yaml"
+FOLD = REPO / "agent/cjk_fold.json"
 SAMPLE = REPO / "tests/data/client_text.json"
 
 KEY = re.compile(r"<<([^<>]+)>>")
@@ -227,6 +229,73 @@ def english_problems(table, nodes, english):
     return problems
 
 
+# --- the glyph fold (#1014) --------------------------------------------------------------------------------------------
+
+def _opencc_dictionary(name):
+    """{character: its first replacement} of one of OpenCC's one-character dictionaries (`from<TAB>to [to ...]`)."""
+    import opencc
+
+    path = Path(opencc.__file__).parent / "dictionary" / f"{name}.txt"
+    out = {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        head, _, tails = line.partition("\t")
+        if len(head) == 1 and tails and len(tails.split()[0]) == 1:
+            out[head] = tails.split()[0]
+    return out
+
+
+def simplify_map():
+    """Each Traditional character (Taiwan's and Hong Kong's variant glyphs too) -> its Simplified one, from OpenCC's dictionaries
+    TSCharacters, TWVariantsRev and HKVariantsRev; the characters that stay themselves are left out."""
+    to_simplified = _opencc_dictionary("TSCharacters")
+    standard = {**_opencc_dictionary("HKVariantsRev"), **_opencc_dictionary("TWVariantsRev")}
+    out = {}
+    for char in sorted(set(to_simplified) | set(standard)):
+        folded = to_simplified.get(standard.get(char, char), standard.get(char, char))
+        if folded != char:
+            out[char] = folded
+    return out
+
+
+def load_agent_table():
+    return yaml.safe_load(AGENT_TABLE.read_text(encoding="utf-8"))
+
+
+def misread_map(agent_table):
+    """read character -> the character the text has, from the Agent table's `misreads`."""
+    return {read: entry["is"] for read, entry in agent_table["misreads"].items()}
+
+
+def misread_problems(agent_table):
+    """Where a `misreads` entry does not say what it claims: `as` is `word` with the one character `read` where `is` is, and the
+    two folds do not meet (a misread is folded after the script, so it may not be a Traditional character, and its target may not
+    be one that is folded again)."""
+    problems = []
+    simplify = simplify_map()
+    reads = agent_table["misreads"]
+    for read, entry in reads.items():
+        word, seen = entry["word"], entry["as"]
+        differs = [(a, b) for a, b in zip(word, seen) if a != b]
+        if len(word) != len(seen) or differs != [(entry["is"], read)]:
+            problems.append(f"{read}: {seen!r} is not {word!r} with {read} for {entry['is']}")
+        if read in simplify:
+            problems.append(f"{read}: a Traditional character is folded in its script, not as a misread")
+        if entry["is"] in reads or entry["is"] in simplify:
+            problems.append(f"{read}: its target {entry['is']} is folded again")
+    return problems
+
+
+def fold_text(simplify, misreads):
+    note = ("What ocrtext folds a CJK character to before a comparison (#1014). simplify: a Traditional character (Taiwan's and Hong "
+            "Kong's variants too) to its Simplified one, written from OpenCC's TSCharacters, TWVariantsRev and HKVariantsRev "
+            "dictionaries (OpenCC, Apache License 2.0; see NOTICE.md); the Agent reads this file and not OpenCC. misreads: a "
+            "character the OCR read for another on the PC's Simplified Chinese screens, to the one the screen has (tools/pc_zh_agent.yaml "
+            "keeps the evidence). Written by tools/pc_zh_text.py.")
+    def rows(table):
+        return ",\n".join(f"    {json.dumps(k, ensure_ascii=False)}: {json.dumps(v, ensure_ascii=False)}" for k, v in sorted(table.items()))
+    return ("{\n" + f'  "note": {json.dumps(note)},\n  "simplify": {{\n{rows(simplify)}\n  }},\n  "misreads": {{\n{rows(misreads)}\n  }}\n' + "}\n")
+
+
 # --- the files -------------------------------------------------------------------------------------------------------
 
 def load_game_text():
@@ -306,6 +375,10 @@ def main():
     SAMPLE.parent.mkdir(parents=True, exist_ok=True)
     SAMPLE.write_text(sample_text(en, client), encoding="utf-8")
     LAYER_FILE.write_text(layer_text(made, args.release), encoding="utf-8")
+    problems = misread_problems(load_agent_table())
+    if problems:
+        raise SystemExit("tools/pc_zh_agent.yaml:\n" + "\n".join(problems))
+    FOLD.write_text(fold_text(simplify_map(), misread_map(load_agent_table())), encoding="utf-8")
     print(f"release {args.release}, client {client}: {len(keys)} keys, {len(made)} nodes in the layer")
 
 

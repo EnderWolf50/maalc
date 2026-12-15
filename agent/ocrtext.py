@@ -3,16 +3,37 @@
 OCR reads full-width forms, odd case, accents and stray or missing spaces; compare normalised text on both sides.
 """
 
+import json
 import re
 import unicodedata
+from pathlib import Path
 
 LOOKALIKE = str.maketrans("OoDQIl|SsBZz", "000011155822")
 FRACTION = re.compile(r"(\d+)\s*/\s*(\d+)")  # "n / m": a count, a cap or a before and after
 
 
+def _fold_table():
+    """What each CJK character folds to (cjk_fold.json, written by tools/pc_zh_text.py): a Traditional one to its Simplified one,
+    then the OCR's measured misreads to the character the screen has. A character folds once, to where both steps send it."""
+    fold = json.loads(Path(__file__).with_name("cjk_fold.json").read_text(encoding="utf-8"))
+    misreads = fold["misreads"]
+    table = {ord(k): misreads.get(v, v) for k, v in fold["simplify"].items()}
+    table.update({ord(k): v for k, v in misreads.items() if ord(k) not in table})
+    return table
+
+
+FOLD = _fold_table()
+
+
+def fold(s):
+    """CJK text as Simplified, the OCR's measured misreads as what the screen has: LLC's text on the PC is Simplified, and a read
+    may come out Traditional or with a character the OCR got wrong. Nothing else changes."""
+    return s.translate(FOLD)
+
+
 def normalize(s):
-    """NFKC, case folded, accents dropped (Ryōshū -> ryoshu), runs of spaces as one."""
-    s = unicodedata.normalize("NFKD", unicodedata.normalize("NFKC", s or "").casefold())
+    """NFKC, case folded, CJK folded to Simplified (fold), accents dropped (Ryōshū -> ryoshu), runs of spaces as one."""
+    s = unicodedata.normalize("NFKD", fold(unicodedata.normalize("NFKC", s or "").casefold()))
     return " ".join("".join(c for c in s if not unicodedata.combining(c)).split())
 
 

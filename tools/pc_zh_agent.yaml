@@ -1,0 +1,17 @@
+# What the Agent reads of the PC Simplified Chinese client (#1014, ADR 0018), kept by hand. tools/pc_zh_text.py reads it with
+# tools/pc_zh_table.yaml and writes agent/game_text.json (the keys below, with the table's) and agent/cjk_fold.json.
+# tests/test_pc_zh_agent.py holds the files to it.
+#
+# misreads: a character the OCR read where the screen shows another, on the PC stills (tests/screens/pc-zh-*.png), each from a
+#           read of a game text: `is` the character the text has, `word` the text, `as` what the OCR read of it, `still` the
+#           page it read that on. The Agent compares text with `is` for either (ocrtext folds them), after the folding of
+#           Traditional characters to Simplified ones that OpenCC's tables give. A character the OCR read wrong once is not
+#           enough to fold two real characters: add one only with its still.
+# keys:     the Agent's fixed strings.
+
+misreads:
+  天: {is: 关, word: 关闭, as: 天闭, still: pc-zh-settings-general}
+  是: {is: 量, word: 音量, as: 音是, still: pc-zh-settings-general}
+  执: {is: 掷, word: 投掷硬币, as: 投执硬币, still: pc-zh-settings-general}
+  户: {is: 启, word: 开启, as: 开户, still: pc-zh-settings-general}
+  后: {is: 启, word: 开启, as: 开后, still: pc-zh-settings-general}
