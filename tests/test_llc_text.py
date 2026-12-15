@@ -25,7 +25,7 @@ def test_every_gift_and_grace_has_a_chinese_name_and_the_graces_their_effects_in
     graces = DATA["graces"]["graces"]
     assert len(graces) == 10
     for g in graces:
-        assert g["zh"] and set(g["effects"]) == {"en", "zh"}, g["en"]
+        assert g["zh"] and g["cn"] and set(g["effects"]) == {"en", "zh", "cn"}, g["en"]
         for lang, levels in g["effects"].items():
             assert set(levels) == {"base", "plus", "plus2"}, (g["en"], lang)
             for level, lines in levels.items():
@@ -38,6 +38,19 @@ def test_every_gift_and_grace_has_a_chinese_name_and_the_graces_their_effects_in
         for level in en:
             assert len(en[level]) == len(zh[level]), (g["en"], level)
             assert [any(r["up"] for r in runs) for runs in en[level]] == [any(r["up"] for r in runs) for runs in zh[level]], (g["en"], level)
+
+
+def test_a_grace_and_a_theme_pack_carry_llc_s_simplified_original_beside_the_traditional_name():
+    # #1017: the Agent compares the PC client's screen with the Simplified text, the settings window shows the Traditional one (#899)
+    import llc_text
+    for g in DATA["graces"]["graces"]:
+        assert llc_text.to_traditional(g["cn"]) == g["zh"], g["en"]  # the Traditional name is the original converted, as before
+        cn, zh = g["effects"]["cn"], g["effects"]["zh"]
+        for level in zh:
+            assert [[(llc_text.to_traditional(r["text"]), r["up"]) for r in runs] for runs in cn[level]] == [
+                [(r["text"], r["up"]) for r in runs] for runs in zh[level]], (g["en"], level)
+    for i, row in DATA["theme_pack_names"]["packs"].items():
+        assert llc_text.to_traditional(row["cn"]) == row["zh"], i
 
 
 def english(name, level):
@@ -306,6 +319,8 @@ def test_a_status_word_reads_the_same_in_a_gift_s_effect_and_in_a_grace(tmp_path
     static = {"list": [{"buffs": [{"baseId": 1, "localizeId": "title_1", "level": 1,
                                    "effects": [{"type": "Give", "referenceData": {"buffKeyword": "Paralysis", "stack": 2, "turn": 0}}]}]}]}
     assert llc_text.grace_texts(z, static) == ({1: "信息之星"}, {1: {"base": [[{"text": "獲得2層麻痺", "up": False}]]}})
+    # #1017: the same grace as LLC wrote it, for the PC client's Simplified screen
+    assert llc_text.grace_texts(z, static, simplified=True) == ({1: "信息之星"}, {1: {"base": [[{"text": "获得2层麻痹", "up": False}]]}})
 
 
 def enhanced_gift_data(tmp_path, en_rows, zh_rows):
@@ -468,7 +483,7 @@ def test_every_theme_pack_has_a_chinese_name_or_is_listed_as_one_llc_lacks():
         i = table["pack_ids"][name]
         row = names["packs"].get(str(i))
         assert (row is None) == (i in missing), f"{name} ({i}): named and listed as missing, or neither"
-        assert row is None or row == {"en": name, "zh": row["zh"]} and row["zh"], f"{name} ({i}): {row}"
+        assert row is None or row == {"en": name, "zh": row["zh"], "cn": row["cn"]} and row["zh"] and row["cn"], f"{name} ({i}): {row}"
     assert sorted(names["packs"], key=int) == sorted(str(i) for i in table["pack_ids"].values() if i not in missing)
 
 
@@ -477,7 +492,9 @@ def test_a_theme_pack_s_chinese_name_is_llc_s_name_of_its_id_and_a_pack_llc_lack
     packs, missing = llc_text.pack_rows({1001: "被遗忘者们", 1015: "定义为恶", 1500: ""},
                                         {"The Forgotten": 1001, "The Evil Defining": 1015, "New Pack": 1500, "Newer": 1501})
     # a pack's name keeps LLC's words in Taiwan's glyphs (#899): 為, not s2t's 爲
-    assert packs == {"1001": {"en": "The Forgotten", "zh": "被遺忘者們"}, "1015": {"en": "The Evil Defining", "zh": "定義為惡"}}
+    # and the original beside it, as LLC wrote it (#1017)
+    assert packs == {"1001": {"en": "The Forgotten", "zh": "被遺忘者們", "cn": "被遗忘者们"},
+                     "1015": {"en": "The Evil Defining", "zh": "定義為惡", "cn": "定义为恶"}}
     assert missing == [1500, 1501]
 
 
