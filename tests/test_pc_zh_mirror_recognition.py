@@ -3,18 +3,23 @@
 Each still runs through the runner's bundle order for a PC run in Simplified Chinese (base, pc, pc_zh_cn; runner/layers.py), as
 tests/test_pc_zh_recognition.py does for the first batch. A page hits the nodes listed for it and no other of the mirror's.
 
-The entry page is a real still (tests/screens/pc-zh-mirror-entry.png). Nothing inside a run has one yet, so each of the other
+The entry page is a real still (tests/screens/pc-zh-mirror-entry.png), and so is the Luxcavation formation page (REAL_HITS).
+Nothing inside a run has one yet, so each of the other
 pages is a synthetic still in tests/screens/pc-zh-synthetic/: the English still of the same page, the text the mirror's nodes
 read drawn again in the Simplified text of the Localize Limbus Company release (the way of #847). Each is listed in that
 folder's README.md, to be replaced by a real still at #953. A synthetic page hits what its English page hits; the English page
 on the same layers hits none of the text the layer changed.
 
-Run in a child process, as test_pc_zh_recognition.py: pytest holds MaaFramework in AgentServer mode.
+Run in child processes, as test_pc_zh_recognition.py: pytest holds MaaFramework in AgentServer mode. About 100 stills read by
+45 nodes took 290 s in one child, close to the 300 s a test may take (it timed out on CI), so CHUNKS children each read a
+share of the stills at the same time (110 s in all, measured locally; each child holds about 1 GB). Raising the limit with
+tests/conftest.py's run_child would keep one slow child; sharing the work keeps the test far from the limit on a slow runner.
 """
 
 import json
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -36,7 +41,10 @@ NODES = ("AdversityPage", "BattleMenu", "BattlePause", "BattleStart", "BattleTur
          "WipeDialog")
 
 # The real entry page: a paused run at floor 1 (西西弗之镜 第1层) with the Parallel Superposition Mode ON.
-REAL_HITS = {"pc-zh-mirror-entry": ["MirrorEntryPaused", "ParallelModeOn"]}
+REAL_HITS = {"pc-zh-mirror-entry": ["MirrorEntryPaused", "ParallelModeOn"],
+             # The Luxcavation formation page (#1015), a page of the daily tasks that hits the mirror's team nodes: the English
+             # LuxTeamSelect.png hits TeamSelect and Formation too (its Clear Selection button is the formation page's).
+             "pc-zh-lux-team-select": ["Formation", "TeamSelect"]}
 
 # The synthetic pages, each with the nodes its English page hits (the map icon, MirrorMap, has no text and stays).
 SYNTHETIC_HITS = {
@@ -106,24 +114,32 @@ TEXT_TEMPLATES = ("Battle/BattleMenuResume", "Battle/BattleTurn", "Battle/Battle
                   "Battle/EgoCardDetails", "Battle/EgoCardResistances", "Map/MapNodePanel")
 
 
-def read_all():
+CHUNKS = 3  # children at the same time; each reads every CHUNKS-th still: about a third of the 290 s one child took
+
+
+def read_all(chunk=0, chunks=1):
     sys.path.insert(0, str(ROOT))
     sys.path.insert(0, str(Path(__file__).parent))
     from test_pc_zh_recognition import recognize
 
     paths = (sorted(SCREENS.glob("pc-zh-*.png")) + [SYNTHETIC / f"{p}.synthetic.png" for p in SYNTHETIC_HITS]
              + [SCREENS / f"{p}.png" for p in ENGLISH_ON_ZH_LAYERS])
-    return recognize(paths, NODES)
+    return recognize(paths[chunk::chunks], NODES)
 
 
 @pytest.fixture(scope="module")
 def reads():
-    done = subprocess.run([sys.executable, __file__], cwd=ROOT, capture_output=True, text=True, timeout=600)
-    assert done.returncode == 0, done.stderr[-2000:]
-    return json.loads(done.stdout.strip().splitlines()[-1])
+    def child(chunk):
+        done = subprocess.run([sys.executable, __file__, str(chunk), str(CHUNKS)], cwd=ROOT, capture_output=True, text=True,
+                              timeout=280)
+        assert done.returncode == 0, done.stderr[-2000:]
+        return json.loads(done.stdout.strip().splitlines()[-1])
+
+    with ThreadPoolExecutor(CHUNKS) as pool:
+        return {page: hits for part in pool.map(child, range(CHUNKS)) for page, hits in part.items()}
 
 
-def test_the_real_entry_page_reads_a_paused_run_with_the_mode_on(reads):
+def test_the_real_pages_read_the_mirror_nodes_their_stills_show(reads):
     assert {p: reads[p] for p in REAL_HITS} == REAL_HITS
 
 
@@ -137,9 +153,9 @@ def test_the_english_page_does_not_read_on_the_chinese_layers(reads, page):
     assert reads[page] == ENGLISH_ON_ZH_LAYERS[page]
 
 
-def test_the_other_zh_pages_of_the_first_batch_hit_no_mirror_node(reads):
+def test_the_other_zh_pages_hit_no_mirror_node(reads):
     others = sorted(p.stem for p in SCREENS.glob("pc-zh-*.png") if p.stem not in REAL_HITS)
-    assert len(others) >= 26  # the 27 stills of #1011 less the entry page, which is read above
+    assert len(others) >= 28  # the 30 stills less the two read above
     assert {p: reads[p] for p in others if reads[p]} == {}
 
 
@@ -163,4 +179,4 @@ def test_the_synthetic_stills_are_the_listed_ones_and_each_is_named_for_replacem
 
 
 if __name__ == "__main__":
-    print(json.dumps(read_all()))
+    print(json.dumps(read_all(*map(int, sys.argv[1:]))))
