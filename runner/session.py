@@ -14,8 +14,8 @@ A reason comes with its code (#881): the one the bot logged after its stop line,
 
 On the PC client (device kind pc, #940) the device is the game's window (runner/pc.py) and the controller the PC
 window controller: the window found, its client area set to the start's pc_size and put back when the run ends, however
-it ends. A problem the controller holds (the window gone, minimized, not 16:9, an input it did not take, the user on the
-mouse or keyboard 10 min on end) stops the run as the bot's exit does: the task it ran fails with that reason and code,
+it ends. A problem the controller holds (the window gone, minimized, not 16:9, an input it did not take, the user moving the
+mouse 10 min on end) stops the run as the bot's exit does: the task it ran fails with that reason and code,
 the rest are cancelled with them. A stop ends the controller's wait for the user (#994), and the run's end logs its
 summary of those waits. The run's end, however it ends, releases a touch the bot left down (release_held: MaaFramework's
 post_stop releases only the touches of its own clicks and swipes) before it puts the window back.
@@ -280,7 +280,7 @@ class Session:
                     self.close_agent()
                     self.release_held()
                     self.restore_window()
-                    if self.pc_ctl is not None:  # the user's mouse and keyboard over the run (#994)
+                    if self.pc_ctl is not None:  # the user's mouse over the run (#994, #1018)
                         self.say(self.pc_ctl.summary())
             self.out.settle()
             self.say(f"end {result}")
