@@ -189,10 +189,10 @@ def test_the_zh_layer_is_what_the_table_and_the_game_text_make():
 def test_the_layer_has_an_override_for_each_node_on_the_table_that_changes_language():
     table = pz.load_table()
     layer = pz.load_layer()
-    translated = {n for n, entries in table["nodes"].items() if any(isinstance(v, str) for v in entries.values())}
+    translated = {n for n, entries in table["nodes"].items() if any(pz.template_of(v) for v in entries.values())}
     assert sorted(translated - set(layer)) == [] and sorted(set(layer) - translated) == []
     # a node whose every expected is language-free has none: the English one is right on the Chinese screen
-    assert [n for n, entries in table["nodes"].items() if all(isinstance(v, dict) for v in entries.values()) and n in layer] == []
+    assert [n for n, entries in table["nodes"].items() if not any(pz.template_of(v) for v in entries.values()) and n in layer] == []
 
 
 def test_the_game_text_file_carries_the_release_and_both_languages_of_every_key_the_table_names():

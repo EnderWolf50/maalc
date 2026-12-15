@@ -13,6 +13,10 @@ client's `EN_<stem>.json` and LLC's `LLC_zh-CN/<stem>.json`. Template syntax, in
     <<Stem:id#1>>      its second line (`#n`: line n)
     <<Stem:id!Other>>  what the key's text adds to Other's text (English tells `Retry` from `Retry Stage` by a look-ahead)
 
+A slot's entry is a template, `{independent: why}`, or `{template: ..., screen: ...}`: the template, and the text the screen shows
+in English as keys and letters (`<<Stem:id>> ON`: the label's key plus the value the key does not hold), which the base expected
+is checked against in place of the keys one by one.
+
 Everything else in a template is a regex as written. `confusions` maps a character to the characters the PC's OCR reads
 for it on the stills (each from a #1011 read; a character with an entry becomes a class: `[关天]`).
 
@@ -102,6 +106,16 @@ def render(template, texts, confusions=None):
     return KEY.sub(fill, template)
 
 
+def render_plain(screen, texts):
+    """A screen text with each `<<key>>` replaced by the key's text (its line, trailing space dropped), not as a regex."""
+    def fill(match):
+        key, number, tail_of = parse_key(match[1])
+        if tail_of:
+            raise ValueError(f"{match[0]}: a screen text names whole keys, not a tail")
+        return _line(texts[key], number)
+    return KEY.sub(fill, screen)
+
+
 # --- the pipeline ----------------------------------------------------------------------------------------------------
 
 def load_pipeline(folder):
@@ -164,12 +178,20 @@ def load_table():
     return yaml.safe_load(TABLE.read_text(encoding="utf-8"))
 
 
+def template_of(entry):
+    """The template of a table entry: the string itself, or the `template` of a `{template, screen}` entry; none for `{independent}`."""
+    if isinstance(entry, dict):
+        entry = entry.get("template")
+    return entry if isinstance(entry, str) else None
+
+
 def table_keys(table):
-    """Every game text key the table's templates name (a tail's too), sorted."""
+    """Every game text key the table's templates and screen texts name (a tail's too), sorted."""
     keys = set()
     for entries in table["nodes"].values():
         for entry in entries.values():
-            for match in KEY.finditer(entry if isinstance(entry, str) else ""):
+            parts = [template_of(entry) or "", entry.get("screen", "") if isinstance(entry, dict) else ""]
+            for match in KEY.finditer(" ".join(parts)):
                 key, _, tail_of = parse_key(match[1])
                 keys |= {key, tail_of} - {None}
     return sorted(keys)
@@ -198,33 +220,49 @@ def layer(table, nodes, texts, confusions=None):
         for path, entry in entries.items():
             if path not in have:
                 raise ValueError(f"{node}: no expected at {path}")
-            if isinstance(entry, str):
-                _holder(spec, path)["expected"] = render(entry, texts, confusions)
+            if template_of(entry):
+                _holder(spec, path)["expected"] = render(template_of(entry), texts, confusions)
                 fields.add("expected" if path == "." else path.split(".")[0])
         if fields:
             out[node] = {field: spec[field] for field in spec if field in fields}
     return out
 
 
+def _reads(pattern, text):
+    """Whether `pattern` finds `text`, or `text` in capitals: the game draws some labels (THEME PACK, VICTORY) in capitals from a
+    mixed-case string, and the base expected is written for the screen."""
+    return bool(re.search(pattern, text) or re.search(pattern, text.upper()))
+
+
 def english_problems(table, nodes, english):
     """Where a key's English text does not read as the base node's expected: the base's regex must find the text (its `{0}`
-    a number). A key that names a tail (`!`) stands for what the regex must not read: neither the base nor the template may match it."""
+    a number). A key that names a tail (`!`) stands for what the regex must not read: neither the base nor the template may match it.
+    An entry with a `screen` text is checked against that text, the keys filled in, as a whole."""
     problems = []
+    plain = {k: re.sub(r"\{\d\}", "1", v) for k, v in english.items()}
     for node, entries in table["nodes"].items():
         have = dict(slots(nodes[node]))
         for path, entry in entries.items():
-            if not isinstance(entry, str):
+            template = template_of(entry)
+            if not template:
                 continue
-            as_english = render(entry, {k: re.sub(r"\{\d\}", "1", v) for k, v in english.items()})
-            for match in KEY.finditer(entry):
+            as_english = render(template, plain)
+            if isinstance(entry, dict) and "screen" in entry:
+                text = render_plain(entry["screen"], plain)
+                if not _reads(have[path], text):
+                    problems.append(f"{node} {path}: base expected {have[path]!r} does not match the screen text {text!r}")
+                elif not _reads(as_english, text):
+                    problems.append(f"{node} {path}: the template read in English, {as_english!r}, does not match the screen text {text!r}")
+                continue
+            for match in KEY.finditer(template):
                 key, number, tail_of = parse_key(match[1])
                 text = re.sub(r"\{\d\}", "1", _line(english[key], number))
                 if tail_of:  # a text the regex must not read: neither the base nor the template in English may
-                    if re.search(have[path], text) or re.search(as_english, text):
+                    if _reads(have[path], text) or _reads(as_english, text):
                         problems.append(f"{node} {path}: {key}, {text!r}, is a text the expected must not read, and one of them does")
-                elif not re.search(have[path], text):
+                elif not _reads(have[path], text):
                     problems.append(f"{node} {path}: base expected {have[path]!r} does not match the client's text of {key}, {text!r}")
-                elif not re.search(as_english, text):
+                elif not _reads(as_english, text):
                     problems.append(f"{node} {path}: the template read in English, {as_english!r}, does not match {key}, {text!r}")
     return problems
 

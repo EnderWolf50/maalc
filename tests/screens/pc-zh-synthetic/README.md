@@ -1,0 +1,68 @@
+# PC 簡中的合成截圖（#1016）
+
+鏡牢進局後的畫面，PC 簡中還沒有實機截圖（#1011 只拍到入口頁和說明頁）。這個資料夾的每一張都是合成圖：取同一頁的英文截圖（模擬器，1280×720），
+把鏡牢節點讀的字，換成 Localize Limbus Company（LLC）簡中字串，用微軟雅黑粗體重畫（#847 的做法）。字型、字距、位置和實機不同，頁面上其他的字仍是英文；
+它只證明節點與模板的接線：該命中的頁命中，英文頁不命中。`tests/test_pc_zh_mirror_recognition.py` 用它們。
+
+**每一張都等 #953 換掉。** #953 的實機局收到真的簡中截圖後，逐張換成實機圖（遮掉身分，`docs/agents/evidence-style.md`），再重裁下表末的帶字模板，
+然後刪掉這個資料夾裡對應的合成圖。
+
+| 檔案 | 取自（`tests/screens/`） | 代表的畫面 | 重畫的字 |
+| --- | --- | --- | --- |
+| `entry-new-run.synthetic.png` | `EntryNewRun.png` | 入口頁，沒有進行中的局（探索狀態「進入前」，疊加模式 OFF） | MirrorEntryNewRun、ParallelModeOff |
+| `entry-paused.synthetic.png` | `EntryPaused.png` | 入口頁，有暫停的局（第 N 層），疊加模式 OFF | MirrorEntryPaused、ParallelModeOff |
+| `entry-unclaimed.synthetic.png` | `EntryNewRun.png` | 入口頁，結算獎勵還沒領（探索狀態「探索完成」） | MirrorEntryUnclaimed、ParallelModeOff |
+| `enter-dialog.synthetic.png` | `EnterDialog.png` | 入口頁上的「是否進入」確認窗 | MirrorEnterDialog、MirrorEntryNewRun、ParallelModeOff |
+| `resume-dialog.synthetic.png` | `ResumeDialog.png` | 入口頁上的「Dungeon Progress」窗（繼續 / 終止探索 / 取消） | ResumeDialog、MirrorEntryPaused、ParallelModeOff |
+| `exploration-reward.synthetic.png` | `ExplorationReward.png` | 探索結束獎勵窗，背後是探索完成的結算畫面 | ExplorationReward、ExplorationComplete |
+| `rewards-acquired.synthetic.png` | `RewardsAcquired.png` | 領獎後的「獲得獎勵」窗 | ClaimPopup、ExplorationComplete |
+| `pass-level-up.synthetic.png` | `PassLevelUp.png` | 領獎後的「通行證等級提升」窗 | ClaimPopup、ExplorationComplete |
+| `level-warning.synthetic.png` | `LevelWarning.png` | 隊伍平均等級低於推薦等級的警告窗，背後是隊伍頁 | LevelWarning、TeamSelect |
+| `team-select.synthetic.png` | `TeamSelect.png` | 隊伍頁（「編隊」標題） | TeamSelect |
+| `starlight-page.synthetic.png` | `StarlightPage.png` | 星之恩惠頁（右上「可用」星芒數） | StarlightPage |
+| `starlight-confirm.synthetic.png` | `StarlightConfirm.png` | 星之恩惠頁的確認窗 | StarlightConfirm、StarlightPage |
+| `starting-gift.synthetic.png` | `StartingGift.png` | 起始飾品頁（標題與「飾品觀測」開關） | StartingGift |
+| `gift-get.synthetic.png` | `GiftGet.png` | 飾品獲得窗 | GiftGet |
+| `gift-search.synthetic.png` | `GiftSearch.png` | 飾品觀測頁（標題、拒絕飾品鈕） | GiftSearch、GiftChoice |
+| `gift-search-forgo.synthetic.png` | `GiftSearchForgo.png` | 飾品觀測頁上的「要放棄飾品觀測嗎」確認窗 | GiftSearchForgo、GiftSearch、GiftChoice |
+| `theme-pack.synthetic.png` | `ThemePack.png` | 主題包頁（「選擇 N 層主題卡包」標題） | ThemePack |
+| `adversity.synthetic.png` | `AdversityPage.synthetic.png` | 制約頁（「設置制約」標題）；底圖是 #847 的英文合成圖 | AdversityPage |
+| `reward-card.synthetic.png` | `RewardCard.png` | 遭遇戰獎勵卡頁 | RewardCard |
+| `reward-card-forgo.synthetic.png` | `RewardCardForgo.png` | 獎勵卡頁上的「不選擇獎勵繼續嗎」確認窗 | RewardCardForgo、RewardCard |
+| `gift-choice.synthetic.png` | `GiftChoice.png` | 戰後選飾品頁（拒絕飾品鈕） | GiftChoice |
+| `gift-refuse-dialog.synthetic.png` | `GiftRefuseDialog.png` | 選飾品頁上的「仍有可選次數」確認窗 | GiftRefuseDialog、GiftChoice |
+| `shop.synthetic.png` | `Shop.png` | 商店（離開鈕） | Shop |
+| `shop-fusion.synthetic.png` | `ShopFuseAvailable.png` | 商店的合成頁（「可合成」區塊） | Shop、ShopFusionAvailable |
+| `shop-select-sinner.synthetic.png` | `ShopIdSkillSearchSelect.png` | 商店的「選擇要替換技能的罪人」畫面 | Shop |
+| `progress-panel.synthetic.png` | `ProgressPanel.png` | 探索進度面板（繼續鈕） | ProgressPanel |
+| `event-story.synthetic.png` | `EventStory.png` | 事件頁的紅色按鈕（SKIP 位置） | Event |
+| `event-result.synthetic.png` | `EventResult.png` | 事件結果頁的紅色按鈕（繼續） | Event |
+| `event-check.synthetic.png` | `EventCheck.png` | 事件判定頁（按鈕未亮） | Event |
+| `event-choices.synthetic.png` | `EventChoices.png` | 事件選項頁（按鈕未亮） | Event |
+| `event-progress-panel.synthetic.png` | `EventProgressPanel.png` | 事件頁上的探索進度面板 | Event、ProgressPanel |
+| `lux-event-commence.synthetic.png` | `LuxEventCommence.png` | 事件頁的紅色按鈕（進行判定） | Event |
+| `wipe-dialog.synthetic.png` | `WipeDialog.png` | 全滅確認窗 | WipeDialog |
+| `victory.synthetic.png` | `Victory.png` | 戰鬥勝利大字 | Victory |
+| `formation.synthetic.png` | `Formation.png` | 編隊頁（重置選擇鈕） | Formation |
+| `run-victory.synthetic.png` | `RunVictory.png` | 通過第 5 層後的通關畫面 | RunVictory |
+| `defeat-screen.synthetic.png` | `DefeatScreen.png` | 放棄後的失敗畫面 | DefeatScreen |
+| `exploration-complete.synthetic.png` | `ExplorationComplete.png` | 探索完成的結算畫面 | ExplorationComplete |
+| `battle-menu.synthetic.png` | `BattleMenu.png` | 戰鬥暫停選單（繼續遊戲）與勝率鈕；兩個帶字模板（BattleMenuResume、BattleTurn）的來源 | (帶字模板) |
+| `lux-battle-menu.synthetic.png` | `LuxBattleMenu.png` | 光鑿戰鬥的暫停選單 | (帶字模板) |
+| `battle-turn.synthetic.png` | `BattleTurn.png` | 等待輸入的回合（勝率鈕）；BattleTurn 模板的來源 | (帶字模板) |
+| `battle-turn-lit.synthetic.png` | `BattleTurnLit.png` | 勝率鈕按下、START 牌亮起；BattleTurnPressed 模板的來源（START 牌沒有重畫，見下） | (帶字模板) |
+| `ego-card.synthetic.png` | `BattleEgoCard.png` | E.G.O 卡（詳情、抗性信息）；EgoCardDetails、EgoCardResistances 模板的來源 | (帶字模板) |
+| `map-node-panel.synthetic.png` | `MapNodePanel.png` | 地圖節點面板（進入鈕）；MapNodePanel 模板的來源 | (帶字模板) |
+| `parallel-prompt.synthetic.png` | `ParallelModePrompt.png` | 第 5 層後的平行疊加模式提示窗 | ParallelModePrompt |
+| `parallel-extreme.synthetic.png` | `ParallelModeExtreme.png` | 第 10 層後的極限模式提示窗 | ExtremeModePrompt |
+| `hidden-battle.synthetic.png` | `HiddenBattleOverMap.synthetic.png` | 次元反轉區域確認窗（脫離 / 進入戰鬥） | HiddenBattle |
+| `pause-exploration.synthetic.png` | `PauseExploration.png` | 暫停探索的「保存進度並回到主菜單」確認窗 | RecoverPauseConfirm |
+
+## 帶字模板
+
+`assets/resource/pc_zh_cn/image/` 的六張模板是從上面幾張合成圖，照英文模板在英文截圖上的位置與大小裁的：
+`Battle/BattleMenuResume`（battle-menu）、`Battle/BattleTurn`（battle-turn）、`Battle/BattleTurnPressed`（battle-turn-lit）、
+`Battle/EgoCardDetails`、`Battle/EgoCardResistances`（ego-card）、`Map/MapNodePanel`（map-node-panel）。
+它們是合成字，等 #953 用實機簡中截圖重裁；在那之前只有合成圖命中它們。
+`Battle/BattleStart`（START 牌）沒有簡中版：簡中客戶端上那塊貼圖是否翻譯沒有任何證據，英文模板照舊，#953 看到實機圖再決定。
+

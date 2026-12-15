@@ -435,6 +435,526 @@
     "RecoverToWindow": {
         "expected": "迷宫进度"
     },
+    "MirrorEntryNewRun": {
+        "expected": "进入前|探索前"
+    },
+    "MirrorEntryPaused": {
+        "expected": "西西弗之镜\\s*第.*?层",
+        "custom_action_param": {
+            "target": [
+                1030,
+                470,
+                160,
+                50
+            ],
+            "next": [
+                {
+                    "roi": [
+                        80,
+                        272,
+                        100,
+                        28
+                    ],
+                    "expected": "^编队$"
+                },
+                {
+                    "roi": [
+                        520,
+                        380,
+                        240,
+                        40
+                    ],
+                    "expected": "^继续$"
+                }
+            ],
+            "timeout": 8
+        }
+    },
+    "MirrorEntryUnclaimed": {
+        "expected": "探索完成",
+        "custom_action_param": {
+            "target": [
+                1030,
+                470,
+                160,
+                50
+            ],
+            "next": {
+                "roi": [
+                    500,
+                    100,
+                    280,
+                    45
+                ],
+                "expected": "探索结束奖励"
+            }
+        }
+    },
+    "ParallelModeOn": {
+        "expected": "平行叠加模式.*[:：]\\s*[Oo0]N\\b"
+    },
+    "ParallelModeOff": {
+        "expected": "平行叠加模式.*[:：]\\s*[O0]FF"
+    },
+    "MirrorEnterDialog": {
+        "expected": "是否进入.*?",
+        "custom_action_param": {
+            "target": [
+                650,
+                465,
+                220,
+                40
+            ],
+            "next": {
+                "roi": [
+                    990,
+                    140,
+                    230,
+                    35
+                ],
+                "expected": "西西弗之镜\\s*第.*?层"
+            }
+        }
+    },
+    "ResumeDialog": {
+        "expected": "^继续$",
+        "custom_action_param": {
+            "target": [
+                520,
+                380,
+                240,
+                40
+            ],
+            "gone": {
+                "roi": [
+                    520,
+                    380,
+                    240,
+                    40
+                ],
+                "expected": "^继续$"
+            },
+            "timeout": 4
+        }
+    },
+    "ExplorationReward": {
+        "expected": "探索结束奖励"
+    },
+    "ClaimPopup": {
+        "expected": "获得奖励|通行证等级提升",
+        "custom_action_param": {
+            "target": [
+                575,
+                455,
+                130,
+                35
+            ],
+            "gone": {
+                "roi": [
+                    500,
+                    225,
+                    280,
+                    50
+                ],
+                "expected": "获得奖励|通行证等级提升"
+            }
+        }
+    },
+    "LevelWarning": {
+        "expected": "编队人格当前平均等级低于推荐等级|编队人格当前平均等级低于关卡推荐等级",
+        "custom_action_param": {
+            "target": [
+                665,
+                478,
+                200,
+                35
+            ],
+            "next": {
+                "roi": [
+                    890,
+                    30,
+                    115,
+                    28
+                ],
+                "expected": "可用"
+            },
+            "timeout": 4
+        }
+    },
+    "TeamSelect": {
+        "expected": "^编队$"
+    },
+    "StarlightPage": {
+        "expected": "可用"
+    },
+    "StarlightConfirm": {
+        "expected": "要选择此效果吗"
+    },
+    "StartingGift": {
+        "all_of": [
+            {
+                "recognition": "OCR",
+                "sub_name": "StartingGiftHeader",
+                "roi": [
+                    780,
+                    145,
+                    230,
+                    35
+                ],
+                "expected": "选择E\\.G\\.O饰品"
+            },
+            {
+                "recognition": "OCR",
+                "sub_name": "StartingGiftSwitch",
+                "roi": [
+                    1040,
+                    140,
+                    80,
+                    40
+                ],
+                "expected": "饰品观测"
+            }
+        ]
+    },
+    "GiftGet": {
+        "expected": "获得E\\.G\\.O饰品"
+    },
+    "GiftSearch": {
+        "expected": "E\\.G\\.O饰品观测"
+    },
+    "GiftSearchForgo": {
+        "expected": "要放弃E\\.G\\.O饰品观测吗",
+        "custom_action_param": {
+            "target": [
+                665,
+                478,
+                200,
+                35
+            ],
+            "next": [
+                {
+                    "roi": [
+                        1060,
+                        625,
+                        190,
+                        40
+                    ],
+                    "expected": "NOW LOADING"
+                },
+                {
+                    "roi": [
+                        480,
+                        100,
+                        320,
+                        40
+                    ],
+                    "expected": "选择.*?层主题卡包"
+                }
+            ],
+            "timeout": 2
+        }
+    },
+    "ThemePack": {
+        "expected": "选择.*?层主题卡包"
+    },
+    "AdversityPage": {
+        "expected": "设置制约"
+    },
+    "RewardCardForgo": {
+        "expected": "要在不选择奖励的情况下继续吗",
+        "custom_action_param": {
+            "target": [
+                455,
+                448,
+                165,
+                37
+            ],
+            "gone": {
+                "roi": [
+                    440,
+                    320,
+                    400,
+                    35
+                ],
+                "expected": "要在不选择奖励的情况下继续吗"
+            }
+        }
+    },
+    "GiftRefuseDialog": {
+        "expected": "仍有E\\.G\\.O饰品可选次数",
+        "custom_action_param": {
+            "target": [
+                415,
+                476,
+                200,
+                35
+            ],
+            "gone": {
+                "roi": [
+                    440,
+                    280,
+                    400,
+                    35
+                ],
+                "expected": "仍有E\\.G\\.O饰品可选次数"
+            }
+        }
+    },
+    "RewardCard": {
+        "expected": "选择遭遇战奖励卡"
+    },
+    "GiftChoice": {
+        "expected": "拒绝饰品"
+    },
+    "Shop": {
+        "any_of": [
+            {
+                "recognition": "OCR",
+                "sub_name": "ShopLeave",
+                "roi": [
+                    1040,
+                    615,
+                    180,
+                    65
+                ],
+                "expected": "^离开$"
+            },
+            {
+                "recognition": "OCR",
+                "sub_name": "ShopSelectSinner",
+                "roi": [
+                    430,
+                    15,
+                    420,
+                    35
+                ],
+                "expected": "请选择要替换技能的罪人"
+            }
+        ]
+    },
+    "ShopFusionAvailable": {
+        "expected": "可合成"
+    },
+    "Event": {
+        "expected": "继续|继续|进行判定|SKIP|跳过"
+    },
+    "ProgressPanel": {
+        "expected": "^继续$",
+        "custom_action_param": {
+            "target": [
+                600,
+                440,
+                80,
+                35
+            ],
+            "gone": {
+                "roi": [
+                    600,
+                    440,
+                    80,
+                    35
+                ],
+                "expected": "^继续$"
+            }
+        }
+    },
+    "WipeDialog": {
+        "expected": "参加战斗的全体罪人已经死亡"
+    },
+    "Victory": {
+        "expected": "VICTORY|战斗胜利"
+    },
+    "Formation": {
+        "expected": "重置选择"
+    },
+    "BattleMenu": {
+        "custom_action_param": {
+            "target": [
+                505,
+                296,
+                270,
+                41
+            ],
+            "gone": {
+                "roi": [
+                    505,
+                    296,
+                    270,
+                    41
+                ],
+                "expected": "继续游戏|继续"
+            }
+        }
+    },
+    "LuxBattleMenu": {
+        "custom_action_param": {
+            "target": [
+                505,
+                323,
+                270,
+                42
+            ],
+            "gone": {
+                "roi": [
+                    505,
+                    323,
+                    270,
+                    42
+                ],
+                "expected": "继续游戏|继续"
+            }
+        }
+    },
+    "RunVictory": {
+        "expected": "^战斗胜利$",
+        "custom_action_param": {
+            "target": [
+                1050,
+                550,
+                150,
+                45
+            ],
+            "gone": {
+                "roi": [
+                    990,
+                    100,
+                    200,
+                    70
+                ],
+                "expected": "^战斗胜利$"
+            }
+        }
+    },
+    "DefeatScreen": {
+        "expected": "^战斗失败$",
+        "custom_action_param": {
+            "target": [
+                1052,
+                548,
+                150,
+                40
+            ],
+            "gone": {
+                "roi": [
+                    1000,
+                    135,
+                    200,
+                    70
+                ],
+                "expected": "^战斗失败$"
+            }
+        }
+    },
+    "ExplorationComplete": {
+        "expected": "探索完成",
+        "custom_action_param": {
+            "target": [
+                1060,
+                575,
+                150,
+                45
+            ],
+            "next": {
+                "roi": [
+                    500,
+                    100,
+                    280,
+                    45
+                ],
+                "expected": "探索结束奖励"
+            },
+            "gone": {
+                "roi": [
+                    130,
+                    90,
+                    210,
+                    70
+                ],
+                "expected": "探索完成"
+            }
+        }
+    },
+    "ParallelModePrompt": {
+        "all_of": [
+            {
+                "recognition": "OCR",
+                "sub_name": "ParallelModePromptCancel",
+                "roi": [
+                    360,
+                    420,
+                    560,
+                    100
+                ],
+                "expected": "取消$"
+            },
+            {
+                "recognition": "OCR",
+                "sub_name": "ParallelModePromptText",
+                "roi": [
+                    360,
+                    280,
+                    560,
+                    140
+                ],
+                "expected": "平行叠加模式当前可用"
+            }
+        ]
+    },
+    "ExtremeModePrompt": {
+        "all_of": [
+            {
+                "recognition": "OCR",
+                "sub_name": "ExtremeModePromptCancel",
+                "roi": [
+                    360,
+                    420,
+                    560,
+                    100
+                ],
+                "expected": "取消$"
+            },
+            {
+                "recognition": "OCR",
+                "sub_name": "ExtremeModePromptText",
+                "roi": [
+                    360,
+                    280,
+                    560,
+                    140
+                ],
+                "expected": "追加的极限模式当前可用"
+            }
+        ]
+    },
+    "HiddenBattle": {
+        "all_of": [
+            {
+                "recognition": "OCR",
+                "sub_name": "HiddenBattleSkip",
+                "roi": [
+                    160,
+                    340,
+                    960,
+                    300
+                ],
+                "expected": "^\\W*[A-Za-z]?\\s*脱离$"
+            },
+            {
+                "recognition": "OCR",
+                "sub_name": "HiddenBattleTitle",
+                "roi": [
+                    160,
+                    80,
+                    960,
+                    260
+                ],
+                "expected": "次元反转区域\\s*-\\s*认知错误警告"
+            }
+        ]
+    },
+    "RecoverPauseConfirm": {
+        "expected": "要保存探索进度"
+    },
     "AssemblePrompt": {
         "expected": "要制作脑啡肽模块吗"
     },
