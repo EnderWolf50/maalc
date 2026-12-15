@@ -1,0 +1,313 @@
+"""The PC Simplified Chinese layer's pipeline file and the game text file the Agent reads, made from one table (#1013, ADR 0018).
+
+Usage: uv run python tools/pc_zh_text.py [--release <tag>] [--unpack <dir>]  (default: the release the data files carry, the
+client text under .local/unpack/)
+
+The table, tools/pc_zh_table.yaml, is kept by hand: for each OCR node that changes language, the `expected` texts it reads
+(a node's own, a sub-recognition's of all_of / any_of by its sub_name, a nested parameter's such as custom_action_param.next)
+as a regex template over game text keys, or as language-free. A key is `<file stem>:<id>` of the game's text files: the
+client's `EN_<stem>.json` and LLC's `LLC_zh-CN/<stem>.json`. Template syntax, in `<<...>>`:
+
+    <<Stem:id>>        the key's text: its first line, its closing punctuation dropped, regex characters escaped, a space
+                       any gap (`\\s*`), the game's `{0}` whatever it fills in (`.*?`)
+    <<Stem:id#1>>      its second line (`#n`: line n)
+    <<Stem:id!Other>>  what the key's text adds to Other's text (English tells `Retry` from `Retry Stage` by a look-ahead)
+
+Everything else in a template is a regex as written. `confusions` maps a character to the characters the PC's OCR reads
+for it on the stills (each from a #1011 read; a character with an entry becomes a class: `[关天]`).
+
+The tool reads each key's Chinese from the pinned LLC release (llc_text.py's cache) and its English from the client text,
+fails when a key's English does not read as the base node's `expected` (a season that rewords the English), and writes
+  agent/game_text.json                           key -> {en, zh_cn}, for the Agent (#1014)
+  tests/data/client_text.json                    the client's English of those keys: the test's own copy of it
+  assets/resource/pc_zh_cn/pipeline/zh_cn.json   the layer: each changed node's fields, whole, over base and the PC layer
+LLC is CC BY-NC-SA 4.0 (NOTICE.md); the files name the release.
+"""
+
+import argparse
+import copy
+import json
+import re
+from pathlib import Path
+
+import yaml
+
+REPO = Path(__file__).resolve().parent.parent
+BASE = REPO / "assets/resource/base/pipeline"
+PC = REPO / "assets/resource/pc/pipeline"
+LAYER_FILE = REPO / "assets/resource/pc_zh_cn/pipeline/zh_cn.json"
+TABLE = REPO / "tools/pc_zh_table.yaml"
+GAME_TEXT = REPO / "agent/game_text.json"
+SAMPLE = REPO / "tests/data/client_text.json"
+
+KEY = re.compile(r"<<([^<>]+)>>")
+REGEX_CHARS = re.compile(r"[.^$*+?()\[\]{}|\\/]")
+CLOSING = re.compile(r"[\s。！？，、：；….!?,:;]+$")
+NUMBER_OR_SPACE = re.compile(r"(\{\d\}|\s+)")
+MARKUP = re.compile(r"<[^>]+>")
+
+
+# --- text rules ------------------------------------------------------------------------------------------------------
+
+def _line(text, number=0):
+    lines = MARKUP.sub("", text).split("\n")
+    return lines[number].strip() if number < len(lines) else ""
+
+
+def _escape(char, confusions):
+    if char in confusions:
+        return "[" + char + confusions[char] + "]"
+    return REGEX_CHARS.sub(lambda m: "\\" + m[0], char)
+
+
+def fragment(text, confusions=None):
+    """One line of game text as a regex: closing punctuation dropped (OCR drops or swaps it), a value slot (`{0}`: a floor, a size such as 2.36 GB) `.*?`, a space
+    any gap, each character of `confusions` a class, the rest escaped."""
+    confusions = confusions or {}
+    out = []
+    for part in NUMBER_OR_SPACE.split(CLOSING.sub("", text)):
+        if re.fullmatch(r"\{\d\}", part):
+            out.append(r".*?")
+        elif part.isspace():
+            out.append(r"\s*")
+        else:
+            out.append("".join(_escape(c, confusions) for c in part))
+    return "".join(out)
+
+
+def parse_key(reference):
+    """(key, line, tail_of) of a `<<...>>` reference: `Stem:id`, `Stem:id#1`, `Stem:id!Other`."""
+    key, _, tail_of = reference.partition("!")
+    key, _, number = key.partition("#")
+    return key, int(number or 0), tail_of or None
+
+
+def render(template, texts, confusions=None):
+    """A template's regex with each `<<key>>` filled from `texts` (key -> text)."""
+    def fill(match):
+        key, number, tail_of = parse_key(match[1])
+        if key not in texts:
+            raise KeyError(key)
+        text = _line(texts[key], number)
+        if tail_of:
+            if tail_of not in texts:
+                raise KeyError(tail_of)
+            head = _line(texts[tail_of])
+            if not text.startswith(head):
+                raise ValueError(f"{key}: the text {text!r} does not start with {tail_of}'s {head!r}")
+            text = text[len(head):]
+        return fragment(text, confusions)
+    return KEY.sub(fill, template)
+
+
+# --- the pipeline ----------------------------------------------------------------------------------------------------
+
+def load_pipeline(folder):
+    nodes = {}
+    for path in sorted(folder.glob("*.json")):
+        lines = path.read_text(encoding="utf-8").splitlines()
+        nodes |= json.loads("\n".join(ln for ln in lines if not ln.strip().startswith("//")))
+    return nodes
+
+
+def effective_nodes():
+    """The nodes of a PC run before the Chinese layer: base, each field a PC layer node writes replacing base's."""
+    nodes = load_pipeline(BASE)
+    for name, spec in load_pipeline(PC).items():
+        nodes[name] = {**nodes.get(name, {}), **spec}
+    return nodes
+
+
+def slots(spec, path=""):
+    """(path, expected) of every OCR `expected` in a node: "." the node's own, `all_of.<sub_name>` (or `[i]`) a sub-recognition's,
+    `custom_action_param.next` a nested parameter's."""
+    if isinstance(spec, dict):
+        expected = spec.get("expected")
+        if isinstance(expected, list):
+            raise TypeError(f"{path or '.'}: a list of expected texts is not handled")
+        if isinstance(expected, str):
+            yield (path or "."), expected
+        for key, value in spec.items():
+            if key != "expected":
+                yield from slots(value, f"{path}.{key}" if path else key)
+    elif isinstance(spec, list):
+        for i, item in enumerate(spec):
+            if isinstance(item, dict):
+                yield from slots(item, f"{path}.{item.get('sub_name', f'[{i}]')}")
+
+
+def _holder(spec, path):
+    """The dict that holds the `expected` at `path`."""
+    cur = spec
+    for part in ([] if path == "." else path.split(".")):
+        if isinstance(cur, list):
+            cur = next((x for i, x in enumerate(cur) if isinstance(x, dict) and x.get("sub_name", f"[{i}]") == part), None)
+        else:
+            cur = cur.get(part) if isinstance(cur, dict) else None
+        if cur is None:
+            raise ValueError(f"no expected at {path}")
+    return cur
+
+
+def has_english(expected):
+    """An expected with a letter outside its regex syntax (an escape such as \\d, a group such as (?i)): English text."""
+    bare = re.sub(r"\\.", "", expected)
+    bare = re.sub(r"\(\?[a-zA-Z:!=<]*", "(", bare)
+    return bool(re.search(r"[A-Za-z]", bare))
+
+
+# --- the table -------------------------------------------------------------------------------------------------------
+
+def load_table():
+    return yaml.safe_load(TABLE.read_text(encoding="utf-8"))
+
+
+def table_keys(table):
+    """Every game text key the table's templates name (a tail's too), sorted."""
+    keys = set()
+    for entries in table["nodes"].values():
+        for entry in entries.values():
+            for match in KEY.finditer(entry if isinstance(entry, str) else ""):
+                key, _, tail_of = parse_key(match[1])
+                keys |= {key, tail_of} - {None}
+    return sorted(keys)
+
+
+def untabled(table, spec, node):
+    """The English `expected` of a node the table has no entry for."""
+    entries = table["nodes"].get(node, {})
+    return [(p, e) for p, e in slots(spec) if has_english(e) and p not in entries]
+
+
+def unlisted(table, nodes):
+    """The English expected texts that are on neither the table nor the pending list, as `Node path: 'expected'`."""
+    return [f"{n} {p}: {e!r}" for n, spec in nodes.items() if n not in table["pending"] for p, e in untabled(table, spec, n)]
+
+
+def layer(table, nodes, texts, confusions=None):
+    """The layer: for each node the table translates, the top-level fields that hold a translated expected, whole."""
+    out = {}
+    for node, entries in table["nodes"].items():
+        if node not in nodes:
+            raise ValueError(f"{node}: not a node of base or the PC layer")
+        spec = copy.deepcopy(nodes[node])
+        have = dict(slots(nodes[node]))
+        fields = set()
+        for path, entry in entries.items():
+            if path not in have:
+                raise ValueError(f"{node}: no expected at {path}")
+            if isinstance(entry, str):
+                _holder(spec, path)["expected"] = render(entry, texts, confusions)
+                fields.add("expected" if path == "." else path.split(".")[0])
+        if fields:
+            out[node] = {field: spec[field] for field in spec if field in fields}
+    return out
+
+
+def english_problems(table, nodes, english):
+    """Where a key's English text does not read as the base node's expected: the base's regex must find the text (its `{0}`
+    a number). A key that names a tail (`!`) stands for what the regex must not read: neither the base nor the template may match it."""
+    problems = []
+    for node, entries in table["nodes"].items():
+        have = dict(slots(nodes[node]))
+        for path, entry in entries.items():
+            if not isinstance(entry, str):
+                continue
+            as_english = render(entry, {k: re.sub(r"\{\d\}", "1", v) for k, v in english.items()})
+            for match in KEY.finditer(entry):
+                key, number, tail_of = parse_key(match[1])
+                text = re.sub(r"\{\d\}", "1", _line(english[key], number))
+                if tail_of:  # a text the regex must not read: neither the base nor the template in English may
+                    if re.search(have[path], text) or re.search(as_english, text):
+                        problems.append(f"{node} {path}: {key}, {text!r}, is a text the expected must not read, and one of them does")
+                elif not re.search(have[path], text):
+                    problems.append(f"{node} {path}: base expected {have[path]!r} does not match the client's text of {key}, {text!r}")
+                elif not re.search(as_english, text):
+                    problems.append(f"{node} {path}: the template read in English, {as_english!r}, does not match {key}, {text!r}")
+    return problems
+
+
+# --- the files -------------------------------------------------------------------------------------------------------
+
+def load_game_text():
+    return json.loads(GAME_TEXT.read_text(encoding="utf-8"))
+
+
+def zh_texts(game):
+    return {k: v["zh_cn"] for k, v in game["keys"].items()}
+
+
+def load_layer():
+    lines = LAYER_FILE.read_text(encoding="utf-8").splitlines()
+    return json.loads("\n".join(ln for ln in lines if not ln.strip().startswith("//")))
+
+
+def layer_text(layer_nodes, release):
+    header = ("// The PC Simplified Chinese layer (#1013, ADR 0018). Generated by tools/pc_zh_text.py from tools/pc_zh_table.yaml: do not edit.\n"
+              f"// Chinese text: the Localize Limbus Company release {release} (LLC_zh-CN), CC BY-NC-SA 4.0 (see NOTICE.md).\n"
+              "// A node here writes the fields that hold a changed expected, whole; MaaFramework merges them over base and the PC layer by field.\n")
+    return header + json.dumps(layer_nodes, ensure_ascii=False, indent=4) + "\n"
+
+
+def game_text_text(keys, release, client):
+    from llc_text import credit
+    head = {"note": ("Game text by key (`<file stem>:<id>` of the game's text files): the client's English "
+                     f"(EN_<stem>.json, game client {client}) and the Localize Limbus Company release's Simplified Chinese "
+                     "(LLC_zh-CN/<stem>.json, as the PC client shows it: not converted). The keys are the ones "
+                     "tools/pc_zh_table.yaml names. Chinese text licensed CC BY-NC-SA 4.0 (see NOTICE.md). Written by tools/pc_zh_text.py."),
+            "client": client, **credit(release)}
+    rows = ",\n".join(f"    {json.dumps(k)}: {json.dumps(v, ensure_ascii=False)}" for k, v in sorted(keys.items()))
+    lines = ",\n".join(f"  {json.dumps(k)}: {json.dumps(v, ensure_ascii=False)}" for k, v in head.items())
+    return "{\n" + lines + ',\n  "keys": {\n' + rows + "\n  }\n}\n"
+
+
+def sample_text(english, client):
+    rows = ",\n".join(f"    {json.dumps(k)}: {json.dumps(v, ensure_ascii=False)}" for k, v in sorted(english.items()))
+    note = ("The client's English text of the keys tools/pc_zh_table.yaml names, copied from its EN_<stem>.json files: what "
+            "tests/test_pc_zh_text.py reads the base nodes' expected texts against. Written by tools/pc_zh_text.py.")
+    return "{\n" + f'  "note": {json.dumps(note)},\n  "client": {json.dumps(client)},\n  "text": {{\n' + rows + "\n  }\n}\n"
+
+
+def _texts_of(rows_of, keys):
+    """key -> text, from `rows_of(stem)` (id -> text); a key the source lacks stops the tool."""
+    out, cache = {}, {}
+    for key in keys:
+        stem, _, ident = key.partition(":")
+        rows = cache.setdefault(stem, rows_of(stem))
+        if ident not in rows:
+            raise ValueError(f"{key}: not in the source")
+        out[key] = rows[ident]
+    return out
+
+
+def main():
+    import llc_text
+    from game_data import unpack_client
+    from local_dir import local_dir
+
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--release", default=llc_text.current_release(), help="the LLC release tag; default: the one the data files carry")
+    parser.add_argument("--unpack", type=Path, default=None, help="the client text folder; default: .local/unpack/")
+    args = parser.parse_args()
+    unpack = args.unpack or local_dir("unpack")
+    table, nodes = load_table(), effective_nodes()
+    keys = table_keys(table)
+    z = llc_text.release_zip(args.release)
+    zh = _texts_of(lambda stem: {x["id"]: x["content"] for x in llc_text.read(z, stem + ".json")}, keys)
+    english_dir = unpack / "raw/Localize/en"
+    en = _texts_of(lambda stem: {x["id"]: x["content"] for x in json.loads(
+        (english_dir / f"EN_{stem}.json").read_text(encoding="utf-8-sig"))["dataList"]}, keys)
+    problems = english_problems(table, nodes, en)
+    if problems:
+        raise SystemExit("the client's English no longer reads as the base nodes' expected:\n" + "\n".join(problems))
+    client = unpack_client(unpack)
+    made = layer(table, nodes, zh, table.get("confusions"))
+    GAME_TEXT.write_text(game_text_text({k: {"en": en[k], "zh_cn": zh[k]} for k in keys}, args.release, client), encoding="utf-8")
+    SAMPLE.parent.mkdir(parents=True, exist_ok=True)
+    SAMPLE.write_text(sample_text(en, client), encoding="utf-8")
+    LAYER_FILE.write_text(layer_text(made, args.release), encoding="utf-8")
+    print(f"release {args.release}, client {client}: {len(keys)} keys, {len(made)} nodes in the layer")
+
+
+if __name__ == "__main__":
+    main()

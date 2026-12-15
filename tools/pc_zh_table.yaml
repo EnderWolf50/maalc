@@ -1,0 +1,147 @@
+# The PC Simplified Chinese layer's table (#1013, ADR 0018), kept by hand. tools/pc_zh_text.py reads it and writes the layer
+# (assets/resource/pc_zh_cn/pipeline/zh_cn.json), agent/game_text.json and tests/data/client_text.json; tests/test_pc_zh_text.py
+# holds the files to it.
+#
+# nodes:    each OCR node whose expected text changes language. Under it, a slot -> a template, or {independent: why}:
+#   slot      "." the node's own expected; `all_of.<sub_name>` / `any_of.<sub_name>` a sub-recognition's; `custom_action_param.next`
+#             a nested parameter's (the layer then writes the whole parameter).
+#   template  a regex with the game's text keys in `<<Stem:id>>` (see the tool's docstring), `<<Stem:id#1>>` its second line,
+#             `<<Stem:id!Other>>` what it adds to Other's text. Its English must read as the base expected (the tool and the
+#             test check it); the base expected is what the regex means in English.
+#   independent  the expected has letters the Chinese screen shows the same: drawn into the picture, or digits. Say why.
+# confusions: a character -> the characters the PC's OCR reads for it; each becomes a class (`邮` -> `[邮曲B]`). Each comes from
+#             a read on the PC stills (#1011), not a guess. Add one only with the still it was read on.
+# pending:  the nodes with an English expected the table does not cover yet, and the ticket that does. The test fails for an
+#           English expected on neither the table nor this list, and for a node here that has nothing left to cover.
+#
+# First batch (#1013): the title, the global popups, the navigation and the mailbox.
+
+nodes:
+  # The title and its dialogs
+  DownloadDialog:
+    all_of.DownloadDialogConfirm: "^<<MainUIText:mainui_ok>>$"
+    # "update" has no text of the download dialog to name; the dialog's own sentence and the size read as in English
+    all_of.DownloadDialogText: "<<LoginUIText:content_game_data_download>>|\\d\\s*[KMG]B"
+  UserAgreement:
+    all_of.UserAgreementTitle: "^<<UserAgreements:UserAgreement_title>>$"
+    all_of.UserAgreementAgree: "<<UserAgreements:UserAgreement_agreed>>"
+  UpdateDialog:
+    all_of.UpdateDialogText: "<<MainUIText:remote_download_quit_game>>|<<MainUIText:remote_download_return_title>>|<<MainUIText:servererror_invalid_battle_version>>"
+    all_of.UpdateDialogButton: "^(<<MainUIText:mainui_networkingerror_close>>|<<MainUIText:mainui_ok>>|OK)$"
+  ClientOutdated:
+    ".": "<<ErrorCodeMsg:serverstate_verify_invalidclientversion>>"
+  MaintenanceNotice:
+    all_of.MaintenanceNoticeText: "<<ErrorCodeMsg:serverstate_regularcheck>>|<<ErrorCodeMsg:serverstate_temporary_check>>|<<ErrorCodeMsg:serverstate_blocking_endpoint>>"
+    all_of.MaintenanceNoticeClose: "^<<MainUIText:mainui_networkingerror_close>>$"
+  DeviceRooted:
+    ".": {independent: "the code [50025], digits"}
+  # Global popups
+  RetryPopup:
+    # English has two words (Retry, Try Again); the Chinese client has one (重试) for both, so a second alternative would
+    # skip the look-ahead that keeps the DEFEAT dialog's Retry Stage out
+    all_of.RetryPopupText: "^<<MainUIText:mainui_networkingerror_retry>>(?!\\s*<<MirrorDungeonUI_6:mirror_dungeon_ask_after_defeat_retry_title!MainUIText:mainui_networkingerror_retry>>)"
+  PopupButton:
+    all_of.PopupButtonText: "^(<<MainUIText:mainui_networkingerror_close>>|<<MainUIText:mainui_ok>>|OK)$"
+  ManagerLevelUp:
+    all_of.ManagerLevelUpTitle: "<<MainUIText:user_level_up_notice>>"
+    all_of.ManagerLevelUpConfirm: "<<MainUIText:mainui_ok>>$"
+  Notices:
+    # the event and the system tab of the window; the expired-run dialog's own title ("Notifs") is the third
+    ".": "(<<MainUIText:mainui_event_notice>>|<<MainUIText:mainui_system_notice>>|<<kr_settings-ui-donttranslate:mainui_settings_notice>>)$"
+  PreviousSessionExpired:
+    all_of.ExpiredTitle: "(<<MainUIText:mainui_event_notice>>|<<MainUIText:mainui_system_notice>>|<<kr_settings-ui-donttranslate:mainui_settings_notice>>)$"
+    all_of.ExpiredBody: "<<MirrorDungeonUI:mirrordungeon_weekly_reset>>"
+    all_of.ExpiredConfirm: "<<MainUIText:mainui_ok>>$"
+    custom_action_param.next: "<<MainUIText:mainui_dungeon_finished_reward>>"
+    custom_action_param.gone: "<<MirrorDungeonUI:mirrordungeon_weekly_reset>>"
+  Mailbox:
+    all_of.MailboxTitle: "^<<MainUIText:mailbox>>$"
+    all_of.MailboxClose: "^<<MainUIText:mainui_networkingerror_close>>$"
+  SettingsMenu:
+    all_of.SettingsMenuTitle: "^<<MainUIText:mainui_settings>>$"
+    all_of.SettingsMenuReturn: "<<MainUIText:mainui_back>>$"
+  Downloading:
+    ".": {independent: "the download screen's text is drawn in English on the Chinese client too (DOWNLOADING UPDATE / RESOURCES read on pc-zh-downloading-*)"}
+  Loading:
+    ".": {independent: "NOW LOADING is drawn in English on the Chinese client too (read on pc-zh-title-download)"}
+  # The mailbox
+  MailEmpty:
+    all_of.MailEmptyTitle: "^<<MainUIText:mailbox>>$"
+    all_of.MailEmptyText: "<<MainUIText:empty_mailbox_notice>>|<<MainUIText:cant_receive_mail_all_main>>"
+  MailClaimAll:
+    all_of.MailClaimTitle: "^<<MainUIText:mailbox>>$"
+    all_of.MailClaimButton: "^<<MainUIText:mainui_mailbox_receive_all>>$"
+  MailOpen:
+    custom_action_param.next: "^<<MainUIText:mailbox>>$"
+  # Navigation
+  NavDrive:
+    # SEASON: the F<n> text is one key a season (progress_text_8 is season 8's); a new season adds its key here, and the
+    # English check passes it as long as the client's text reads F<n>.
+    # the entry page's progress line: "Before Entry", "Mirror of Sisyphe - F<n>" (the season's text) or "Exploration Complete"
+    custom_action_param.next: "<<MirrorDungeonUI_3:mirror_dungeon_progress_text_before>>|<<MirrorDungeonUI_8:mirror_dungeon_progress_text_8>>|<<MirrorDungeonUI:explore_dungeon_finished>>"
+  HomeProgressPanel:
+    all_of.DungeonProgressToWindow: "<<MainUIText:to_window>>"
+  RecoverToWindow:
+    ".": "<<MainUIText:mainui_dungeon_progress_rate>>"
+
+# None yet: every read of the first batch's nodes on the PC stills was exact (#1011's table: the reads inside each node's roi);
+# the misreads it lists (关闭 as 天闭, 邮箱 as 邮相) came from full-page band reads. The mechanism is in place for the first one a roi read shows.
+confusions: {}
+
+pending:
+  # assemble_modules.json
+  AssemblePrompt: "daily (#1015)"
+  AssembleTooMany: "daily (#1015)"
+  # charge_enkephalin.json
+  ChargePrompt: "daily (#1015)"
+  # luxcavation.json
+  LuxLost: "daily (#1015)"
+  LuxResult: "daily (#1015)"
+  LuxTeamSelect: "daily (#1015)"
+  LuxWon: "daily (#1015)"
+  PassExpRow: "daily (#1015)"
+  # pass_missions.json
+  PassBanner: "daily (#1015)"
+  # mirror_dungeon.json
+  AdversityPage: "mirror (#1016)"
+  BattleMenu: "mirror (#1016)"
+  ClaimPopup: "mirror (#1016)"
+  DefeatScreen: "mirror (#1016)"
+  Event: "mirror (#1016)"
+  ExplorationComplete: "mirror (#1016)"
+  ExplorationReward: "mirror (#1016)"
+  Formation: "mirror (#1016)"
+  GiftChoice: "mirror (#1016)"
+  GiftGet: "mirror (#1016)"
+  GiftRefuseDialog: "mirror (#1016)"
+  GiftSearch: "mirror (#1016)"
+  GiftSearchForgo: "mirror (#1016)"
+  LevelWarning: "mirror (#1016)"
+  LuxBattleMenu: "mirror (#1016)"
+  MirrorEnterDialog: "mirror (#1016)"
+  MirrorEntryNewRun: "mirror (#1016)"
+  MirrorEntryPaused: "mirror (#1016)"
+  MirrorEntryUnclaimed: "mirror (#1016)"
+  ParallelModeOff: "mirror (#1016)"
+  ParallelModeOn: "mirror (#1016)"
+  ProgressPanel: "mirror (#1016)"
+  ResumeDialog: "mirror (#1016)"
+  RewardCard: "mirror (#1016)"
+  RewardCardForgo: "mirror (#1016)"
+  RunVictory: "mirror (#1016)"
+  Shop: "mirror (#1016)"
+  StarlightConfirm: "mirror (#1016)"
+  StarlightPage: "mirror (#1016)"
+  StartingGift: "mirror (#1016)"
+  TeamSelect: "mirror (#1016)"
+  ThemePack: "mirror (#1016)"
+  Victory: "mirror (#1016)"
+  WipeDialog: "mirror (#1016)"
+  # popups.json
+  ExtremeModePrompt: "mirror (#1016)"
+  HiddenBattle: "mirror (#1016)"
+  ParallelModePrompt: "mirror (#1016)"
+  # recovery.json
+  RecoverPauseConfirm: "mirror (#1016)"
+  # shop.json
+  ShopFusionAvailable: "mirror (#1016)"
