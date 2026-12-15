@@ -834,9 +834,10 @@ def test_the_tooltip_sweep_over_tests_screens_hits_no_fuse_page():
     # #456's Ryōshū dialog and its second layer are three of them, #658's a fourth: Rend Space's red skill banner sits there.
     hits = [p.stem for p in sorted(SCREENS.glob("*.png")) if s.tooltip(np.asarray(Image.open(p).convert("RGB"))[:, :, ::-1])]
     assert not [h for h in hits if h.startswith("ShopFus")]
-    # The PC client on the LLC zh-CN mod (#1011): four of its stills read one too (the red banners and buttons again).
-    assert [h for h in hits if h.startswith("pc-zh-")] == ["pc-zh-identities", "pc-zh-mirror-entry", "pc-zh-notices-event",
-                                                           "pc-zh-title"]
+    # The PC client on the LLC zh-CN mod (#1011, #1015): five of its stills read one too (the red banners and buttons again;
+    # the Luxcavation formation page has the SELECTED banners of its English page, LuxTeamSelect).
+    assert [h for h in hits if h.startswith("pc-zh-")] == ["pc-zh-identities", "pc-zh-lux-team-select", "pc-zh-mirror-entry",
+                                                           "pc-zh-notices-event", "pc-zh-title"]
     hits = [h for h in hits if not h.startswith("pc-zh-")]
     assert hits == ["BattleTurnFocused", "EntryNewRun", "EntryParallelOn", "EntryPaused", "Formation", "LuxConsecExp10Open",
                     "LuxConsecExp2Open", "LuxConsecExp9Open", "LuxEventCommence", "LuxEventContinue", "LuxEventPassed",
