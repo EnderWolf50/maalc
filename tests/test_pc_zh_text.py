@@ -157,7 +157,7 @@ def test_an_english_expected_on_neither_the_table_nor_the_pending_list_is_named_
 
 # --- the committed files --------------------------------------------------------------------------------------------
 
-def test_every_base_expected_with_english_in_it_is_on_the_table_or_the_pending_list(tmp_path):
+def test_every_base_expected_with_english_in_it_is_on_the_table_or_the_pending_list():
     table = pz.load_table()
     left = pz.unlisted(table, pz.effective_nodes())
     assert left == [], f"on neither the table nor `pending` of tools/pc_zh_table.yaml: {left}"
@@ -221,3 +221,20 @@ def test_the_layer_file_names_its_llc_release_and_license_in_its_header():
     release = pz.load_game_text()["zh_release"]
     assert all(line.startswith("//") for line in head[:3]) and any(release in line for line in head)
     assert any("CC BY-NC-SA 4.0" in line for line in head) and any("tools/pc_zh_text.py" in line for line in head)
+
+
+def test_the_english_check_catches_a_template_whose_second_alternative_skips_a_look_ahead():
+    # Chinese has one word where English has two (Retry, Try Again): a second alternative would read the Retry Stage button too
+    nodes = {"Retry": {"expected": r"^(Retry(?!\s*Stage)|Try Again)"}}
+    en = {"A:retry": "Retry", "A:retry_stage": "Retry Stage"}
+    good = {"nodes": {"Retry": {".": r"^<<A:retry>>(?!\s*<<A:retry_stage!A:retry>>)"}}}
+    assert pz.english_problems(good, nodes, en) == []
+    bad = {"nodes": {"Retry": {".": r"^<<A:retry>>(?!\s*<<A:retry_stage!A:retry>>)|<<A:retry>>"}}}
+    assert len(pz.english_problems(bad, nodes, en)) == 1 and "Retry Stage" in pz.english_problems(bad, nodes, en)[0]
+
+
+def test_the_retry_popup_of_the_chinese_layer_does_not_read_the_retry_stage_button():
+    import re
+
+    expected = pz.load_layer()["RetryPopup"]["all_of"][1]["expected"]
+    assert re.search(expected, "重试") and not re.search(expected, "重试关卡")

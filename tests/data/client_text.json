@@ -7,7 +7,6 @@
     "ErrorCodeMsg:serverstate_temporary_check": "The server is currently under temporary maintenance.",
     "ErrorCodeMsg:serverstate_verify_invalidclientversion": "Game client is not up to date.\nPlease update to the latest version.",
     "LoginUIText:content_game_data_download": "Downloading {0} of data.",
-    "MainUIText-a1c10p1:main_ui_rpg_retry": "Try Again",
     "MainUIText:cant_receive_mail_all_main": "No mail available to claim with “Claim All”",
     "MainUIText:empty_mailbox_notice": "No mail in storage.",
     "MainUIText:mailbox": "Mailbox",

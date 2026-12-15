@@ -11,7 +11,6 @@
     "ErrorCodeMsg:serverstate_temporary_check": {"en": "The server is currently under temporary maintenance.", "zh_cn": "服务器正在临时维护。"},
     "ErrorCodeMsg:serverstate_verify_invalidclientversion": {"en": "Game client is not up to date.\nPlease update to the latest version.", "zh_cn": "当前游戏客户端不是最新版本。\n请更新客户端。"},
     "LoginUIText:content_game_data_download": {"en": "Downloading {0} of data.", "zh_cn": "需要下载{0}的数据。"},
-    "MainUIText-a1c10p1:main_ui_rpg_retry": {"en": "Try Again", "zh_cn": "重试"},
     "MainUIText:cant_receive_mail_all_main": {"en": "No mail available to claim with “Claim All”", "zh_cn": "没有可领取的物品"},
     "MainUIText:empty_mailbox_notice": {"en": "No mail in storage.", "zh_cn": "暂无邮件。"},
     "MainUIText:mailbox": {"en": "Mailbox", "zh_cn": "邮箱"},

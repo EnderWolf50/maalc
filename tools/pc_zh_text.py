@@ -61,7 +61,7 @@ def _escape(char, confusions):
 
 
 def fragment(text, confusions=None):
-    """One line of game text as a regex: closing punctuation dropped (OCR drops or swaps it), a value slot (`{0}`, a number, a size) `.*?`, a space
+    """One line of game text as a regex: closing punctuation dropped (OCR drops or swaps it), a value slot (`{0}`: a floor, a size such as 2.36 GB) `.*?`, a space
     any gap, each character of `confusions` a class, the rest escaped."""
     confusions = confusions or {}
     out = []
@@ -206,20 +206,24 @@ def layer(table, nodes, texts, confusions=None):
 
 def english_problems(table, nodes, english):
     """Where a key's English text does not read as the base node's expected: the base's regex must find the text (its `{0}`
-    a number). A key that only names a tail (`!`) is left out: it stands for what the regex must not read."""
+    a number). A key that names a tail (`!`) stands for what the regex must not read: neither the base nor the template may match it."""
     problems = []
     for node, entries in table["nodes"].items():
         have = dict(slots(nodes[node]))
         for path, entry in entries.items():
             if not isinstance(entry, str):
                 continue
+            as_english = render(entry, {k: re.sub(r"\{\d\}", "1", v) for k, v in english.items()})
             for match in KEY.finditer(entry):
                 key, number, tail_of = parse_key(match[1])
-                if tail_of:
-                    continue
                 text = re.sub(r"\{\d\}", "1", _line(english[key], number))
-                if not re.search(have[path], text):
+                if tail_of:  # a text the regex must not read: neither the base nor the template in English may
+                    if re.search(have[path], text) or re.search(as_english, text):
+                        problems.append(f"{node} {path}: {key}, {text!r}, is a text the expected must not read, and one of them does")
+                elif not re.search(have[path], text):
                     problems.append(f"{node} {path}: base expected {have[path]!r} does not match the client's text of {key}, {text!r}")
+                elif not re.search(as_english, text):
+                    problems.append(f"{node} {path}: the template read in English, {as_english!r}, does not match {key}, {text!r}")
     return problems
 
 

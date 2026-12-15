@@ -37,7 +37,9 @@ nodes:
     ".": {independent: "the code [50025], digits"}
   # Global popups
   RetryPopup:
-    all_of.RetryPopupText: "^(<<MainUIText:mainui_networkingerror_retry>>(?!\\s*<<MirrorDungeonUI_6:mirror_dungeon_ask_after_defeat_retry_title!MainUIText:mainui_networkingerror_retry>>)|<<MainUIText-a1c10p1:main_ui_rpg_retry>>)"
+    # English has two words (Retry, Try Again); the Chinese client has one (重试) for both, so a second alternative would
+    # skip the look-ahead that keeps the DEFEAT dialog's Retry Stage out
+    all_of.RetryPopupText: "^<<MainUIText:mainui_networkingerror_retry>>(?!\\s*<<MirrorDungeonUI_6:mirror_dungeon_ask_after_defeat_retry_title!MainUIText:mainui_networkingerror_retry>>)"
   PopupButton:
     all_of.PopupButtonText: "^(<<MainUIText:mainui_networkingerror_close>>|<<MainUIText:mainui_ok>>|OK)$"
   ManagerLevelUp:
@@ -73,6 +75,8 @@ nodes:
     custom_action_param.next: "^<<MainUIText:mailbox>>$"
   # Navigation
   NavDrive:
+    # SEASON: the F<n> text is one key a season (progress_text_8 is season 8's); a new season adds its key here, and the
+    # English check passes it as long as the client's text reads F<n>.
     # the entry page's progress line: "Before Entry", "Mirror of Sisyphe - F<n>" (the season's text) or "Exploration Complete"
     custom_action_param.next: "<<MirrorDungeonUI_3:mirror_dungeon_progress_text_before>>|<<MirrorDungeonUI_8:mirror_dungeon_progress_text_8>>|<<MirrorDungeonUI:explore_dungeon_finished>>"
   HomeProgressPanel:
@@ -80,6 +84,8 @@ nodes:
   RecoverToWindow:
     ".": "<<MainUIText:mainui_dungeon_progress_rate>>"
 
+# None yet: every read of the first batch's nodes on the PC stills was exact (#1011's table: the reads inside each node's roi);
+# the misreads it lists (关闭 as 天闭, 邮箱 as 邮相) came from full-page band reads. The mechanism is in place for the first one a roi read shows.
 confusions: {}
 
 pending:
