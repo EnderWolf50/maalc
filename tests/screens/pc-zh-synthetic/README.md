@@ -11,7 +11,7 @@
 | --- | --- | --- | --- |
 | `entry-new-run.synthetic.png` | `EntryNewRun.png` | 入口頁，沒有進行中的局（探索狀態「進入前」，疊加模式 OFF） | MirrorEntryNewRun、ParallelModeOff |
 | `entry-paused.synthetic.png` | `EntryPaused.png` | 入口頁，有暫停的局（第 N 層），疊加模式 OFF | MirrorEntryPaused、ParallelModeOff |
-| `entry-unclaimed.synthetic.png` | `EntryNewRun.png` | 入口頁，結算獎勵還沒領（探索狀態「探索完成」） | MirrorEntryNewRun、ParallelModeOff |
+| `entry-unclaimed.synthetic.png` | `EntryNewRun.png` | 入口頁，結算獎勵還沒領（探索狀態「探索完成」） | MirrorEntryUnclaimed、ParallelModeOff |
 | `enter-dialog.synthetic.png` | `EnterDialog.png` | 入口頁上的「是否進入」確認窗 | MirrorEnterDialog、MirrorEntryNewRun、ParallelModeOff |
 | `resume-dialog.synthetic.png` | `ResumeDialog.png` | 入口頁上的「Dungeon Progress」窗（繼續 / 終止探索 / 取消） | ResumeDialog、MirrorEntryPaused、ParallelModeOff |
 | `exploration-reward.synthetic.png` | `ExplorationReward.png` | 探索結束獎勵窗，背後是探索完成的結算畫面 | ExplorationReward、ExplorationComplete |
@@ -50,7 +50,7 @@
 | `battle-menu.synthetic.png` | `BattleMenu.png` | 戰鬥暫停選單（繼續遊戲）與勝率鈕；兩個帶字模板（BattleMenuResume、BattleTurn）的來源 | (帶字模板) |
 | `lux-battle-menu.synthetic.png` | `LuxBattleMenu.png` | 光鑿戰鬥的暫停選單 | (帶字模板) |
 | `battle-turn.synthetic.png` | `BattleTurn.png` | 等待輸入的回合（勝率鈕）；BattleTurn 模板的來源 | (帶字模板) |
-| `battle-turn-lit.synthetic.png` | `BattleTurnLit.png` | 勝率鈕按下、START 牌亮起；BattleTurnPressed、BattleStart 模板的來源（START 牌的簡中字是推測，見 notes） | (帶字模板) |
+| `battle-turn-lit.synthetic.png` | `BattleTurnLit.png` | 勝率鈕按下、START 牌亮起；BattleTurnPressed 模板的來源（START 牌沒有重畫，見下） | (帶字模板) |
 | `ego-card.synthetic.png` | `BattleEgoCard.png` | E.G.O 卡（詳情、抗性信息）；EgoCardDetails、EgoCardResistances 模板的來源 | (帶字模板) |
 | `map-node-panel.synthetic.png` | `MapNodePanel.png` | 地圖節點面板（進入鈕）；MapNodePanel 模板的來源 | (帶字模板) |
 | `parallel-prompt.synthetic.png` | `ParallelModePrompt.png` | 第 5 層後的平行疊加模式提示窗 | ParallelModePrompt |
@@ -60,8 +60,9 @@
 
 ## 帶字模板
 
-`assets/resource/pc_zh_cn/image/` 的七張模板是從上面幾張合成圖，照英文模板在英文截圖上的位置與大小裁的：
-`Battle/BattleMenuResume`（battle-menu）、`Battle/BattleTurn`（battle-turn）、`Battle/BattleTurnPressed`、`Battle/BattleStart`（battle-turn-lit）、
+`assets/resource/pc_zh_cn/image/` 的六張模板是從上面幾張合成圖，照英文模板在英文截圖上的位置與大小裁的：
+`Battle/BattleMenuResume`（battle-menu）、`Battle/BattleTurn`（battle-turn）、`Battle/BattleTurnPressed`（battle-turn-lit）、
 `Battle/EgoCardDetails`、`Battle/EgoCardResistances`（ego-card）、`Map/MapNodePanel`（map-node-panel）。
 它們是合成字，等 #953 用實機簡中截圖重裁；在那之前只有合成圖命中它們。
+`Battle/BattleStart`（START 牌）沒有簡中版：簡中客戶端上那塊貼圖是否翻譯沒有任何證據，英文模板照舊，#953 看到實機圖再決定。
 

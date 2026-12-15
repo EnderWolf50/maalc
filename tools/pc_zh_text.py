@@ -107,7 +107,9 @@ def render(template, texts, confusions=None):
 def render_plain(screen, texts):
     """A screen text with each `<<key>>` replaced by the key's text (its line, trailing space dropped), not as a regex."""
     def fill(match):
-        key, number, _ = parse_key(match[1])
+        key, number, tail_of = parse_key(match[1])
+        if tail_of:
+            raise ValueError(f"{match[0]}: a screen text names whole keys, not a tail")
         return _line(texts[key], number)
     return KEY.sub(fill, screen)
 
@@ -254,7 +256,7 @@ def english_problems(table, nodes, english):
                 key, number, tail_of = parse_key(match[1])
                 text = re.sub(r"\{\d\}", "1", _line(english[key], number))
                 if tail_of:  # a text the regex must not read: neither the base nor the template in English may
-                    if re.search(have[path], text) or re.search(as_english, text):
+                    if _reads(have[path], text) or _reads(as_english, text):
                         problems.append(f"{node} {path}: {key}, {text!r}, is a text the expected must not read, and one of them does")
                 elif not _reads(have[path], text):
                     problems.append(f"{node} {path}: base expected {have[path]!r} does not match the client's text of {key}, {text!r}")

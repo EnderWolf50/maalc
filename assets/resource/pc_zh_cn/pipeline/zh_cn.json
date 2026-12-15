@@ -762,7 +762,7 @@
         "expected": "参加战斗的全体罪人已经死亡"
     },
     "Victory": {
-        "expected": "战斗胜利"
+        "expected": "VICTORY|战斗胜利"
     },
     "Formation": {
         "expected": "重置选择"

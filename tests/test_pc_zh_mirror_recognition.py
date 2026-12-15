@@ -13,7 +13,6 @@ Run in a child process, as test_pc_zh_recognition.py: pytest holds MaaFramework 
 """
 
 import json
-import re
 import subprocess
 import sys
 from pathlib import Path
@@ -92,16 +91,18 @@ SYNTHETIC_HITS = {
 }
 
 # The English stills the synthetic ones come from, read on the same layers: the text is English there, the layer's
-# templates and expected texts are Chinese, so only what has no text of its own hits (the map icon).
+# templates and expected texts are Chinese, so only what has no text of its own hits (the map icon), and the one expected the table keeps in English.
 ENGLISH_ON_ZH_LAYERS = {
-    "BattleEgoCard": [], "BattleMenu": [], "BattleTurn": [], "BattleTurnLit": [], "DefeatScreen": [], "EntryNewRun": [],
+    "BattleEgoCard": [], "BattleMenu": [], "BattleTurn": [], "BattleTurnLit": ["BattleStart"], "DefeatScreen": [], "EntryNewRun": [],
     "EntryParallelOn": [], "ExplorationReward": [], "GiftSearchForgo": [], "LuxBattleMenu": [], "MapNodePanel": [],
-    "ParallelModeExtreme": [], "ParallelModePrompt": [], "ResumeDialog": [], "ThemePack": [], "Victory": [], "WipeDialog": [],
+    "ParallelModeExtreme": [], "ParallelModePrompt": [], "ResumeDialog": [], "ThemePack": [], "WipeDialog": [],
     "ProgressPanel": ["MirrorMap"], "PauseExploration": ["MirrorMap"],
+    "Victory": ["Victory"],  # the table keeps VICTORY beside 战斗胜利 (the big word may be a picture): the English one reads
 }
 
-# The templates of the mirror dungeon that carry text: each is redrawn in the layer, at the English one's size.
-TEXT_TEMPLATES = ("Battle/BattleMenuResume", "Battle/BattleStart", "Battle/BattleTurn", "Battle/BattleTurnPressed",
+# The templates of the mirror dungeon that carry text: each is redrawn in the layer, at the English one's size. The START plaque
+# (Battle/BattleStart) is not: nothing shows whether the Chinese client translates that picture, so the English template stays.
+TEXT_TEMPLATES = ("Battle/BattleMenuResume", "Battle/BattleTurn", "Battle/BattleTurnPressed",
                   "Battle/EgoCardDetails", "Battle/EgoCardResistances", "Map/MapNodePanel")
 
 
@@ -138,7 +139,7 @@ def test_the_english_page_does_not_read_on_the_chinese_layers(reads, page):
 
 def test_the_other_zh_pages_of_the_first_batch_hit_no_mirror_node(reads):
     others = sorted(p.stem for p in SCREENS.glob("pc-zh-*.png") if p.stem not in REAL_HITS)
-    assert len(others) >= 26
+    assert len(others) >= 26  # the 27 stills of #1011 less the entry page, which is read above
     assert {p: reads[p] for p in others if reads[p]} == {}
 
 
@@ -149,6 +150,7 @@ def test_every_text_template_of_the_mirror_is_redrawn_at_the_english_ones_size()
         assert zh.is_file(), f"no Chinese template for {name}"
         with Image.open(zh) as a, Image.open(en) as b:
             assert a.size == b.size, name
+    assert not (ZH_IMAGES / "Battle/BattleStart.png").exists()
 
 
 def test_the_synthetic_stills_are_the_listed_ones_and_each_is_named_for_replacement():
@@ -156,7 +158,8 @@ def test_the_synthetic_stills_are_the_listed_ones_and_each_is_named_for_replacem
     on_disk = sorted(p.name for p in SYNTHETIC.glob("*.png"))
     assert on_disk == sorted(f"{p}.synthetic.png" for p in SYNTHETIC_HITS)
     assert [n for n in on_disk if n not in readme] == []
-    assert "#953" in readme and len(re.findall(r"#953", readme)) >= 1
+    assert [n for n in on_disk if f"`{n}`" in readme and "#953" not in readme] == []
+    assert "#953" in readme and "等 #953 換掉" in readme
 
 
 if __name__ == "__main__":

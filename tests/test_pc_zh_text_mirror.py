@@ -57,3 +57,11 @@ def test_the_chinese_label_with_its_leading_icon_and_its_full_width_colon_reads_
     expected = pz.layer({"nodes": {"ParallelModeOn": {".": MODE}}}, NODES, ZH)["ParallelModeOn"]["expected"]
     assert re.search(expected, "C平行叠加模式：ON") and re.search(expected, "平行叠加模式: oN")
     assert not re.search(expected, "C平行叠加模式：OFF")
+
+
+def test_a_screen_text_with_a_tail_key_is_an_error():
+    import pytest
+
+    table = {"nodes": {"ParallelModeOn": {".": {"template": "<<A:mode>>", "screen": "<<A:mode!A:pack>> ON"}}}}
+    with pytest.raises(ValueError, match="tail"):
+        pz.english_problems(table, NODES, EN)

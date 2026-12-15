@@ -175,7 +175,8 @@ nodes:
   WipeDialog:
     ".": "<<MirrorDungeonUI_6:mirror_dungeon_ask_after_defeat_desc>>"
   Victory:
-    ".": "<<MainUIText:mainui_battleresult_victory>>"
+    # the big word may be a picture the Chinese client leaves in English (as SKIP): both read, to settle at #953
+    ".": "VICTORY|<<MainUIText:mainui_battleresult_victory>>"
   Formation:
     ".": "<<RailwayDungeonUI_4:railway_dungeon_4_formation_reset>>"
   BattleMenu:
