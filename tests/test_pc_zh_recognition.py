@@ -30,8 +30,8 @@ FIRST_NODES = ("ClientOutdated", "Connecting", "DeviceRooted", "DownloadDialog",
 # LuxConsecLabel, LuxExpEnterButton as LuxExpEnter's template, LuxThreadEnterButton, PassDailyLit, PassWeeklyLit,
 # PassMissionsTab), read through their nodes.
 DAILY_NODES = ("AssemblePrompt", "AssembleTooMany", "ChargePrompt", "EnkephalinWindow", "LuxConsecLabel", "LuxExpEnter",
-               "LuxLost", "LuxPanel", "LuxResult", "LuxTeamSelect", "LuxThreadEnter", "LuxWon", "PassBanner", "PassDailyLit",
-               "PassExpRow", "PassMissionsTab", "PassWeeklyLit")
+               "LuxLost", "LuxPanel", "LuxResult", "LuxTeamSelect", "LuxThreadEnter", "LuxThreadLevel", "LuxWon", "PassBanner",
+               "PassDailyLit", "PassExpRow", "PassMissionsTab", "PassSeasonalLit", "PassWeeklyLit")
 NODES = FIRST_NODES + DAILY_NODES
 
 # What each still reads, from the stills themselves (looked at one by one, #1011's masked set). The tab bar of the main window
@@ -58,6 +58,9 @@ HITS = {
     "pc-zh-notices-system": ["Notices"],
     # the pass missions page: the lit tab of the side bar and the row "Clear EXP Luxcavation N time(s)" (the thread row is no hit)
     "pc-zh-pass-missions-daily": ["PassDailyLit", "PassExpRow"],
+    "pc-zh-lux-team-select": ["LuxTeamSelect"],  # the formation page: 编队 and 开始战斗
+    "pc-zh-lux-thread-levels": ["LuxConsecLabel", "LuxPanel", "LuxThreadLevel"],  # the Level Select over the thread page (the panel title shows dimmed)
+    "pc-zh-pass-missions-seasonal": ["PassExpRow", "PassSeasonalLit"],
     "pc-zh-pass-missions-weekly": ["PassExpRow", "PassWeeklyLit"],
     "pc-zh-sinners-teams": ["GoToMirrorEntry", "HomeGameUp", "HomeWindowTab", "NavMainTabs"],
     "pc-zh-title": ["GoToMirrorEntry", "HomeGameUp", "NavTitle", "RecoverTitle"],
@@ -127,7 +130,7 @@ def test_a_zh_page_hits_the_first_batch_nodes_listed_for_it_and_none_other(reads
 
 
 def test_the_listed_pages_are_all_stills_of_the_set():
-    assert sorted(HITS) == [p for p in sorted(HITS) if p in PAGES] and len(PAGES) >= 27
+    assert sorted(HITS) == [p for p in sorted(HITS) if p in PAGES] and len(PAGES) >= 30
 
 
 def test_the_layer_runs_the_runners_bundle_order():
