@@ -114,7 +114,7 @@
     "hint.battle": {"en": "\\bwin the battle|\\d%\\s*chance", "zh_cn": "战斗胜利后|\\d%概率"},
     "hint.check": {"en": "\\bcheck\\b", "zh_cn": "判定"},
     "hint.depending": {"en": "\\bdepending on\\b", "zh_cn": "根据后续选项"},
-    "hint.gain": {"en": "\\bgain an?\\s+", "zh_cn": "获得\\d*件"},
+    "hint.gain": {"en": "\\bgain an? ", "zh_cn": "获得\\d*件"},
     "hint.gift": {"en": "E\\.?\\s*G\\.?\\s*O\\b.*Gift", "zh_cn": "E\\.G\\.O饰品"},
     "keyword.Bleed": {"en": "Bleed", "zh_cn": "流血"},
     "keyword.Blunt": {"en": "Blunt", "zh_cn": "打击"},

@@ -10,7 +10,7 @@ import resource_package as rp
 
 def test_the_program_knows_format_5_and_template_10():
     # format 5 (#1017): the Simplified original of the names the Agent compares the PC client's screen with: `cn` on each theme
-    # pack of theme_pack_names.json, on each grace of graces.json (and `effects.cn`), and events.yaml's `zh_cn` overrides;
+    # pack of theme_pack_names.json, on each grace of graces.json (and `effects.cn`);
     # fields format 4's data lacks.
     # format 4 (#961): gift_effects.json's enhanced effects (plus, plus2) and their marked runs (up), gift_text.json's plus2_*,
     # fields format 3's data lacks.

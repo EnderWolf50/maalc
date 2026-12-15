@@ -148,4 +148,4 @@ keys:
   hint.depending: {data: "an event option's hint", re: true, en: "\\bdepending on\\b", zh: 根据后续选项}
   hint.battle: {data: "an event option's hint", re: true, en: "\\bwin the battle|\\d%\\s*chance", zh: "战斗胜利后|\\d%概率"}
   hint.gift: {data: "an event option's hint", re: true, en: "E\\.?\\s*G\\.?\\s*O\\b.*Gift", zh: "E\\.G\\.O饰品"}
-  hint.gain: {data: "an event option's hint", re: true, en: "\\bgain an?\\s+", zh: "获得\\d*件"}
+  hint.gain: {data: "an event option's hint", re: true, en: "\\bgain an? ", zh: "获得\\d*件"}
