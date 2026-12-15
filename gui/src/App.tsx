@@ -478,9 +478,9 @@ export default function App({ start = "run" }: { start?: TabId } = {}) {
       const begin = { type: "begin", entries, list: now!.tasks } as const;
       runRef.current = reduce(runRef.current, begin); // under way now, for a scheduled start right after this one
       dispatch(begin);
-      // the device kind and the window's size go only when it is pc (#939, #940): the runner connects to the game's window
+      // the device kind, the window's size and the game's language go only when it is pc (#939, #940, #1012): the runner connects to the game's window
       // and sets its size for the run; an emulator start's command is the one it was before the fields
-      const device = now!.device.kind === "pc" ? { kind: "pc" as const, pc_size: now!.device.pc_size, ...now!.emulator } : now!.emulator;
+      const device = now!.device.kind === "pc" ? { kind: "pc" as const, pc_size: now!.device.pc_size, pc_language: now!.device.pc_language, ...now!.emulator } : now!.emulator;
       return await api.startRun(entries, device, dispatch).then(() => null, (e: unknown) => {
         dispatch({ type: "refused", error: String(e) });
         return { error: String(e) };
