@@ -2,7 +2,7 @@
 
 鏡牢進局後的畫面，PC 簡中還沒有實機截圖（#1011 只拍到入口頁和說明頁）。這個資料夾的每一張都是合成圖：取同一頁的英文截圖（模擬器，1280×720），
 把鏡牢節點讀的字，換成 Localize Limbus Company（LLC）簡中字串，用微軟雅黑粗體重畫（#847 的做法）。字型、字距、位置和實機不同，頁面上其他的字仍是英文；
-它只證明節點與模板的接線：該命中的頁命中，英文頁不命中。`tests/test_pc_zh_mirror_recognition.py` 用它們。
+它只證明節點與模板的接線：該命中的頁命中，英文頁不命中。`tests/test_pc_zh_mirror_reads_<n>.py`（資料在 `tests/pc_zh_mirror.py`）和 `tests/test_pc_zh_mirror_recognition.py` 用它們。
 
 **這個資料夾不在 `tests/screens/*.png` 的全資料夾掃描裡**（`test_battle.py`、`test_gift_cells.py`、`test_go_home.py`、`test_ego_card.py` 等，它們的 `glob("*.png")` 不遞迴）：
 合成圖是英文頁換了字，不是遊戲真的會畫的畫面，掃描要量的是實機畫面上的誤判，混進來會把合成的字算成誤判的樣本或遺漏。

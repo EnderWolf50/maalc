@@ -280,7 +280,7 @@ def test_the_daily_prompts_and_labels_of_the_layer_read_the_clients_chinese_text
 # Two things the first batch (#1013, above) did not need: a label the game draws in capitals from a mixed-case
 # string (`THEME PACK`), and an expected whose text is a key plus a value the key does not hold (`Parallel Superposition Mode :`
 # and ON). The committed files for the mirror nodes are held by the tests above; the recognition on the stills by
-# tests/test_pc_zh_mirror_recognition.py.
+# tests/test_pc_zh_mirror_reads_<n>.py.
 
 MIRROR_NODES = {
     "ThemePack": {"recognition": "OCR", "expected": "THEME ?PACK"},
