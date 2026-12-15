@@ -1,5 +1,5 @@
 {
-  "note": "The client's English text of the keys tools/pc_zh_table.yaml names, copied from its EN_<stem>.json files: what tests/test_pc_zh_text.py reads the base nodes' expected texts against. Written by tools/pc_zh_text.py.",
+  "note": "The client's English text of the keys tools/pc_zh_table.yaml names and the `from` keys of tools/pc_zh_agent.yaml, copied from its EN_<stem>.json files: what tests/test_pc_zh_text.py reads the base nodes' expected texts against. Written by tools/pc_zh_text.py.",
   "client": "1.119.0",
   "text": {
     "BattlePass:battlepass_level_upgrade": "Pass Level Up",

@@ -12,7 +12,7 @@ import numpy as np
 import game_text
 from battle import SINNERS
 from gift_search import _runs
-from ocrtext import compact, has, has_key
+from ocrtext import compact, has_key
 from settings import vestige_ids
 
 ROUNDS = 10
@@ -212,17 +212,17 @@ def sinner_named(text):
     has() drops case, accents and spaces, so "REPLACE RYOSHU'S SKILL" and "ReplaceRyōshū'sSkill" name Ryōshū; no name is a
     part of another, and the title's other words hold none.
     """
-    found = [n for n in SINNERS if has(text, game_text.text(f"sinner.{n}"))]
+    found = [n for n in SINNERS if has_key(text, f"sinner.{n}")]
     return found[0] if len(found) == 1 else None
 
 
-# OCR clips the tail of a 130 px name: "Replace Meursault's Skil" and "Replace Gregor's Skil" (2026-11-06 run), so the English
-# stem is "Skil" (game text shop.skill_stem), not "Skill". The same clip hits "ID Skil Search" (shop.id_skill); the buy side and
-# the Replace check both go through these.
-
-
 def id_skill_slot(name):
-    """Whether a slot name is ID Skill Search (#456), clipped or whole."""
+    """Whether a slot name is ID Skill Search (#456), clipped or whole.
+
+    OCR clips the tail of a 130 px name: "Replace Meursault's Skil" and "Replace Gregor's Skil" (2026-11-06 run), so the English
+    stem is "Skil" (game text shop.skill_stem), not "Skill"; the same clip hits "ID Skil Search" (shop.id_skill). The buy side and
+    the Replace check (replace_slot) both go through these.
+    """
     return has_key(name, "shop.id_skill")
 
 

@@ -469,7 +469,7 @@ def game_text_text(keys, release, client):
 
 def sample_text(english, client):
     rows = ",\n".join(f"    {json.dumps(k)}: {json.dumps(v, ensure_ascii=False)}" for k, v in sorted(english.items()))
-    note = ("The client's English text of the keys tools/pc_zh_table.yaml names, copied from its EN_<stem>.json files: what "
+    note = ("The client's English text of the keys tools/pc_zh_table.yaml names and the `from` keys of tools/pc_zh_agent.yaml, copied from its EN_<stem>.json files: what "
             "tests/test_pc_zh_text.py reads the base nodes' expected texts against. Written by tools/pc_zh_text.py.")
     return "{\n" + f'  "note": {json.dumps(note)},\n  "client": {json.dumps(client)},\n  "text": {{\n' + rows + "\n  }\n}\n"
 
@@ -505,9 +505,12 @@ def main():
     english_dir = unpack / "raw/Localize/en"
     en = _texts_of(lambda stem: {x["id"]: x.get("content", x.get("name")) for x in json.loads(
         (english_dir / f"EN_{stem}.json").read_text(encoding="utf-8-sig"))["dataList"]}, every)
-    problems = english_problems(table, nodes, en) + agent_problems(agent, en, zh) + misread_problems(agent)
-    if problems:
-        raise SystemExit("the client's English no longer reads as the base nodes' expected:\n" + "\n".join(problems))
+    failed = [(why, found) for why, found in (
+        ("the client's English no longer reads as the base nodes' expected", english_problems(table, nodes, en)),
+        ("an Agent entry of tools/pc_zh_agent.yaml does not read in the game's text", agent_problems(agent, en, zh)),
+        ("a misread of tools/pc_zh_agent.yaml is not what it says", misread_problems(agent))) if found]
+    if failed:
+        raise SystemExit("\n".join(f"{why}:\n" + "\n".join(found) for why, found in failed))
     client = unpack_client(unpack)
     made = layer(table, nodes, zh, confusions(table, agent))
     entries = agent_entries(agent, zh)

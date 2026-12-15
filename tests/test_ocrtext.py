@@ -151,3 +151,12 @@ def test_the_fold_file_is_the_tables_it_names():
     assert all(len(k) == 1 and len(v) == 1 for k, v in {**fold["simplify"], **fold["misreads"]}.items())
     assert fold["misreads"]["天"] == "关" and fold["misreads"]["是"] == "量" and fold["misreads"]["执"] == "掷"
     assert set(fold["simplify"]).isdisjoint(fold["misreads"]), "a misread is folded after the script, not in it"
+
+
+def test_the_english_label_of_floor_number_is_for_an_english_read_only(monkeypatch):
+    import game_text
+
+    monkeypatch.setenv(game_text.LANGUAGE_ENV, "en")
+    assert floor_number("Exploring Floar 7", english_label=r"fl[a-z]*") == 7
+    monkeypatch.setenv(game_text.LANGUAGE_ENV, "zh_cn")
+    assert floor_number("选择12层主题卡包", english_label=r"fl[a-z]*") == 12  # the label is English's tolerance: floor.number reads this
