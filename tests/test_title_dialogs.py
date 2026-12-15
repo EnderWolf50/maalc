@@ -75,6 +75,10 @@ def test_sweep_where_both_boxes_read_ticked():
                     "UserAgreementTicked.png"}
     # PC title artwork trips the brightness check. The PC resource's UserAgreement sweep rejects both frames.
     pc_false_positives = {"pc-title-prompt-faded.png", "pc-title.png"}
+    # The PC client on the LLC zh-CN mod (#1011): its dark dialogs and pages trip it as well, none of them a title.
+    pc_false_positives |= {"pc-zh-lux-exp.png", "pc-zh-lux-thread.png", "pc-zh-mail.png", "pc-zh-notices-system.png",
+                           "pc-zh-settings-general.png", "pc-zh-settings-graphics.png", "pc-zh-shortcuts.png",
+                           "pc-zh-sinners-teams.png"}
     assert hits == emulator_hits | pc_false_positives
 
 

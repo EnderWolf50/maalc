@@ -121,6 +121,9 @@ def test_no_other_screen_has_a_row_to_claim():
         "PassMissionsDailyClaimable.png": CLAIMABLE,
         "PassMissionsDailyClaiming.png": CLAIMABLE,
         "pc-pass-missions.png": [(370, 487), (370, 575)],  # PC Daily tab: the 2/2 and 10/10 rows are ready to claim.
+        # #1011: the zh-CN PC client's Graphics settings page reads one lit row at the first row's place, a false hit
+        # (claimable() is the recognition the Claim taps follow; on that page the bot is never in the Pass).
+        "pc-zh-settings-graphics.png": [(370, 312)],
     }
 
 

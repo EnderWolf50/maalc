@@ -25,6 +25,7 @@ pipeline's, not in FILE.json.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import os
 import shutil
@@ -128,22 +129,22 @@ def sweep(root: Path, nodes: Sequence[str] = (), layers: Sequence[str] = (), run
         raise SystemExit(f"no *.png in {root}")
     if wrong := [f"{p.name} {png_size(p)}" for p in shots if png_size(p) != SIZE]:
         raise SystemExit(f"not {SIZE[0]}x{SIZE[1]}: {', '.join(wrong)}")
-    with tempfile.TemporaryDirectory(prefix="shot-sweep-") as tmp:
+    if absent := [n for n in layers if not (REPO / "assets" / "resource" / n).is_dir()]:
+        raise SystemExit(f"no bundle assets/resource/{absent[0]}")
+    with tempfile.TemporaryDirectory(prefix="shot-sweep-") as tmp, contextlib.ExitStack() as stack:
         tmp = Path(tmp)
         details = tmp / "details.json"
         config = tmp / "maatools.config.mts"
         if layers:
             (REPO / "debug").mkdir(exist_ok=True)  # gitignored, on the repo's drive (layers_interface)
-            hold = tempfile.TemporaryDirectory(prefix="layers-", dir=REPO / "debug")
-            interface = layers_interface(layers, Path(hold.name))
+            interface_dir = stack.enter_context(tempfile.TemporaryDirectory(prefix="layers-", dir=REPO / "debug"))
+            interface = layers_interface(layers, Path(interface_dir))
         else:
-            hold, interface = None, None
+            interface = None
         config.write_text(config_text(root.resolve(), [p.name for p in shots], details, tmp / "debug", nodes, interface),
                           encoding="utf-8")
         env = {k: v for k, v in os.environ.items() if k not in ("SHARD", "SHARDS")}
         run([shutil.which("pnpm") or "pnpm", "exec", "maa-tools", "test", str(config)], cwd=REPO, env=env, check=False)
-        if hold:
-            hold.cleanup()
         if not details.is_file():
             raise SystemExit("maa-tools wrote no details: see its output above")
         return rows(json.loads(details.read_text(encoding="utf-8")))

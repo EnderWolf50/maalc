@@ -131,3 +131,9 @@ def test_the_sweep_without_layers_keeps_the_configs_own_interface_and_base_resou
 
     shot_sweep.sweep(tmp_path, run=run)
     assert "interfacePath" not in seen["text"] and "resource:" not in seen["text"]
+
+
+def test_a_layer_that_is_no_bundle_of_assets_resource_stops_the_sweep_before_maa_tools(tmp_path):
+    png(tmp_path / "a.png")
+    with pytest.raises(SystemExit, match="no bundle assets/resource/pcc"):
+        shot_sweep.sweep(tmp_path, layers=("base", "pcc"), run=lambda *a, **k: pytest.fail("maa-tools ran"))
