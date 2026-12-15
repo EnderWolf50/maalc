@@ -90,3 +90,35 @@ def packs_shown(plan, packs, event_packs, title_art):
             {pack_shown(n): floors for n, floors in packs.items()},
             {pack_shown(n) for n in event_packs},
             {read: pack_shown(n) for read, n in title_art.items()})
+
+
+# -- events --------------------------------------------------------------------------------------------------------------
+
+EVENT_KEY = 30  # the last characters of a Chinese story a table event is keyed by (the English key is its last 60 letters and digits)
+
+
+def event_table():
+    """data/event_table.json's events (spec 03 section 10, #93) as the run's screen shows them: in English as they are; in a
+    Chinese run each event keyed by the end of its LLC story and each option's text and hint LLC's Simplified
+    (data/event_text.json), the option's kind, gifts and ids unchanged. An event LLC's text does not cover is left out."""
+    return _events(game_text.language())
+
+
+@functools.cache
+def _events(language):
+    events = _data("event_table.json")["events"]
+    if language == "en":
+        return events
+    from ocrtext import compact
+
+    text = _data("event_text.json")["events"]
+    out = []
+    for e in events:
+        row = text.get(str(e["id"]), {})
+        key = compact(row.get("story_cn", ""))[-EVENT_KEY:]
+        shown = row.get("options", [])
+        if not key or len(shown) != len(e["options"]) or not all(o.get("text_cn") for o in shown):
+            continue
+        out.append({**e, "key": key, "options": [{**o, "text": s["text_cn"], "hint": s["hint_cn"]}
+                                                 for o, s in zip(e["options"], shown)]})
+    return out

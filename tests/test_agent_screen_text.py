@@ -22,11 +22,7 @@ WORD = re.compile(r"[A-Za-z]{3,}")  # an English word outside a regex's own synt
 
 # (module, the literal as written): why it stays English
 EXEMPT = {
-    ("rewards.py", r"\bcheck\b"): "name data (#1017): an event option's hint, from the event table's text",
-    ("rewards.py", r"\bdepending on\b"): "name data (#1017): an event option's hint",
-    ("rewards.py", r"\bwin the battle|\d%\s*chance"): "name data (#1017): an event option's hint",
     ("rewards.py", "???"): "language-free: the game's own mark of a random option",
-    ("rewards.py", r"E\.?\s*G\.?\s*O\b.*Gift|\bgain an? ("): "name data (#1017): an event option's hint, the gift it gives",
     ("rewards.py", r"\s([IVX]+)\s*$"): "language-free: the Roman numeral that ends a trial's name",
     ("recovery.py", r"mCurrentFocus=(?:null|Window\{\S+ \S+ ([^/\s}]+))"): "language-free: Android's dumpsys window, not the game's screen",
     ("run_start.py", "LIMBUS"): "language-free: the theme pack card's logo, a picture (no zh card is read yet: #953)",

@@ -383,7 +383,9 @@ def test_pick_gifts_repicks_a_card_the_tap_dropped():
 
 
 def test_data_files():
-    assert yaml.safe_load((DATA / "events.yaml").read_text(encoding="utf-8")) == {"<DO YOU LOVE THE CITY YOU LIVE IN?>": "No."}  # #959
+    overrides = yaml.safe_load((DATA / "events.yaml").read_text(encoding="utf-8"))
+    assert overrides["<DO YOU LOVE THE CITY YOU LIVE IN?>"] == "No."  # #959
+    assert set(overrides) - {"<DO YOU LOVE THE CITY YOU LIVE IN?>"} == {"<您热爱自身所处的这座都市吗？>", "<您热爱自身所处的都市吗？>"}  # the same question in LLC's text (#1017)
     events = json.loads((DATA / "event_table.json").read_text(encoding="utf-8"))
     assert events["client"] == "1.119.0" and "Project Moon" in events["note"]
     nails = next(e for e in events["events"] if e["id"] == 901008)["options"][0]  # Grimy Iron Stake is a Bleed gift

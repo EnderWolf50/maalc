@@ -1,7 +1,5 @@
 """An encounter's pages: the event and its choices, the reward cards, and the gift choice."""
 
-import functools
-import json
 import re
 import time
 
@@ -12,6 +10,7 @@ from maa.custom_action import CustomAction
 
 import game_text
 import gift_search
+import names
 import recovery
 import rewards
 import run_start
@@ -20,7 +19,6 @@ from actions import (ENDS_ON, GET_TITLE, GIFT_IDS, GIFT_NAMES, GIFT_TIERS, POPUP
                      current_run, data, get_window, gone, hands_back, hold, log, moved, note_got, ocr, on_page, page_guard, screen, scroll, shows_key,
                      still, stuck, STUCK, tap, text, until, want_of)
 from ocrtext import compact, has_key
-from settings import data_dir
 
 
 # Events, reward cards and gifts (spec 03 sections 10-12).
@@ -57,10 +55,9 @@ CHOICE_STEP = 150  # px per drag of a list that scrolls: about a card (130-150 p
 CHOICE_SCROLLS = 6  # drags at most to an end of the list
 
 
-@functools.cache
 def event_table():
-    """data/event_table.json's events (spec 03 section 10, #93), read once."""
-    return json.loads((data_dir() / "event_table.json").read_text(encoding="utf-8"))["events"]
+    """data/event_table.json's events (spec 03 section 10, #93), as the run's game language shows them (#1017)."""
+    return names.event_table()
 
 
 def red_button(image):

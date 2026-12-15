@@ -111,3 +111,61 @@ def test_a_plan_and_the_packs_it_weighs_are_re_keyed_by_the_shown_names(language
     assert packs == {"被遗忘者们": {"N": [1]}}
     assert event_packs == {names.pack_shown("Spring Cultivation")}
     assert art == {"MADNESS": names.pack_shown("Line 1")}
+
+
+# -- events --------------------------------------------------------------------------------------------------------------
+
+def table(language_name):
+    import names as n
+    return n._events(language_name)
+
+
+def test_an_english_run_reads_the_event_table_as_the_file_has_it():
+    assert [e["id"] for e in names.event_table()] == [e["id"] for e in json.loads((DATA / "event_table.json").read_text(encoding="utf-8"))["events"]]
+
+
+def test_a_chinese_run_keys_each_event_by_the_end_of_its_llc_story_and_shows_llc_s_option_text(language):
+    language(ZH)
+    english = {e["id"]: e for e in table("en")}
+    shown = names.event_table()
+    assert len(shown) == len(english) == 212  # LLC's text covers every event of the table
+    one = next(e for e in shown if e["id"] == 108201)
+    assert one["options"][0]["text"] and not one["options"][0]["text"].isascii()
+    assert all(0 < len(e["key"]) <= 30 for e in shown)
+    for e in shown:  # what the pick ranks by stays: the English entry's kind and gifts
+        assert [(o["kind"], o.get("gifts"), o.get("gift_ids")) for o in e["options"]] == \
+            [(o["kind"], o.get("gifts"), o.get("gift_ids")) for o in english[e["id"]]["options"]]
+
+
+def test_every_option_ranks_the_same_by_its_chinese_hint_as_by_its_english_one(language):
+    import rewards
+    keywords = ("Burn", "Poise", "Keywordless")
+    english = {(e["id"], i, k): (rewards._rank("", o, k), rewards._rank(o["hint"], None, k)[0])
+               for e in table("en") for i, o in enumerate(e["options"]) for k in keywords}
+    language(ZH)
+    for e in names.event_table():
+        for i, o in enumerate(e["options"]):
+            for k in keywords:
+                by_entry, by_text = english[e["id"], i, k]
+                assert rewards._rank("", o, k) == by_entry, (e["id"], i, k)
+                assert rewards._rank(o["hint"], None, k)[0] == by_text, (e["id"], i, k)  # an option no entry matches: its hint
+
+
+def test_a_chinese_event_page_is_found_by_its_story_end_and_each_option_by_its_text(language):
+    import rewards
+    language(ZH)
+    events = names.event_table()
+    event = next(e for e in events if e["id"] == 108201)
+    story = json.loads((DATA / "event_text.json").read_text(encoding="utf-8"))["events"]["108201"]["story_cn"]
+    found = rewards.match_event(story[-40:].replace("\n", " "), events)
+    assert found == event["options"]
+    o = event["options"][1]
+    assert rewards._entry(o["text"] + " " + o["hint"][:10], found) is o
+
+
+def test_the_factory_s_chinese_question_takes_no(language):
+    language(ZH)
+    questions = yaml.safe_load((DATA / "events.yaml").read_text(encoding="utf-8"))
+    assert questions["<您热爱自身所处的这座都市吗？>"] == questions["<您热爱自身所处的都市吗？>"] == "不是。"
+    import rewards
+    assert rewards.pick_choice(["是。", "不是。"], "Burn", questions["<您热爱自身所处的这座都市吗？>"]) == 1
