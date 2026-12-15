@@ -235,6 +235,14 @@ Steam 版 Limbus Company 在電腦上開的遊戲視窗：頂層、看得見、�
 **PC 資源層**：
 裝置種類是 `pc` 時，接在 base 資源之後載入的另一個資源資料夾 `resource/pc/`（repo 裡是 `assets/resource/pc/`，#944）：只放 PC 畫面和 Android 畫面不同的節點與模板。同名節點由 MaaFramework 逐欄位合併，所以 PC 資源層的節點只寫要換的欄位，其他欄位照 base。模擬器不載入它；資源熱更新重載 base 後，Agent 照執行器給的資源清單把它再載一次（`runner/layers.py`）。它只隨 zip 出貨，不在資源包裡，所以改 PC 資源層不必加模板版本。資源包裡的 base 卻會送到舊的安裝，那裡的 PC 資源層不會跟著換：base 的改動讓 PC 資源層蓋過的節點改名、消失，或讓它寫的欄位不再適用時，模板版本要加一，舊的安裝就不套用那一版。第一個內容：更新提示（`UpdateDialog`）在 PC 上改成停下整串清單，請使用者在 Steam 更新（#922 D11）。
 
+**遊戲語言**：
+遊戲客戶端畫面顯示的語言，bot 照它認畫面。模擬器的客戶端一律是英文；PC 版是英文，或裝了 LLC 中文化的簡體中文（`zh_cn`），使用者在設定視窗的 PC 裝置設定選，存在設定檔的 `device.pc_language`（版本 26 起，預設 `en`，#1012）。執行器把這次的遊戲語言放進 bot 的環境變數 `MAALC_GAME_LANGUAGE`，bot 整次執行只用這個值，不自動偵測（[ADR 0018](docs/adr/0018-pc-zh-cn-layer-and-game-text-keys.md)）。設定視窗自己顯示的語言是另一個設定（`language`）。
+_Avoid_: 語系（指遊戲時）
+
+**PC 簡中層**：
+遊戲語言是簡體中文（`zh_cn`）時，接在 PC 資源層之後載入的資源資料夾 `resource/pc_zh_cn/`（repo 裡是 `assets/resource/pc_zh_cn/`，#1012）。疊層順序是 base、PC 資源層、PC 簡中層；它只放和英文不同的部分：要換 `expected` 的 OCR 節點，以及帶文字的模板的中文版（同一相對路徑）。和 PC 資源層一樣只隨 zip 出貨，不在資源包裡，模板版本的規則也照 PC 資源層。`pipeline/zh_cn.json` 由工具（`tools/pc_zh_text.py`）從 LLC release 的 `LLC_zh-CN` 文字檔產生，不手寫（#1013）；`image/` 的模板不是產生的，是從簡中畫面的截圖裁出來的（多數是 PC 實機截圖；六張戰鬥與地圖的模板暫取自合成圖，見 `tests/screens/pc-zh-synthetic/README.md`；repo 不收別的專案的模板，ADR 0001）。
+_Avoid_: 語言包、翻譯檔
+
 ## 資料
 
 **遊戲資料**：

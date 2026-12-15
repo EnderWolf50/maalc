@@ -1,0 +1,151 @@
+# What the Agent reads of the PC Simplified Chinese client (#1014, ADR 0018), kept by hand. tools/pc_zh_text.py reads it with
+# tools/pc_zh_table.yaml and writes agent/game_text.json (the keys below, with the table's) and agent/cjk_fold.json.
+# tests/test_pc_zh_text.py holds the files to it.
+#
+# misreads: a character the OCR read where the screen shows another, on the PC stills (tests/screens/pc-zh-*.png), each from a
+#           read of a game text: `is` the character the text has, `word` the text, `as` what the OCR read of it, `still` the
+#           page it read that on. The Agent compares text with `is` for either (ocrtext folds them), after the folding of
+#           Traditional characters to Simplified ones that OpenCC's tables give. A character the OCR read wrong once is not
+#           enough to fold two real characters: add one only with its still.
+# keys:     the Agent's fixed strings.
+
+misreads:
+  天: {is: 关, word: 关闭, as: 天闭, still: pc-zh-settings-general}
+  是: {is: 量, word: 音量, as: 音是, still: pc-zh-settings-general}
+  执: {is: 掷, word: 投掷硬币, as: 投执硬币, still: pc-zh-settings-general}
+  户: {is: 启, word: 开启, as: 开户, still: pc-zh-settings-general}
+  后: {is: 启, word: 开启, as: 开后, still: pc-zh-settings-general}
+
+# keys: the Agent's game text keys, `<area>.<what>`: what `text(key)` gives. Each entry:
+#   from   the game text key (`<file stem>:<id>`) whose Chinese is LLC's text for it
+#   en     what the Agent matched in English before the keys existed, as it was written (a word or a part of the client's text,
+#          compared the way ocrtext compares): English runs keep exactly this. The tool and the test check it reads in the
+#          client's English of `from`
+#   zh     the part of LLC's Chinese text the Agent matches, when the whole text is more than the Agent reads (a dialog's
+#          one phrase, the first word of a title); it must be in LLC's text. Without it, the whole text
+#   re     true: en and zh are regexes (of a read after ocrtext.normalize), each of which must match its text
+#   same   no `from`: the text is the same on every client (the key says why in `why`), en and zh are this string
+# `{0}` in a text is the number or name the game fills in (`pattern`, `fill` of agent/game_text.py).
+# Texts the PC's Chinese screens have not shown yet are in the notes of #1014: the Chinese here is LLC's, not a read of the screen.
+keys:
+  # E.G.O Gift GET! window
+  get.title: {from: "BattleUIText:get_ego_gift_desc", en: GET}
+  get.gift_title: {from: "BattleUIText:get_ego_gift_desc", en: Gift GET}
+  # Formation, defeat dialog
+  battle.details: {from: "MainUIText:formation_panel_detail", en: Details}
+  battle.reset_deployment: {from: "MainUIText:formation_ask_clear_selection", en: Reset Deployment}
+  battle.participating: {from: "MirrorDungeonUI_6:mirror_dungeon_ask_after_defeat_desc", en: participating, zh: 参加战斗}
+  # Events
+  event.choose_character: {from: "BattleUIText:choice_personality", en: Choose a character, zh: 选择一位罪人}
+  event.choices: {from: "BattleUIText:selection", en: Choices}
+  event.encounter_reward: {from: "MirrorDungeonUI_4:mirror_dungeon_finished_panel_battle_reward", en: Encounter Reward}
+  event.mounting_trials: {from: "MirrorDungeonUI_3:mirror_dungeon_acquire_enemy_buff", en: Mounting}
+  event.acquire_gift: {from: "MirrorDungeonUI_3:mirror_dungeon_acquire_ego_gift_desc", en: Acquire}
+  event.refuse_gift: {from: "MirrorDungeonUI_2:mirror_dungeon_give_up_ego_gift", en: Refuse}
+  event.owned: {from: "MirrorDungeonUI_6:mirror_unobservable_egogift_reason_is_owned", en: owned}
+  event.skip: {same: skip, why: "the event page's red button: no game text table holds its label, and no PC Chinese still shows an event page yet (#1016 reads it)"}
+  event.proceed: {from: "BattleUIText:ab_event_next", en: proceed}
+  event.continue: {from: "BattleUIText:choice_event_resume", en: continue}
+  event.commence: {from: "BattleUIText:ab_event_decision", en: commence}
+  # A skill check's odds under each sinner
+  odds.very_low: {from: "SuccessRate:event-very-low", en: very low}
+  odds.low: {from: "SuccessRate:event-low", en: low}
+  odds.normal: {from: "SuccessRate:event-normal", en: normal}
+  odds.high: {from: "SuccessRate:event-high", en: high}
+  odds.very_high: {from: "SuccessRate:event-very-high", en: very high}
+  # The map
+  map.clear_rewards: {from: "MainUIText:clear_reward", en: Rewards}
+  map.dungeon_progress: {from: "MainUIText:mainui_dungeon_progress_rate", en: Dungeon Progress}
+  map.quit_exploring: {from: "MainUIText:mainui_mirror_entrance_quit", en: Quit exploring, zh: 终止迷宫探索}
+  # Reward cards
+  card.starlight: {from: "MirrorDungeonUI_2:mirror_dungeon_start_buffs_chip_name", en: starlight}
+  card.resource: {from: "MainUIText:ego_cost", en: resource, zh: 资源}
+  card.cost: {from: "MirrorDungeonUI_5:mirror_start_buff_purchase_modal_exchanged_cost", en: cost}
+  card.gift: {from: "ChoiceEventKeyword:EGO_GIFT", en: gift, zh: 饰品}
+  card.chance: {from: "MirrorDungeonUI_6:side_desc_is_all_collect_egogift", en: chance, zh: 概率}
+  card.select: {from: "MainUIText:mainui_select", en: select}
+  # The floor a title or a result names
+  floor.word: {from: "MainUIText:mainui_floor", en: floor, zh: 层}
+  floor.number: {from: "MainUIText:mainui_floor", en: "floor {0}", zh: "{0}层"}
+  # Difficulty
+  difficulty.hard: {from: "MirrorDungeonUI_2:hard_difficulty", en: HARD}
+  difficulty.normal: {from: "MirrorDungeonUI_2:normal_difficulty", en: NORMAL}
+  difficulty.infinity: {from: "MirrorDungeonUI_5_InfinityFloor:mirror_dungeon_infinity_difficulty", en: INFINITY}
+  difficulty.extreme: {from: "MirrorDungeonUI_5:mirror_dungeon_extream_difficulty", en: EXTREME}
+  # Entry page, team, starlight, theme packs
+  run.enter_dialog: {from: "MainUIText:mainui_mirror_entrance_entry", en: Will you enter, zh: 是否进入}
+  run.level_warning: {from: "MirrorDungeonUI_6:mirror_hard_recommended_level_popup_detail_desctiption", en: recommended level, zh: 推荐等级}
+  run.starlight_available: {from: "MirrorDungeonUI_6:mirror_dungeon_available_starlight", en: Available}
+  run.starlight_continue: {from: "MirrorDungeonUI_5:mirror_start_buff_purchase_modal_description", en: Continue with selected}
+  run.convert_on: {from: "MirrorDungeonUI_6:mirror_start_buff_purchase_modal_desc_md6_toggle_on", en: remaining, zh: 剩余星芒}
+  run.convert_off: {from: "MirrorDungeonUI_6:mirror_start_buff_purchase_modal_desc_md6_toggle_off", en: unspent, zh: 未被消耗的星芒}
+  run.starting_gift_header: {from: "MirrorDungeonUI_3:mirror_dungeon_selected_ego_gift", en: Selected}
+  run.starting_gift_header_ego: {from: "MirrorDungeonUI_3:mirror_dungeon_selected_ego_gift", en: Selected E}
+  run.search_consume: {from: "MirrorDungeonUI_6:mirror_dungeon_ask_confirm_ego_gift_observation", en: Consume, zh: 消耗}
+  run.search_forgo: {from: "MirrorDungeonUI_6:mirror_dungeon_ask_give_up_ego_gift_observation", en: Forgo, zh: 放弃}
+  run.starlight: {from: "MirrorDungeonUI_2:mirror_dungeon_start_buffs_chip_name", en: Starlight}
+  run.adversity_challenge: {from: "MirrorDungeonUI_6:mirror_constraint_button", en: Challenge}
+  run.theme_pack_floor: {from: "MirrorDungeonUI_4:mirrordungeon_select_theme_pack_at_floor", en: FLOOR, zh: 层}
+  switch.on: {from: "MirrorDungeonUI_5_InfinityFloor:IsOnInfinityMod", en: "ON"}
+  switch.off: {from: "MirrorDungeonUI_5_InfinityFloor:IsOFFInfinityMod", en: "OFF"}
+  # The Exploration Reward window and its dialogs
+  settle.title: {from: "MainUIText:mainui_dungeon_finished_reward", en: Exploration Reward}
+  settle.confirm: {from: "MainUIText:mainui_ok", en: Confirm}
+  settle.cancel: {from: "MainUIText:mainui_cancel", en: Cancel}
+  settle.giveup: {from: "MirrorDungeonUI_2:mirror_dungeon_exit_without_acquire_rewards", en: without claiming, zh: 不领取奖励}
+  settle.no_bonus_left: {from: "MirrorDungeonUI_2:mirrordungeon_acquire_rewards_not_using_chance_desc", en: without using, zh: 不使用}
+  settle.no_bonus: {from: "MirrorDungeonUI_2:mirrordungeon_acquire_rewards_no_chance_desc", en: Claim the rewards, zh: 领取奖励}
+  settle.bonus: {from: "MirrorDungeonUI_2:mirrordungeon_acquire_rewards_using_chance_desc", en: Spend your, zh: 要消耗每周加成}
+  # The shop
+  shop.replace: {from: "MirrorDungeonUI_2:dungeon_shop_upgrade_personality", en: Replace, zh: 替换}
+  shop.skill_stem: {from: "MirrorDungeonUI_2:dungeon_shop_upgrade_personality", en: Skil, zh: 技能}
+  shop.id_skill: {from: "MirrorDungeonUI_7:dungeon_shop_detect_personality_skill", en: ID Skil, zh: 人格技能}
+  shop.skill_n: {from: "MainUIText:skill_with_index", en: "Skill {0}"}
+  shop.skills_owned: {from: "MirrorDungeonUI_7:mirrordungeon_shop_change_skill_popup_skill_pool_desc", en: Skills Owned}
+  shop.purchased: {from: "MainUIText:mainui_purchase_complete", en: Purchased}
+  shop.not_enough: {from: "MirrorDungeonUI_5:lack_of_point_for_shop_without_new_line", en: Enough, zh: 不足}
+  shop.purchase: {from: "MirrorDungeonUI_2:dungeon_shop_purchase_title", en: Purchase}
+  shop.keyword_refresh: {from: "MirrorDungeonUI_4:mirror_dungeon_shop_keyword_refresh_popup_title", en: Keyword Refresh, zh: 关键词刷新}
+  shop.keyword_selection: {from: "MirrorDungeonUI_4:ego_gift_select_keyword_ui_title", en: Keyword Selection, zh: 关键词选择}
+  shop.gift_info: {from: "MirrorDungeonUI_2:ego_gift_info", en: Gift Info, zh: 饰品信息}
+  shop.ego_gift: {from: "MirrorDungeonUI_3:ego_gift_combine_ui_title", en: E.G.O Gift, zh: E.G.O饰品}
+  shop.leave: {from: "MirrorDungeonUI_2:mirrordungeon_exit_shop", en: Leave the shop, zh: 离开商店}
+  shop.heal: {from: "MirrorDungeonUI_5:mirrordungeon_shop_heal_title", en: Heal, zh: 治疗}
+  shop.select_sinner: {from: "MirrorDungeonUI_7:ui_blocker_mirror_dungeon_detect_personality_skill", en: Select a Sinner, zh: 请选择要替换技能的罪人}
+  shop.sell: {from: "MirrorDungeonUI_3:ego_gift_sell_ui_title", en: Sell, zh: 售卖}
+  shop.fuse: {from: "MirrorDungeonUI_3:ego_gift_combine_ui_title", en: Fuse, zh: 合成}
+  shop.gifts_owned: {from: "MirrorDungeonUI_2:ego_gift_list", en: Gifts Owned}
+  shop.sell_ask: {from: "MirrorDungeonUI_3:ego_gift_sell_confirm_format", re: true, en: "Sell.*Cost", zh: "经费.*售卖"}
+  shop.spend_cost: {from: "MirrorDungeonUI_4:purchase_personality_skill_desc", re: true, en: "spend\\s*\\d+\\s*cost", zh: "消耗\\s*\\d+\\s*经费"}
+  shop.spend_starlight: {from: "MirrorDungeonUI_7:purchase_personality_skill_by_starlight_desc", re: true, en: "spend\\s*\\d+\\s*starlight", zh: "消耗\\s*\\d+\\s*星芒"}
+  sinner.Yi Sang: {from: "IntroductionPreset:introduce_word_21", en: Yi Sang}
+  sinner.Faust: {from: "IntroductionPreset:introduce_word_26", en: Faust}
+  sinner.Don Quixote: {from: "IntroductionPreset:introduce_word_27", en: Don Quixote}
+  sinner.Ryōshū: {from: "IntroductionPreset:introduce_word_34", en: Ryōshū}
+  sinner.Meursault: {from: "IntroductionPreset:introduce_word_30", en: Meursault}
+  sinner.Hong Lu: {from: "IntroductionPreset:introduce_word_29", en: Hong Lu}
+  sinner.Heathcliff: {from: "IntroductionPreset:introduce_word_31", en: Heathcliff}
+  sinner.Ishmael: {from: "IntroductionPreset:introduce_word_25", en: Ishmael}
+  sinner.Rodion: {from: "IntroductionPreset:introduce_word_24", en: Rodion}
+  sinner.Sinclair: {from: "IntroductionPreset:introduce_word_33", en: Sinclair}
+  sinner.Outis: {from: "IntroductionPreset:introduce_word_28", en: Outis}
+  sinner.Gregor: {from: "IntroductionPreset:introduce_word_23", en: Gregor}
+  # A gift's keyword: the tab of the Gift Search page, the badge's word in an event option's hint and a gift card's text
+  keyword.Burn: {from: "EgoGiftCategory:Combustion", en: Burn}
+  keyword.Bleed: {from: "EgoGiftCategory:Laceration", en: Bleed}
+  keyword.Tremor: {from: "EgoGiftCategory:Vibration", en: Tremor}
+  keyword.Rupture: {from: "EgoGiftCategory:Burst", en: Rupture}
+  keyword.Sinking: {from: "EgoGiftCategory:Sinking", en: Sinking}
+  keyword.Poise: {from: "EgoGiftCategory:Breath", en: Poise}
+  keyword.Charge: {from: "EgoGiftCategory:Charge", en: Charge}
+  keyword.Slash: {from: "EgoGiftCategory:Slash", en: Slash}
+  keyword.Pierce: {from: "EgoGiftCategory:Penetrate", en: Pierce}
+  keyword.Blunt: {from: "EgoGiftCategory:Hit", en: Blunt}
+  keyword.Keywordless: {from: "EgoGiftCategory:None", en: Keywordless}
+  # What an event option's hint (the text under its line) says: each event's own text, no game text key holds it. `data`: the entry
+  # reads, as a regex, in at least one hint of data/event_table.json (English) and of data/event_text.json (LLC's `hint_cn`)
+  hint.check: {data: "an event option's hint", re: true, en: "\\bcheck\\b", zh: 判定}
+  hint.depending: {data: "an event option's hint", re: true, en: "\\bdepending on\\b", zh: 根据后续选项}
+  hint.battle: {data: "an event option's hint", re: true, en: "\\bwin the battle|\\d%\\s*chance", zh: "战斗胜利后|\\d%概率"}
+  hint.gift: {data: "an event option's hint", re: true, en: "E\\.?\\s*G\\.?\\s*O\\b.*Gift", zh: "E\\.G\\.O饰品"}
+  hint.gain: {data: "an event option's hint", re: true, en: "\\bgain an? ", zh: "获得\\d*件"}

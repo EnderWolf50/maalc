@@ -12,7 +12,7 @@ import recovery
 import run_start
 from actions import (RUN, TO_BATTLE, current_run, drag, end_battle, hands_back, log, options, page_guard, saturation,
                      screen, seen, still, stop, stuck, tap, tap_settled, tap_shown, tap_then, text, until)
-from ocrtext import fraction, has
+from ocrtext import fraction, has_key
 from reasons import Reason
 
 
@@ -71,9 +71,9 @@ FORMATION_BACK = (98, 43)  # the formation page's back arrow, top left
 def card_view(context, image):
     """The page in its card view: `image` when it shows one, else a screenshot once the details view (skills, E.G.O),
     which hides the order marks, is folded by its »."""
-    if has(text(context, image, DETAILS_BUTTON), "Details"):
+    if has_key(text(context, image, DETAILS_BUTTON), "battle.details"):
         return image
-    tap_shown(context, 826, 125, lambda im: has(text(context, im, DETAILS_BUTTON), "Details"), timeout=1.5)
+    tap_shown(context, 826, 125, lambda im: has_key(text(context, im, DETAILS_BUTTON), "battle.details"), timeout=1.5)
     return screen(context)
 
 
@@ -160,7 +160,7 @@ class Formation(CustomAction):
         dialog = []
 
         def cleared(image):
-            dialog[:] = [has(text(context, image, RESET_DIALOG), "Reset Deployment")]
+            dialog[:] = [has_key(text(context, image, RESET_DIALOG), "battle.reset_deployment")]
             return dialog[0] or count_is(0)(image)
 
         start, retaps, first_wait = time.monotonic(), 0, PICK_RETAP
@@ -526,7 +526,7 @@ class Wipe(CustomAction):
             return stop(context, Reason("retries used up", "RetriesUsedUp"))
         for _ in range(3):
             tap_settled(context, *DEFEAT_OPTIONS[choice], timeout=1.2)  # the options are cards: pick one, then Confirm
-            if tap_then(context, *DEFEAT_CONFIRM, lambda im: not has(text(context, im, DEFEAT_TEXT), "participating"),
+            if tap_then(context, *DEFEAT_CONFIRM, lambda im: not has_key(text(context, im, DEFEAT_TEXT), "battle.participating"),
                         timeout=2.5) is not None:
                 break
         else:

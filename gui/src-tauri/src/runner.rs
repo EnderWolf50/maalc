@@ -206,9 +206,25 @@ impl PcSize {
     }
 }
 
+/// The language the PC client shows (#1012): English, or Simplified Chinese through the LLC localization module.
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum PcLanguage {
+    #[default]
+    #[serde(rename = "en")]
+    En,
+    #[serde(rename = "zh_cn")]
+    ZhCn,
+}
+
+impl PcLanguage {
+    fn is_en(&self) -> bool {
+        *self == PcLanguage::En
+    }
+}
+
 /// The device a start asks for; each emulator part null for none (the runner then takes the first device it finds). The
 /// kind goes out only when it is pc, so an emulator start's line is the one it was before the field (#939); pc_size
-/// only when it is not keep (#940).
+/// only when it is not keep (#940), pc_language only when it is not en (#1012).
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default)]
 #[serde(default, deny_unknown_fields)]
 pub struct DeviceWant {
@@ -219,6 +235,8 @@ pub struct DeviceWant {
     pub mumu_manager: Option<String>,
     #[serde(skip_serializing_if = "PcSize::is_keep")]
     pub pc_size: PcSize,
+    #[serde(skip_serializing_if = "PcLanguage::is_en")]
+    pub pc_language: PcLanguage,
 }
 
 /// A task of a start: its entry node. It reads its options from the settings file at its start (#813).

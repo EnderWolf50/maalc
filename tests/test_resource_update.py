@@ -416,7 +416,7 @@ def cache_decorated_functions():
 
 def test_every_cache_in_agent_is_cleared_with_the_data_or_named_as_not_on_it():
     # a new @cache that reads data/ must join ru.DATA_CACHES, or say here that it does not
-    not_data = {"run_start._compact", "run_start._keywords"}
+    not_data = {"run_start._compact", "run_start._keywords", "game_text._keys"}  # game_text._keys: agent/game_text.json, not data/
     assert set(cache_decorated_functions()) == set(ru.DATA_CACHES) | not_data
 
 

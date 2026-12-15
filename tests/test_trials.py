@@ -433,3 +433,37 @@ def test_a_pack_want_on_a_boss_page_beats_a_main_card_through_a_heavy_trial(cont
     assert "Regular Operational Gear/pack-want gift 9 tier III trial Take Less Damage +2 score 4 total 4.28" in logs[0]
     assert logs[0].endswith("order [2, 0, 3, 1]")
     assert [t[0] for t in taps if t[1] == 300] == [903, 375]
+
+
+# -- the trials by game language (#1017) --------------------------------------------------------------------------------
+
+DATA = Path(__file__).resolve().parent.parent / "assets/resource/base/data"
+
+
+def test_every_trial_s_chinese_line_reads_as_its_effects_and_its_name_as_itself_among_its_pool(monkeypatch):
+    # LLC's Simplified text of each of the 105 trials: its effect line parses to the trial's effects, and its name is its own
+    import json
+
+    import names
+    table = yaml.safe_load((DATA / "trials.yaml").read_text(encoding="utf-8"))
+    text = json.loads((DATA / "trial_text.json").read_text(encoding="utf-8"))["trials"]
+    english = {t["id"]: r.parse_effects(text[t["id"]]["desc_en"]) for t in table["trials"].values()}  # the static data's own values differ for a few (Body Up II: 10%, not 12.5%)
+    monkeypatch.setenv("MAALC_GAME_LANGUAGE", "zh_cn")
+    for pool in {t["pool"] for t in table["trials"].values()}:
+        trials = r.trials_of(table, pool)
+        shown = names.trials_shown(trials)
+        by_shown = names.trials_by_shown(trials)
+        assert len(by_shown) == len(trials), pool
+        for n, t in trials.items():
+            assert shown[n] != n, n  # LLC's name, not the English fallback
+            line = text[t["id"]]["desc_cn"]
+            assert r.parse_effects(line) == english[t["id"]] != {}, (n, line)
+            assert set(r.parse_effects(line)) == set(t["effects"]), (n, line)
+            assert r.read_trial(shown[n], "", by_shown) == (shown[n], "name"), n
+
+
+def test_a_chinese_name_with_another_numeral_is_not_the_trial(monkeypatch):
+    monkeypatch.setenv("MAALC_GAME_LANGUAGE", "zh_cn")
+    trials = {"攻击等级强化I": {"effects": {"offense": 1}}, "攻击等级强化II": {"effects": {"offense": 2}}}
+    assert r.read_trial("攻击等级强化I", "", trials) == ("攻击等级强化I", "name")
+    assert r.read_trial("攻击等级强化III", "", trials) == (None, None)

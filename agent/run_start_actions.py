@@ -11,6 +11,7 @@ from maa.context import Context
 from maa.custom_action import CustomAction
 from maa.custom_recognition import CustomRecognition
 
+import game_text
 import gift_search
 import memlog
 import pack_cover
@@ -22,10 +23,11 @@ from battle_actions import card_view, deploy, participants
 from actions import (GET_CONFIRM, GET_TITLE, POPUPS, ROOT, RUN, STUCK, TASK, TO_BATTLE, back, box_centre, current_run,
                      data, dismissed_due, finish, flag_hit, get_plate, grid_moved, hands_back, keep_dismissed,
                      keep_floor_capture, log, note_got, number, ocr, on_page, option, options, page_guard,
-                     restart_floor_clock, run_team, screen, scroll, seen, shows, still, stop, stuck, swipe, tap, tap_shown, tap_then,
+                     restart_floor_clock, run_team, screen, scroll, seen, shows, shows_key, still, stop, stuck, swipe, tap, tap_shown, tap_then,
                      text, until)
-from ocrtext import compact, floor_number, has
+from ocrtext import compact, floor_number, fold, has_key
 from reasons import Reason
+from names import gift_shown_by_name, pack_english, pack_shown, packs_shown
 from settings import GIFT_KEYWORDS, SettingsError, gift_tables, load_settings
 from team_queue import pick_team
 
@@ -126,7 +128,7 @@ class PlanRun(CustomAction):
         log(f"new run: {difficulty}, team {team['name']!r} (TEAMS #{team['game_team']}), weekly bonuses left {weekly}, time limit {limit / 60:.0f} min a floor")
         # tap_shown: the dialog slides in, and its words read while it still falls sit outside MirrorEnterDialog's roi on
         # the hub's next look, which then plans the run again (#607, #531).
-        tap_shown(context, 1108, 494, shows(context, ENTER_DIALOG, "Will you enter"), timeout=3)
+        tap_shown(context, 1108, 494, shows_key(context, ENTER_DIALOG, "run.enter_dialog"), timeout=3)
         return True
 
 
@@ -144,7 +146,7 @@ class ParallelSwitch(CustomRecognition):
     def analyze(self, context: Context, argv: CustomRecognition.AnalyzeArg):
         on = json.loads(argv.custom_recognition_param)["on"]
         # "F7" wherever it sits: OCR may join it to the dungeon's name ("Sisyphe-F7"); "of" has no number after it
-        floor = floor_number(text(context, argv.image, EXPLORING), r"f")
+        floor = floor_number(text(context, argv.image, EXPLORING), english_label=r"f")
         if floor is not None:
             RUN["shown_floor"] = floor  # the paused run's, for a stop before its map or theme pack page (#552)
         return flag_hit() if run_start.parallel_switch(option("target_floor", 5), floor) is on else None
@@ -238,7 +240,7 @@ class SelectTeam(CustomAction):
         log(f"team TEAMS #{n}, Starlight Bonus {bonus}")
         # LevelWarning when the team is under the recommended level, else the starlight page; the team page
         # reads through the warning, so leaving it early would have MirrorHub pick the team twice.
-        warning, starlight = shows(context, LEVEL_WARNING, "recommended level"), shows(context, STARLIGHT_HEADER, "Available")
+        warning, starlight = shows_key(context, LEVEL_WARNING, "run.level_warning"), shows_key(context, STARLIGHT_HEADER, "run.starlight_available")
         tap_then(context, 1145, 587, lambda im: warning(im) or starlight(im), timeout=4)
         return True
 
@@ -341,7 +343,7 @@ class BuyStarlight(CustomAction):
             log(f"grace {n} {level} for {price}, {now} left" if now >= 0 else f"grace {n} {level} for {price}, {-now} paid from owned starlight")
             available = now
         run["starlight_unspent"] = max(available, 0)  # added to the Owned box at once unless ConfirmStarlight converts it (#73)
-        tap_then(context, 1195, 672, shows(context, STARLIGHT_DIALOG, "Continue with selected"), timeout=3)
+        tap_then(context, 1195, 672, shows_key(context, STARLIGHT_DIALOG, "run.starlight_continue"), timeout=3)
         return True
 
     @staticmethod
@@ -380,15 +382,15 @@ class ConfirmStarlight(CustomAction):
             # The line under the checkbox: "Any unspent Starlight will be added ..." when off,
             # "Coverts any remaining Starlight ..." when on.
             note = text(context, image, STARLIGHT_NOTE)
-            on = True if has(note, "remaining") else False if has(note, "unspent") else None
+            on = True if has_key(note, "run.convert_on") else False if has_key(note, "run.convert_off") else None
             if on == want:
                 if want:
                     run["starlight_unspent"] = 0
                 # The dialog stays up behind the game's Connecting; MirrorHub would confirm it twice.
-                tap_then(context, 738, 530, shows(context, STARTING_GIFT_HEADER, "Selected E"), timeout=4)
+                tap_then(context, 738, 530, shows_key(context, STARTING_GIFT_HEADER, "run.starting_gift_header_ego"), timeout=4)
                 return True
             if on is not None:
-                tap_then(context, 727, 363, lambda im: has(text(context, im, STARLIGHT_NOTE), "remaining" if want else "unspent"))
+                tap_then(context, 727, 363, lambda im: has_key(text(context, im, STARLIGHT_NOTE), "run.convert_on" if want else "run.convert_off"))
         return stuck("could not set Convert Starlight to Cost")
 
 
@@ -420,7 +422,7 @@ class PickStartingGift(CustomAction):
                 tap_then(context, 970, gift_y, lambda im: self.count(context, im) != before, timeout=1.5)
             still(context, timeout=1.0)  # Live: Select ignores a tap in the picking animation
         # Live: the first tap on Select right after picking is often ignored.
-        header, popup = shows(context, STARTING_GIFT_HEADER, "Selected"), shows(context, GET_TITLE, "GET")
+        header, popup = shows_key(context, STARTING_GIFT_HEADER, "run.starting_gift_header"), shows_key(context, GET_TITLE, "get.title")
         for _ in range(4):
             page_guard(context, "StartingGift")
             if tap_then(context, 1080, 587, lambda im: popup(im) or not header(im), timeout=2.5) is not None:
@@ -437,7 +439,7 @@ class PickStartingGift(CustomAction):
         """
         def switch(image):
             shown = text(context, image, [1100, 145, 85, 28])
-            return False if has(shown, "OFF") else True if has(shown, "ON") else None
+            return False if has_key(shown, "switch.off") else True if has_key(shown, "switch.on") else None
 
         for _ in range(3):
             on = switch(page_guard(context, "StartingGift"))
@@ -473,7 +475,7 @@ class GiftGet(CustomAction):
     """
 
     def run(self, context: Context, argv: CustomAction.RunArg) -> bool:
-        title = shows(context, GET_TITLE, "GET")
+        title = shows_key(context, GET_TITLE, "get.title")
         image = screen(context)
         for _ in range(GIFT_WINDOWS):
             before = note_got(context, image)[0]
@@ -526,9 +528,9 @@ class GiftSearch(CustomAction):
         search = run["team"]["gift_search"]
         wanted = search["gifts"] if search["enabled"] else []
         names = [g["name"] for g in wanted]
-        if has(text(context, screen(context), SEARCH_DIALOG), "Consume"):
+        if has_key(text(context, screen(context), SEARCH_DIALOG), "run.search_consume"):
             # left open by an earlier try: check the picks again
-            tap_then(context, *SEARCH_DIALOG_BUTTONS["cancel"], lambda im: not has(text(context, im, SEARCH_DIALOG), "Consume"), timeout=1.5)
+            tap_then(context, *SEARCH_DIALOG_BUTTONS["cancel"], lambda im: not has_key(text(context, im, SEARCH_DIALOG), "run.search_consume"), timeout=1.5)
         tried, dropped = [], 0
         while True:
             image = page_guard(context, "GiftSearch")
@@ -551,13 +553,13 @@ class GiftSearch(CustomAction):
                 log(f"gift search: {gift['name']} ({gift['keyword']} tier {gift['tier']}) not picked: not on the page, owned or unaffordable")
         if not chosen or unwanted:
             log("gift search: refused" + (f", {chosen} would not unselect" if unwanted else ""))
-            tap_then(context, *SEARCH_REFUSE, shows(context, FORGO_DIALOG, "Forgo"), timeout=2)
+            tap_then(context, *SEARCH_REFUSE, shows_key(context, FORGO_DIALOG, "run.search_forgo"), timeout=2)
             return True
         owned = gift_search.owned_starlight(*(text(context, image, roi) for roi in SEARCH_OWNED))
         # Select asks "Consume N Starlight to search and obtain these E.G.O Gifts?"; the GET! windows are MirrorHub's.
         for _ in range(3):
             page_guard(context, "GiftSearch")
-            asked = tap_then(context, *SEARCH_SELECT, shows(context, SEARCH_DIALOG, "Consume"), timeout=2)
+            asked = tap_then(context, *SEARCH_SELECT, shows_key(context, SEARCH_DIALOG, "run.search_consume"), timeout=2)
             if asked is not None:
                 ask = text(context, asked, SEARCH_DIALOG)
                 break
@@ -566,8 +568,8 @@ class GiftSearch(CustomAction):
         # Live (run13c): the dialog reads while it still drops in on its chains, and a tap then does nothing.
         page_guard(context, "GiftSearch", image=still(context, timeout=1.5))  # also under its Consume dialog (maatools: GiftSearchConfirm.png)
         # The search page reads through the dialog and again before the first window: leaving early would buy twice.
-        tap_then(context, *SEARCH_DIALOG_BUTTONS["confirm"], shows(context, GET_TITLE, "GET"), timeout=4)
-        price = number(ask.split("Starlight")[0])
+        tap_then(context, *SEARCH_DIALOG_BUTTONS["confirm"], shows_key(context, GET_TITLE, "get.title"), timeout=4)
+        price = number(fold(ask).split(fold(game_text.text("run.starlight")))[0])
         # The Owned box counts the Starlight left unspent on the starlight page (#73): not the account's before the run.
         before = owned[0] - RUN.get("starlight_unspent", 0) if owned else None
         after = before - price if before is not None and price is not None else None
@@ -577,9 +579,11 @@ class GiftSearch(CustomAction):
 
     @staticmethod
     def chosen(context, image, names):
-        """The gifts the Selected E.G.O Gift panel lists, as the team's names where they match."""
+        """The gifts the Selected E.G.O Gift panel lists, as the team's names where they match. The panel shows each name in the
+        run's game language (#1017), the team's list in English: matched on what the page shows, answered with the team's."""
+        shown = {gift_shown_by_name(n): n for n in names}
         texts = [text(context, image, [922, y, 270, 34]) for y in SEARCH_PANEL_Y]
-        return [run_start.match_name(t, names) or t for t in texts if t.strip()]
+        return [shown.get(run_start.match_name(t, list(shown))) or t for t in texts if t.strip()]
 
     @staticmethod
     def pick(context, gift):
@@ -674,7 +678,7 @@ class GiftSearch(CustomAction):
         before = GiftSearch.chosen(context, image, [])
         after = tap_then(context, x, y, lambda im: GiftSearch.chosen(context, im, []) != before, timeout=1)
         new = [t for t in GiftSearch.chosen(context, after if after is not None else screen(context), []) if t not in before]
-        if new and run_start.match_name(new[0], [name]):
+        if new and run_start.match_name(new[0], [gift_shown_by_name(name)]):
             return True
         if new:
             log(f"gift search: the icon match picked {new[0]}, not {name}: unselected")
@@ -710,6 +714,11 @@ def note_pack(name):
     # A re-run (BokGak) shows the original's title: a card whose BokGak line was read is already the copy's name (one id), else the
     # pull may be either: note both (some recipes name only the re-run).
     RUN["packs"] += [i for i in (ids[name], ids.get(f"{name} BokGak")) if i is not None and i not in RUN["packs"]]
+
+
+def shown_cover(found):
+    """pack_cover.read_cover's (pack, correlation) with the pack by the name the page shows (#1017); None stays None."""
+    return found and (pack_shown(found[0]), *found[1:])
 
 
 def pack_titles(context, image):
@@ -749,7 +758,7 @@ class PassAdversity(CustomAction):
         found = []
 
         def challenge(im):
-            found[:] = [b for t, b in ocr(context, im, ADVERSITY_BUTTON) if has(t, "Challenge")]
+            found[:] = [b for t, b in ocr(context, im, ADVERSITY_BUTTON) if has_key(t, "run.adversity_challenge")]
             return bool(found)
 
         shown = until(context, challenge, timeout=ADVERSITY_SHOWS)
@@ -802,7 +811,8 @@ class PickThemePack(CustomAction):
         if not self.set_difficulty(context, floor, want):
             return stuck(f"floor {floor} difficulty did not switch to {'HARD' if want else 'NORMAL'}")
 
-        plan, file_packs, event_packs, file_art = theme_pack_plan(run["settings"], run["team"])
+        # The cards show each pack under the name of the run's game language (#1017); the plan, the data file and the pack ids name it in English
+        plan, file_packs, event_packs, file_art = packs_shown(*theme_pack_plan(run["settings"], run["team"]))
         packs, names, title_art = run_start.floor_reads(file_packs, plan["weights"], file_art, floor)  # #387: the floor's packs
         setting = options()["theme_pack_refresh"]
         prev = None
@@ -820,7 +830,7 @@ class PickThemePack(CustomAction):
                 return stuck("no theme pack titles read")
             keep_floor_capture("pack", floor, page)  # #848: the floor's first dealt hand, once its cards stood still
             ranked = run_start.rank_packs([lines for _, lines in cards], names, plan, title_art,
-                                          lambda i, allowed: pack_cover.read_cover(page, cards[i][0], allowed))
+                                          lambda i, allowed: shown_cover(pack_cover.read_cover(page, cards[i][0], {pack_english(n) for n in allowed})))
             slots = run_start.event_slots(floor, [t for t, _, _ in ranked], event_packs, packs)
             log(f"floor {floor} packs, threshold {plan['threshold']}: "
                 + ", ".join(f"{t} ({w}{', event' if e else ''})" for (t, w, _), e in zip(ranked, slots)))
@@ -840,10 +850,10 @@ class PickThemePack(CustomAction):
         x = cards[i][0]
         log(f"floor {floor}: pull {ranked[i][0]!r} ({ranked[i][1]}{'' if meets else ', below the threshold'})")
         swipe(context, x, 330, x, 650, ms=600, wait=0)
-        note_pack(ranked[i][0])
+        note_pack(pack_english(ranked[i][0]))
         RUN["fresh_floor"] = True  # find_bus: the new map takes no drag for its first seconds
         # The page fades out slowly; do not let MirrorHub pull twice.
-        until(context, lambda im: not has(text(context, im, [480, 100, 320, 40]), "FLOOR"), timeout=9)
+        until(context, lambda im: not has_key(text(context, im, [480, 100, 320, 40]), "run.theme_pack_floor"), timeout=9)
         return True
 
     @staticmethod

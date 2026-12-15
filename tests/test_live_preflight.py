@@ -206,3 +206,21 @@ def test_a_pc_screen_check_reads_the_pc_window_with_the_pc_layer_and_names_the_s
     monkeypatch.setattr(pf, "look", lambda root, port, shot, kind="emulator": seen.append(kind) or "UpdateDialog")
     assert pf.main(["screen", "--device", "pc", "--install", str(tmp_path)]) == 1
     assert seen == ["pc"] and "Steam" in capsys.readouterr().out
+
+
+def test_a_pc_screen_check_names_the_screen_with_the_chinese_layer_when_told_the_client_is_chinese(tmp_path, monkeypatch, capsys):
+    # the client with the LLC localization shows the main screen in Chinese: only the pc_zh_cn layer reads it (#1015, ADR 0018)
+    from test_live_pc_shots import hold_lane
+
+    hold_lane(tmp_path, monkeypatch)
+    seen = []
+    monkeypatch.setattr(pf, "look", lambda root, port, shot, kind="emulator", pc_language="en":
+                        seen.append((kind, pc_language)) or "HomeReached")
+    assert pf.main(["screen", "--device", "pc", "--pc-language", "zh_cn", "--install", str(tmp_path)]) == 0
+    assert seen == [("pc", "zh_cn")] and "main screen" in capsys.readouterr().out
+
+
+def test_the_emulators_screen_check_has_no_pc_language(tmp_path, capsys):
+    with pytest.raises(SystemExit):
+        pf.main(["screen", "--pc-language", "zh_cn", "--install", str(tmp_path)])
+    assert "give --device pc" in capsys.readouterr().err  # not argparse's unknown-option error

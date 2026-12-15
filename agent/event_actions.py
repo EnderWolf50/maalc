@@ -1,7 +1,5 @@
 """An encounter's pages: the event and its choices, the reward cards, and the gift choice."""
 
-import functools
-import json
 import re
 import time
 
@@ -10,16 +8,17 @@ from maa.agent.agent_server import AgentServer
 from maa.context import Context
 from maa.custom_action import CustomAction
 
+import game_text
 import gift_search
+import names
 import recovery
 import rewards
 import run_start
 import shop
 from actions import (ENDS_ON, GET_TITLE, GIFT_IDS, GIFT_NAMES, GIFT_TIERS, POPUPS, RUN, PageEnded, avoided_gifts, columns,
-                     current_run, data, get_window, gone, hands_back, hold, log, moved, note_got, ocr, on_page, page_guard, screen, scroll, shows,
+                     current_run, data, get_window, gone, hands_back, hold, log, moved, note_got, ocr, on_page, page_guard, screen, scroll, shows_key,
                      still, stuck, STUCK, tap, text, until, want_of)
-from ocrtext import compact, has
-from settings import data_dir
+from ocrtext import compact, has_key
 
 
 # Events, reward cards and gifts (spec 03 sections 10-12).
@@ -38,7 +37,7 @@ EVENT_TEXT_TAPS = 30
 # the wait, and the text kept up at 0.15 s (no tap lost; the user's own taps 0.15 s).
 EVENT_TAP_EVERY, EVENT_READ_EVERY = 0.15, 3
 EVENT_TAKE = 1.5  # s a tap on an event page has to show
-EVENT_LABELS = {"skip", "proceed", "continue", "commence"}  # the Event node's expected, compact()ed
+EVENT_LABELS = {compact(game_text.text(k)) for k in ("event.skip", "event.proceed", "event.continue", "event.commence")}  # the Event node's expected, compact()ed
 EVENT_BUTTON_LABEL = [1040, 612, 190, 66]  # the Event node's roi; on most maps the bottom bar's lever reads there (#511)
 # s the map an event ends on holds still before Event hands back: GET! windows come over it, and close on the corner taps
 # (#309). The 2026-10-23 window recording, 28 event ends (#511): the map held still at most 0.23 s before a window came;
@@ -56,10 +55,9 @@ CHOICE_STEP = 150  # px per drag of a list that scrolls: about a card (130-150 p
 CHOICE_SCROLLS = 6  # drags at most to an end of the list
 
 
-@functools.cache
 def event_table():
-    """data/event_table.json's events (spec 03 section 10, #93), read once."""
-    return json.loads((data_dir() / "event_table.json").read_text(encoding="utf-8"))["events"]
+    """data/event_table.json's events (spec 03 section 10, #93), as the run's game language shows them (#1017)."""
+    return names.event_table()
 
 
 def red_button(image):
@@ -102,7 +100,7 @@ class Event(CustomAction):
         elif card_alone(image):
             tap(context, *EVENT_CARD, wait=0)
             Event.settle(context, image)
-        elif has(text(context, image, CHECK_PROMPT), "Choose a character"):
+        elif has_key(text(context, image, CHECK_PROMPT), "event.choose_character"):
             # One read per portrait: read as a row, neighbouring captions run together ("HighVery Low").
             captions = [(text(context, image, [x - 38, 605, 76, 24], only_rec=True), x) for x in EVENT_PORTRAIT_X]
             # The odds are drawn after the prompt (#380): in the first EVENT_ODDS_WAIT s with none read, no blind first
@@ -120,7 +118,7 @@ class Event(CustomAction):
             tap(context, captions[i][1], EVENT_PORTRAIT_Y, wait=0)
             if Event.settle(context, image) is None:
                 checked.add(i)
-        elif has(text(context, image, CHOICES_HEADER), "Choices"):
+        elif has_key(text(context, image, CHOICES_HEADER), "event.choices"):
             checked.clear()
             event.pop("prompt_at", None)
             run = RUN if "lux" in RUN else current_run(context)  # a Luxcavation battle's (J1): its team, no Mirror run plan
@@ -157,7 +155,7 @@ class Event(CustomAction):
                 log(f"event: {options[i][0]!r} did nothing: try another")
                 tried.add(options[i][0])
             # A lit card changes the panel before the page goes: MirrorHub reading Choices would take one again.
-            elif (after := until(context, gone(context, {"roi": CHOICES_HEADER, "expected": "Choices"}, image), timeout=EVENT_TAKE)) is None:
+            elif (after := until(context, gone(context, {"roi": CHOICES_HEADER, "expected": re.escape(game_text.text("event.choices"))}, image), timeout=EVENT_TAKE)) is None:
                 log(f"event: Choices still up {EVENT_TAKE} s after taking {options[i][0]!r}")
             else:
                 if REPEATING_PAGES & rewards.event_ids(" ".join(story), event_table()):
@@ -255,7 +253,7 @@ class Event(CustomAction):
             # The label roi reads empty off the event page, on a map too (MapCostFloor3.png): the map waits for the guard.
             if not text(context, image, EVENT_BUTTON_LABEL) and not on_page(context, image, *ENDS_ON["Event"]):
                 break
-            if any(has(text(context, image, roi), k) for k, roi in (("Choices", CHOICES_HEADER), ("Choose a character", CHECK_PROMPT))):
+            if any(has_key(text(context, image, roi), k) for k, roi in (("event.choices", CHOICES_HEADER), ("event.choose_character", CHECK_PROMPT))):
                 break
 
     @staticmethod
@@ -385,8 +383,8 @@ class RewardCard(CustomAction):
             m = re.search(r"(\d)\s*/\s*(\d)", text(context, image, SELECTABLE))
             if m and m[1] == m[2]:
                 tap(context, *CARD_CONFIRM, wait=0)
-                get = shows(context, GET_TITLE, "GET")  # a gift's popup leaves the title up: MirrorHub hands it to GiftGet (#377)
-                until(context, lambda im: not has(text(context, im, REWARD_TITLE), "Encounter Reward") or get(im))
+                get = shows_key(context, GET_TITLE, "get.title")  # a gift's popup leaves the title up: MirrorHub hands it to GiftGet (#377)
+                until(context, lambda im: not has_key(text(context, im, REWARD_TITLE), "event.encounter_reward") or get(im))
                 return True
             if not m:  # no count to tell a tap by: the page is not up
                 continue
@@ -457,7 +455,7 @@ def trial_card(context, image, x):
             level = int(badge[1])
         elif by >= TRIAL_NAME_FOOT:
             line.append(t)
-        elif len(compact(t)) >= 3 and not has(t, "Mounting"):
+        elif len(compact(t)) >= 3 and not has_key(t, "event.mounting_trials"):
             name.append(t)
     return level, " ".join(name), " ".join(line)
 
@@ -468,13 +466,13 @@ def gift_cards(context, image):
     The "Acquire E.G.O Gift" tab sits on each card's top-right corner, 114 px right of its centre; no tab, no centres.
     """
     results = ocr(context, image, GIFT_CARDS)
-    centres = sorted(x + w - 114 for t, (x, y, w, h) in results if has(t, "Acquire"))
+    centres = sorted(x + w - 114 for t, (x, y, w, h) in results if has_key(t, "event.acquire_gift"))
     lines = [[] for _ in centres]
     for t, (x, y, w, h) in results:
         i = min(range(len(centres)), key=lambda i: abs(centres[i] - x - w // 2), default=None)
-        if i is not None and abs(centres[i] - x - w // 2) < 130 and not has(t, "Acquire"):
+        if i is not None and abs(centres[i] - x - w // 2) < 130 and not has_key(t, "event.acquire_gift"):
             lines[i].append((y, t))
-    return centres, lines, any(has(t, "Mounting") for t, _ in results)
+    return centres, lines, any(has_key(t, "event.mounting_trials") for t, _ in results)
 
 
 @AgentServer.custom_action("PickGift")
@@ -500,12 +498,15 @@ class PickGift(CustomAction):
         pool = rewards.trials_of(table, run.get("floor")) or rewards.trials_of(table, None)
         overrides = {o["trial"]: o["risk"] for o in run["settings"]["trial_risk_overrides"]}
         scores = rewards.scores(pool, table["model"], run.get("trial_coins", 0), overrides)
-        avoid = [g["name"] for g in avoided_gifts(run["team"])]
+        avoid = [names.gift_shown(g["id"], g["name"]) for g in avoided_gifts(run["team"])]  # as the cards show them (#1017)
+        shown = names.trials_shown(pool)  # the cards show a trial under the name of the run's game language
+        english = {s: n for n, s in shown.items()}
+        by_shown = names.trials_by_shown(pool)
         wanting = want_of(run)
-        cards, names = [], []
+        cards, trial_names = [], []
         for x, card in zip(centres, lines):
             gift = " ".join(t for y, t in card if y < 410)
-            owned = any(compact(t) == "owned" for _, t in card)
+            owned = any(compact(t) == compact(game_text.text("event.owned")) for _, t in card)
             kind = rewards.gift_kind(gift, run["team"]["keyword"], owned, avoid)
             gift_id = rewards.card_gift(card, GIFT_IDS)
             label = GIFT_NAMES[gift_id] if gift_id else repr(rewards.card_title(card))
@@ -514,14 +515,15 @@ class PickGift(CustomAction):
             if trials:  # the tier counts on the boss page only (#381); a fight's page stays main > other > owned
                 tier = GIFT_TIERS[gift_id] if gift_id is not None else gift_tier(image, x)
                 level, read, line = trial_card(context, image, x)
-                name, how = rewards.read_trial(read, line, pool)
+                seen, how = rewards.read_trial(read, line, by_shown)
+                name = english.get(seen)
                 score = scores[name] if name else max(scores.values())  # unread: the pool's worst
                 cost = rewards.burden(score, level, table["model"])
                 trial_note = f"{name or '?'} +{'?' if level is None else level} score {score:g}"
-                if not name or compact(read) != compact(name):  # the name read is not the trial's: what was, for the log
+                if not name or compact(read) != compact(seen):  # the name read is not the trial's: what was, for the log
                     trial_note += f" ({f'by its {how}' if how else 'unread: the pool worst'}, read {read!r} / {line!r})"
             cards.append(rewards.Card(kind, tier, cost, label, gift_id, trial_note, rewards.category(kind, want)))
-            names.append(name)
+            trial_names.append(name)
         ranked = rewards.rank_gifts(cards)
         log("gifts: " + ", ".join(rewards.card_line(c) for c in cards) + f": order {ranked}")
 
@@ -534,10 +536,10 @@ class PickGift(CustomAction):
         for _ in range(3):
             page_guard(context, "GiftChoice")
             tap(context, *GIFT_SELECT, wait=0)
-            if until(context, lambda im: not has(text(context, im, REFUSE_GIFT), "Refuse")) is not None:
+            if until(context, lambda im: not has_key(text(context, im, REFUSE_GIFT), "event.refuse_gift")) is not None:
                 # The run's Coin Power units so far, for the budget of pools past early_pools (spec 03 section 12)
                 hold([cards[i].gift_id for i in taken if cards[i].gift_id])
-                coins = sum(table["trials"][names[i]]["effects"].get("coin", 0) for i in taken if names[i])
+                coins = sum(table["trials"][trial_names[i]]["effects"].get("coin", 0) for i in taken if trial_names[i])
                 if coins:
                     RUN["trial_coins"] = run.get("trial_coins", 0) + coins
                     log(f"trials: {RUN['trial_coins']} Coin Power units this run")

@@ -8,12 +8,13 @@ from maa.agent.agent_server import AgentServer
 from maa.context import Context
 from maa.custom_action import CustomAction
 
+import game_text
 import recovery
 import settlement
 from actions import (DIALOG_CANCEL, DIALOG_CONFIRM, DIALOG_TEXT, ROOT, RUN, STUCK, TASK, box_centre, current_run,
                      dismissed_due, hands_back, keep_dismissed, keep_floor_capture, log, number, ocr, option, options,
                      page_guard, run_line, screen, still, stop, stuck, tap_shown, tap_then, text, until)
-from ocrtext import has
+from ocrtext import has, has_key
 from team_queue import requeue
 
 
@@ -28,7 +29,7 @@ FIRST_FLOOR = [96, 238, 64, 36]  # Dungeon Progress's floor 1 tile, left of the 
 
 def reward_up(context, image):
     """Whether the Exploration Reward window's title reads; it does under its dialogs too."""
-    return has(text(context, image, REWARD_TITLE_ROI), "Exploration Reward")
+    return has_key(text(context, image, REWARD_TITLE_ROI), "settle.title")
 
 
 def claim_asks(context, image):
@@ -42,7 +43,7 @@ def toggles(context, image):
     for x in TOGGLE_X:
         dx, y, w, h = TOGGLE_ROI
         t = text(context, image, [x + dx, y, w, h], only_rec=True)
-        out.append(False if has(t, "OFF") else True if has(t, "ON") else None)
+        out.append(False if has_key(t, "switch.off") else True if has_key(t, "switch.on") else None)
     return out
 
 
@@ -67,7 +68,7 @@ class ParallelPrompt(CustomAction):
     def run(self, context: Context, argv: CustomAction.RunArg) -> bool:
         after = json.loads(argv.custom_action_param)["after"]
         target = option("target_floor", 5)
-        word = "Confirm" if settlement.goes_on(after, target) else "Cancel"
+        word = game_text.text("settle.confirm" if settlement.goes_on(after, target) else "settle.cancel")
         image = screen(context)
         now = time.monotonic()
         if dismissed_due(argv.node_name, now):
