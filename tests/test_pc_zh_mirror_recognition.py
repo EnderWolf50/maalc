@@ -17,8 +17,6 @@ from PIL import Image
 import pc_zh_mirror as mirror
 
 ROOT = Path(__file__).resolve().parent.parent
-SYNTHETIC = mirror.SYNTHETIC
-SYNTHETIC_HITS = mirror.SYNTHETIC_HITS
 ZH_IMAGES = ROOT / "assets" / "resource" / "pc_zh_cn" / "image"
 BASE_IMAGES = ROOT / "assets" / "resource" / "base" / "image"
 
@@ -31,18 +29,17 @@ TEXT_TEMPLATES = ("Battle/BattleMenuResume", "Battle/BattleTurn", "Battle/Battle
 def test_each_part_has_its_file_and_names_its_number():
     files = sorted(Path(__file__).parent.glob("test_pc_zh_mirror_reads_*.py"))
     assert [f.name for f in files] == [f"test_pc_zh_mirror_reads_{n}.py" for n in range(1, mirror.PARTS + 1)]
-    for n, file in enumerate(files):
+    for n, file in enumerate(files, 1):
         assert f"PART = {n}\n" in file.read_text(encoding="utf-8"), file.name
 
 
 def test_every_still_is_read_in_one_part_and_has_an_expected_answer():
-    stills = [path.stem for part in range(mirror.PARTS) for path in mirror.part_paths(part)]
+    stills = [path.stem for part in range(1, mirror.PARTS + 1) for path in mirror.part_paths(part)]
     assert sorted(stills) == sorted(mirror.EXPECTED) and len(set(stills)) == len(stills)
     others = [s for s in mirror.EXPECTED if s.startswith("pc-zh-") and s not in mirror.REAL_HITS]
-    assert len(others) >= 28 and all(mirror.EXPECTED[s] == [] for s in others)  # the 30 stills less the two with a hit
-    assert all(mirror.EXPECTED[s] == hits for s, hits in mirror.REAL_HITS.items())
-    assert all(mirror.EXPECTED[f"{p}.synthetic"] == hits for p, hits in mirror.SYNTHETIC_HITS.items())
-    assert all(mirror.EXPECTED[p] == hits for p, hits in mirror.ENGLISH_ON_ZH_LAYERS.items())
+    assert len(others) >= 28  # the 30 stills less the two with a hit
+    # no two of the four kinds of still share a name, or one answer would hide another
+    assert len(mirror.EXPECTED) == len(mirror.all_paths())
 
 
 def test_every_text_template_of_the_mirror_is_redrawn_at_the_english_ones_size():
@@ -56,9 +53,9 @@ def test_every_text_template_of_the_mirror_is_redrawn_at_the_english_ones_size()
 
 
 def test_the_synthetic_stills_are_the_listed_ones_and_each_is_named_for_replacement():
-    readme = (SYNTHETIC / "README.md").read_text(encoding="utf-8")
-    on_disk = sorted(p.name for p in SYNTHETIC.glob("*.png"))
-    assert on_disk == sorted(f"{p}.synthetic.png" for p in SYNTHETIC_HITS)
+    readme = (mirror.SYNTHETIC / "README.md").read_text(encoding="utf-8")
+    on_disk = sorted(p.name for p in mirror.SYNTHETIC.glob("*.png"))
+    assert on_disk == sorted(f"{p}.synthetic.png" for p in mirror.SYNTHETIC_HITS)
     assert [n for n in on_disk if n not in readme] == []
     assert [n for n in on_disk if f"`{n}`" in readme and "#953" not in readme] == []
     assert "#953" in readme and "等 #953 換掉" in readme

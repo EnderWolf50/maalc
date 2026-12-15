@@ -5,7 +5,7 @@ import pytest
 
 import pc_zh_mirror as mirror
 
-PART = 6
+PART = 7
 reads = mirror.reads_fixture(PART)
 
 

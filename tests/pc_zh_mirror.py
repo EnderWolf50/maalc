@@ -5,7 +5,7 @@ Each still runs through the runner's bundle order for a PC run in Simplified Chi
 tests/test_pc_zh_recognition.py does for the first batch. A still hits the nodes listed for it and no other of the mirror's.
 
 About 100 stills read by 45 nodes (an OCR read each, 45 ms) take 190 s of one child. The stills are read in PARTS children, one
-per tests/test_pc_zh_mirror_reads_<n>.py, so CI's file split puts the parts on different shards and no test runs near
+per tests/test_pc_zh_mirror_reads_<n>.py: CI splits the files over its shards, and no test runs near
 the 300 s a test may take (it timed out on CI as one child, and a split into 3 children in one file still took 280 s on a slow
 runner). Each part is 12 or 13 stills, about 25 s locally. The pytest process holds MaaFramework in AgentServer mode, so a part
 runs in a child process, this file run as a script (python tests/pc_zh_mirror.py <part>); each child holds about 1 GB.
@@ -114,8 +114,8 @@ def all_paths():
 
 
 def part_paths(part):
-    """The stills child number `part` reads: every PARTS-th one, so the real, synthetic and English ones spread alike."""
-    return all_paths()[part::PARTS]
+    """The stills child number `part` reads: the PARTS-th share, `part` counted from 1 as the file names are, so the real, synthetic and English ones spread alike."""
+    return all_paths()[part - 1::PARTS]
 
 
 def read_part(part):
