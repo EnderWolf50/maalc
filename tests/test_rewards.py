@@ -7,6 +7,7 @@ import numpy as np
 import pytest
 import yaml
 
+import game_text
 import rewards as r
 
 DATA = Path(__file__).resolve().parent.parent / "assets/resource/base/data"
@@ -569,3 +570,32 @@ def test_a_chinese_gift_card_is_the_main_keyword_by_its_chinese_word_and_avoided
     assert r.gift_kind(card, "Poise", False) == "other"
     assert r.gift_kind(card, "Burn", True) == "owned"
     assert r.gift_kind("白棉 一件饰品", "Burn", False, ["白棉"]) == "avoid"
+
+# --- Simplified Chinese (#1014, ADR 0018): the same rules on the texts of the zh client ---------------------
+# The strings are LLC's (agent/game_text.json); no capture of these pages exists yet, so each case is the text the rule's page
+# would read as, which the English tests' cases show for English.
+
+
+@pytest.fixture
+def chinese(monkeypatch):
+    monkeypatch.setenv(game_text.LANGUAGE_ENV, "zh_cn")
+
+
+@pytest.mark.parametrize("caption, rank", [("极低", 0), ("低", 1), ("一般", 2), ("高", 3), ("极高", 4), ("成功概率 极高", 4), ("无", None)])
+@pytest.mark.usefixtures("chinese")
+def test_the_odds_of_a_check_read_by_their_chinese_level(caption, rank):
+    assert r.odds_rank(caption) == rank
+
+
+@pytest.mark.usefixtures("chinese")
+def test_the_best_odds_pick_the_checker(monkeypatch):
+    assert r.pick_checker([("低", 100), ("极高", 300), ("高", 200)]) == 1
+
+
+@pytest.mark.usefixtures("chinese")
+def test_a_reward_card_is_typed_by_its_chinese_words():
+    assert r.card_type("星芒 300") == "Starlight"
+    assert r.card_type("随机饰品") == "Random E.G.O Gift"
+    assert r.card_type("经费 概率 饰品") == "Cost & Keyword Gift Chance"
+    assert r.card_type("经费 300") == "Cost"
+    assert r.card_type("无") is None

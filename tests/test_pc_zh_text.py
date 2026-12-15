@@ -275,3 +275,154 @@ def test_the_daily_prompts_and_labels_of_the_layer_read_the_clients_chinese_text
         layer["LuxResult"]["all_of"], ("通关奖励", "模块消耗"), strict=True))
     assert all(re.search(sub["expected"], text) for sub, text in zip(
         layer["LuxTeamSelect"]["all_of"], ("编队", "开始战斗"), strict=True))
+
+# --- the mirror dungeon's nodes (#1016, ADR 0018) --------------------
+# What the mirror dungeon's nodes (#1016) added to the PC Simplified Chinese generator and its table (ADR 0018).
+# 
+# Two things the first batch (#1013, tests/test_pc_zh_text.py) did not need: a label the game draws in capitals from a mixed-case
+# string (`THEME PACK`), and an expected whose text is a key plus a value the key does not hold (`Parallel Superposition Mode :`
+# and ON). The committed files for the mirror nodes are held by tests/test_pc_zh_text.py; the recognition on the stills by
+# tests/test_pc_zh_mirror_recognition.py.
+
+MIRROR_NODES = {
+    "ThemePack": {"recognition": "OCR", "expected": "THEME ?PACK"},
+    "ParallelModeOn": {"recognition": "OCR", "expected": r"Superposition.*:\s*[Oo0]N\b"},
+}
+MIRROR_EN = {"A:pack": "Select Floor {0} Theme Pack", "A:mode": "Parallel Superposition Mode : "}
+MIRROR_ZH = {"A:pack": "选择{0}层主题卡包", "A:mode": "平行叠加模式："}
+
+
+def test_a_label_the_game_draws_in_capitals_reads_as_its_mixed_case_string():
+    # the string table has `Select Floor {0} Theme Pack`; the screen shows capitals, and the base expected is written for the screen
+    table = {"nodes": {"ThemePack": {".": "<<A:pack>>"}}}
+    assert pz.english_problems(table, MIRROR_NODES, MIRROR_EN) == []
+
+
+def test_a_key_that_reads_as_neither_the_text_nor_its_capitals_is_still_a_problem():
+    table = {"nodes": {"ThemePack": {".": "<<A:mode>>"}}}
+    problems = pz.english_problems(table, MIRROR_NODES, MIRROR_EN)
+    assert len(problems) == 1 and problems[0].startswith("ThemePack .:") and "THEME ?PACK" in problems[0]
+
+
+MODE = {"template": r"<<A:mode>>.*[:：]\s*[Oo0]N\b", "screen": "<<A:mode>> ON"}
+
+
+def test_an_entry_with_a_screen_text_checks_the_base_expected_against_that_text():
+    # the key holds the label; ON is what the entry page adds to it
+    table = {"nodes": {"ParallelModeOn": {".": MODE}}}
+    assert pz.english_problems(table, MIRROR_NODES, MIRROR_EN) == []
+    wrong = {"nodes": {"ParallelModeOn": {".": {**MODE, "screen": "<<A:mode>> OFF"}}}}
+    problems = pz.english_problems(wrong, MIRROR_NODES, MIRROR_EN)
+    assert len(problems) == 1 and "ParallelModeOn ." in problems[0] and "OFF" in problems[0]
+
+
+def test_an_entry_with_a_screen_text_makes_its_template_into_the_layer():
+    table = {"nodes": {"ParallelModeOn": {".": MODE}}}
+    assert pz.layer(table, MIRROR_NODES, MIRROR_ZH) == {"ParallelModeOn": {"expected": r"平行叠加模式.*[:：]\s*[Oo0]N\b"}}
+
+
+def test_the_keys_of_an_entry_with_a_screen_text_are_the_keys_the_table_names():
+    table = {"nodes": {"ParallelModeOn": {".": MODE}, "ThemePack": {".": "<<A:pack>>"}}}
+    assert pz.table_keys(table) == ["A:mode", "A:pack"]
+
+
+def test_the_chinese_label_with_its_leading_icon_and_its_full_width_colon_reads_as_the_node_expects():
+    # the entry page on the PC (tests/screens/pc-zh-mirror-entry.png): an icon read as a letter, then the label, a full-width colon
+    expected = pz.layer({"nodes": {"ParallelModeOn": {".": MODE}}}, MIRROR_NODES, MIRROR_ZH)["ParallelModeOn"]["expected"]
+    assert re.search(expected, "C平行叠加模式：ON") and re.search(expected, "平行叠加模式: oN")
+    assert not re.search(expected, "C平行叠加模式：OFF")
+
+
+def test_a_screen_text_with_a_tail_key_is_an_error():
+    table = {"nodes": {"ParallelModeOn": {".": {"template": "<<A:mode>>", "screen": "<<A:mode!A:pack>> ON"}}}}
+    with pytest.raises(ValueError, match="tail"):
+        pz.english_problems(table, MIRROR_NODES, MIRROR_EN)
+
+
+# --- the Agent's half of the tables (#1014, ADR 0018) --------------------
+# The Agent's half of the PC Simplified Chinese tables (#1014, ADR 0018): tools/pc_zh_agent.yaml and what tools/pc_zh_text.py
+# writes from it, agent/cjk_fold.json and the Agent's keys of agent/game_text.json. No LLC download: the committed files are
+# checked against the table and against OpenCC's tables, which the dev group installs.
+
+
+def test_the_fold_file_is_what_opencc_and_the_table_make():
+    fold = json.loads(pz.FOLD.read_text(encoding="utf-8"))
+    assert fold["simplify"] == pz.simplify_map()
+    assert fold["misreads"] == pz.misread_map(pz.load_agent_table())
+
+
+def test_the_simplify_map_folds_taiwan_and_hong_kong_glyphs_too():
+    fold = pz.simplify_map()
+    assert fold["臺"] == "台" and fold["裡"] == "里" and fold["啟"] == "启"  # a Taiwan variant, then its standard form's Simplified one
+    assert "关" not in fold and "闭" not in fold  # a Simplified character stays
+
+
+def test_each_misread_is_the_word_with_one_character_changed():
+    assert pz.misread_problems(pz.load_agent_table()) == []
+
+
+def test_a_misread_entry_that_is_not_what_it_says_is_caught():
+    table = {"misreads": {"天": {"is": "关", "word": "关闭", "as": "关闭", "still": "x"}}}
+    assert "is not" in pz.misread_problems(table)[0]
+    table = {"misreads": {"關": {"is": "关", "word": "关闭", "as": "關闭", "still": "x"}}}
+    assert any("Traditional" in p for p in pz.misread_problems(table))
+    table = {"misreads": {"天": {"is": "关", "word": "关闭", "as": "天闭", "still": "x"}, "关": {"is": "闭", "word": "闭", "as": "关", "still": "x"}}}
+    assert any("folded again" in p for p in pz.misread_problems(table))
+
+
+@pytest.mark.parametrize("read", sorted(pz.misread_map(pz.load_agent_table())))
+def test_each_misread_names_a_still_that_exists(read):
+    entry = pz.load_agent_table()["misreads"][read]
+    assert (pz.REPO / "tests" / "screens" / f"{entry['still']}.png").is_file()
+
+
+def test_each_agent_entry_reads_in_the_client_english_sample():
+    sample = json.loads((pz.REPO / "tests" / "data" / "client_text.json").read_text(encoding="utf-8"))["text"]
+    table = pz.load_agent_table()
+    assert pz.agent_problems(table, sample) == []
+
+
+def test_the_game_text_file_holds_every_agent_entry_in_both_languages():
+    keys = pz.load_game_text()["keys"]
+    for key, entry in pz.load_agent_table()["keys"].items():
+        assert key in keys, key
+        assert keys[key]["en"] and keys[key]["zh_cn"], key
+        assert keys[key]["zh_cn"] != keys[key]["en"] or "same" in entry or entry.get("zh") is None, key
+
+
+def test_every_key_the_agent_asks_for_by_name_is_in_the_game_text_file():
+    import re
+
+    keys = pz.load_game_text()["keys"]
+    asked = set()
+    for path in (pz.REPO / "agent").glob("*.py"):
+        asked |= set(re.findall(r"""(?:has_key|shows_key)\([^"'()]*(?:,\s*)?((?:"[\w.:]+"(?:,\s*)?)+)""", path.read_text(encoding="utf-8")))
+        asked |= set(re.findall(r"""game_text\.(?:text|regex|fill|pattern)\(\s*"([\w.:]+)\"""", path.read_text(encoding="utf-8")))
+    names = {n for group in asked for n in re.findall(r"[\w.:]+", group)}
+    assert names and sorted(n for n in names if n not in keys) == []
+
+
+def test_a_data_entry_must_read_in_an_event_hint_of_each_language():
+    # #1017: an event option's hint is each event's own text, no key of the game's text files holds it
+    table = {"keys": {"hint.check": {"data": "an event option's hint", "re": True, "en": r"\bcheck\b", "zh": "判定"}}, "misreads": {}}
+    hints = {"en": ["Wrath Advantage check. Pass to gain a Burn E.G.O Gift."], "zh": ["暴怒优势判定 成功时，获得1件烧伤E.G.O饰品"]}
+    assert pz.agent_problems(table, None, None, hints) == []
+    assert pz.agent_entries(table, None) == {"hint.check": {"en": r"\bcheck\b", "zh_cn": "判定", "re": True}}
+    assert pz.agent_sources(table) == []
+    missing = pz.agent_problems({"keys": {"hint.check": {"data": "x", "re": True, "en": r"\bcheck\b", "zh": "战斗胜利后"}}}, None, None, hints)
+    assert len(missing) == 1 and "战斗胜利后" in missing[0]
+    assert pz.agent_problems({"keys": {"hint.x": {"data": "x", "en": "check"}}}, None, None, hints)  # no zh: a data entry names both
+
+
+def test_the_hint_entries_read_in_the_event_data_of_each_language():
+    # every hint key of the table matches at least one hint of the event table (English) and of the event text (LLC's)
+    assert pz.agent_problems(pz.load_agent_table(), None, None) == []
+    assert {k for k in pz.load_agent_table()["keys"] if k.startswith("hint.")} == {"hint.check", "hint.depending", "hint.battle", "hint.gift", "hint.gain"}
+
+
+def test_the_keyword_keys_name_the_eleven_gift_keywords_in_the_game_text_file():
+    keys = pz.load_game_text()["keys"]
+    from settings import GIFT_KEYWORDS
+    assert {k: keys[f"keyword.{k}"]["zh_cn"] for k in GIFT_KEYWORDS} == {
+        "Burn": "烧伤", "Bleed": "流血", "Tremor": "震颤", "Rupture": "破裂", "Sinking": "沉沦", "Poise": "呼吸法", "Charge": "充能",
+        "Slash": "斩击", "Pierce": "突刺", "Blunt": "打击", "Keywordless": "泛用"}
