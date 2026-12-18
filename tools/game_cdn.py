@@ -15,10 +15,8 @@ tools/game_data.py `pull --cdn` and `status --cdn` use it. Where each piece come
 """
 
 import io
-import json
 import re
 import shutil
-import urllib.error
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -26,25 +24,45 @@ from urllib.parse import unquote
 
 XAPK = "https://d.apkpure.net/b/XAPK/com.ProjectMoon.LimbusCompany?version=latest"
 AGENT = "UnityPlayer/6000.3.12f1 (UnityWebRequest/1.0, libcurl/8.10.1-DEV)"
-ASSET_PACK = "UnityDataAssetPack.apk"  # the XAPK's asset pack; on the device split_UnityDataAssetPack.apk
-# XAPK member -> its name under raw/apk/ (the names `adb shell pm path` gives); the ABI split holds only native code.
-APKS = {"com.ProjectMoon.LimbusCompany.apk": "base.apk", ASSET_PACK: "split_UnityDataAssetPack.apk"}
+BASE_APK, ASSET_PACK = "com.ProjectMoon.LimbusCompany.apk", "UnityDataAssetPack.apk"  # in the XAPK
+# XAPK member -> its name under raw/apk/ (the names `adb shell pm path` gives). The ABI split (native code only; the XAPK
+# carries armeabi_v7a, the emulator arm64_v8a) is left out: no tool reads it.
+APKS = {BASE_APK: "base.apk", ASSET_PACK: "split_UnityDataAssetPack.apk"}
 SETTINGS = "assets/aa/settings.json"
 METADATA = "assets/bin/Data/Managed/Metadata/global-metadata.dat"
-CATALOG = ("catalog_S1.bin", "catalog_S1.hash")
-# One remote bundle in catalog_S1.bin: its file name `<name>_<content hash>.bundle`, then within 64 bytes the 32-character
-# name of its Unity cache folder, written as a length 32 and the characters. UnityCache/Shared/<cache folder>/<content
-# hash>/__data is where the device keeps it. (1.119.0: 1589 of the 1591 bundles so read match the device's cache.)
+CATALOG_BIN = "catalog_S1.bin"
+CATALOG = (CATALOG_BIN, "catalog_S1.hash")  # the remote catalog and its hash, beside the bundles
+# One bundle in catalog_S1.bin: its file name `<name>_<content hash>.bundle`, then (within 256 bytes; the internal id's
+# parts may come between) the content hash's 16 bytes, then the name of its Unity cache folder as length-prefixed parts,
+# last part first, that `_` joins: `a1d6...465_monoscripts` is written `monoscripts` then `a1d6...465`, and most are one
+# 32-hex part. UnityCache/Shared/<cache folder>/<content hash>/__data is where the device keeps it. (1.119.0's catalog
+# names every cache folder of the device's but one, gone from the client.)
 BUNDLE = re.compile(rb"([a-z0-9_]+_([0-9a-f]{32})\.bundle)")
-CACHE_NAME = re.compile(rb"\x20\x00\x00\x00([0-9a-f]{32})")
+PART = re.compile(rb"[a-z0-9_]+")
+
+
+def cache_folder(catalog: bytes, start: int, content_hash: str) -> str | None:
+    """The cache folder of the bundle whose file name ends at `start`, or None when its record is laid out otherwise."""
+    at = catalog.find(bytes.fromhex(content_hash), start, start + 256)
+    if at < 0:
+        return None
+    off, parts = at + 16, []
+    while off + 4 <= len(catalog):
+        n = int.from_bytes(catalog[off : off + 4], "little")
+        part = catalog[off + 4 : off + 4 + n]
+        if not 0 < n <= 64 or len(part) != n or not PART.fullmatch(part):
+            break
+        parts.append(part.decode())
+        off += 4 + n
+    return "_".join(reversed(parts)) or None
 
 
 def catalog_bundles(catalog: bytes) -> dict[str, tuple[str, str]]:
     """The bundles a binary Addressables catalog names: file name -> (cache folder, content hash)."""
     out = {}
     for m in BUNDLE.finditer(catalog):
-        if name := CACHE_NAME.search(catalog, m.end(), m.end() + 64):
-            out[m.group(1).decode()] = (name.group(1).decode(), m.group(2).decode())
+        if folder := cache_folder(catalog, m.end(), m.group(2).decode()):
+            out[m.group(1).decode()] = (folder, m.group(2).decode())
     return out
 
 
@@ -80,26 +98,20 @@ def request(url: str, **headers) -> urllib.request.Request:
     return urllib.request.Request(url, headers={"User-Agent": AGENT, **headers})
 
 
-def get(url: str) -> bytes:
-    with urllib.request.urlopen(request(url), timeout=60) as r:
-        return r.read()
-
-
 def download(url: str, dest: Path) -> None:
-    """url -> dest, streamed."""
+    """url -> dest, streamed; a body shorter than its Content-Length raises (a closed connection ends the read without an
+    error, and fetch would take the short file for whole)."""
     with urllib.request.urlopen(request(url), timeout=60) as r, open(dest, "wb") as f:
         shutil.copyfileobj(r, f, 1 << 20)
+        want, got = r.headers.get("Content-Length"), f.tell()
+    if want is not None and got != int(want):
+        raise OSError(f"{url}: {got} of {want} bytes")
 
 
-def on_cdn(url: str) -> bool:
-    """Whether the CDN serves url (a catalog names some bundles it does not: 20 of 1.121.1's 136 changed ones)."""
-    try:
-        with urllib.request.urlopen(request(url, Range="bytes=0-0"), timeout=60):
-            return True
-    except urllib.error.HTTPError as e:
-        if e.code == 404:
-            return False
-        raise
+def ranged(r, url: str):
+    """Stop unless the server answered a Range request with a range (206): one that ignores Range sends the whole file."""
+    if r.status != 206:
+        raise SystemExit(f"{url} answered a Range request with {r.status}: the mirror no longer serves ranges")
 
 
 class _Ranges(io.RawIOBase):
@@ -127,8 +139,11 @@ class _Ranges(io.RawIOBase):
             return 0
         a = self.start + self.pos
         with urllib.request.urlopen(request(self.url, Range=f"bytes={a}-{a + n - 1}"), timeout=60) as r:
+            ranged(r, self.url)
             data = r.read()
-        b[: len(data)] = data
+        if len(data) != n:  # a short body is a closed connection, not the end of the file
+            raise OSError(f"{self.url}: {len(data)} of {n} bytes at {a}")
+        b[:n] = data
         self.pos += len(data)
         return len(data)
 
@@ -142,6 +157,7 @@ class XapkReader:
 
     def __init__(self, page: str = XAPK):
         with urllib.request.urlopen(request(page, Range="bytes=0-0"), timeout=60) as r:
+            ranged(r, page)
             self.url = r.url
             self.size = int(r.headers["Content-Range"].rsplit("/", 1)[1])
             self.version = xapk_version(r.headers.get("Content-Disposition") or r.url)
@@ -156,14 +172,9 @@ class XapkReader:
         name_len, extra_len = int.from_bytes(head[26:28], "little"), int.from_bytes(head[28:30], "little")
         return info.header_offset + 30 + name_len + extra_len, info.file_size
 
-    def apk(self, member: str) -> zipfile.ZipFile:
-        start, size = self.apk_span(member)
-        return zipfile.ZipFile(_reader(self.url, start, size))
-
     def save_apk(self, member: str, dest: Path) -> None:
         start, size = self.apk_span(member)
         with _reader(self.url, start, size) as src, open(dest, "wb") as f:
             shutil.copyfileobj(src, f, 8 << 20)
-
-    def settings(self) -> dict:
-        return json.loads(self.apk(ASSET_PACK).read(SETTINGS))
+        if dest.stat().st_size != size:
+            raise OSError(f"{member}: {dest.stat().st_size} of {size} bytes")

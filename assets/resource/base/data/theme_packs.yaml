@@ -120,7 +120,8 @@ packs:
   Murder on the WARP Express BokGak: {H: [4, 5], I: true}
   LCB Regular Check-up BokGak: {H: [4, 5], I: true}
   Nocturnal Sweeping BokGak: {H: [4, 5], I: true}  # DIFFICULT
-  # 1.121.1's running event (the title screen's "Spring Cultivation BokGak"): no unlockCondition, as 1129's while it ran.
+  # 1.121.1 (#1021): the title screen's event. No unlockCondition, as 1129's while its event ran; the other copies have
+  # unlockCode 105-108.
   Spring Cultivation BokGak: {H: [5], I: true}  # DIFFICULT
   # EXTREME-only packs (1501-1520, 1525-1529 since 1.121.1; mirrordungeon-theme-floor-t6): no NORMAL or HARD floor,
   # so floors 1-5 never match them (#387). No capture of their cards yet: their names are the data's, not read off a live title.
@@ -423,3 +424,4 @@ default_plan:
     Murder on the WARP Express BokGak: -5
     LCB Regular Check-up BokGak: -5
     Nocturnal Sweeping BokGak: -5
+    Spring Cultivation BokGak: -4

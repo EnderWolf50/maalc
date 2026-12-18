@@ -1,30 +1,41 @@
 """tools/game_cdn.py (#1021): a new client's bundles from the catalog and the CDN, without the emulator."""
 
+import http.server
+import threading
+
 import pytest
 
 import game_cdn as gc
 
 STATIC = "static_s1_0_assets_all_9fd67c23bc1902c686b4231cc46f6d3a.bundle"
+P10612 = "p10612_assets_all_0ff3459f5cd4dc83182d965f76455506.bundle"
+MONO = "a1d6854c8735f72d1361b49be9648465_monoscripts_f90a5a0384939c069456474a324e0bdf.bundle"
 
 
-def record(file: str, cache_folder: str) -> bytes:
-    """One remote bundle as catalog_S1.bin writes it (1.119.0's static data bundle, byte for byte but the hash bytes)."""
-    return (b"\xff\xff\xff\xff\xd1a\x07\x00>\x00\x00\x00" + file.encode() + b"\xa2\x01(\x00\xa0\xde\x06\x00" + bytes(16)
-            + b"\x00\x00\x00\x00\x20\x00\x00\x00" + cache_folder.encode() + b"\x00\x00 \x00\x04\x00\x00\x00")
+def part(text: str) -> bytes:
+    return len(text).to_bytes(4, "little") + text.encode()
+
+
+def record(file: str, *folder_parts: str, between: bytes = b"\xa2\x01(\x00\xa0\xde\x06\x00") -> bytes:
+    """One bundle as catalog_S1.bin writes it: the file name, other fields, the content hash's 16 bytes, then the cache
+    folder's parts, last first (the layouts of 1.121.1's static data, p10612 and monoscripts bundles)."""
+    content_hash = bytes.fromhex(file.removesuffix(".bundle").rsplit("_", 1)[1])
+    return part(file) + between + content_hash + b"".join(map(part, folder_parts)) + b"\x00\x00 \x00\x04\x00\x00\x00"
 
 
 def test_each_bundle_of_the_catalog_gives_its_cache_folder_and_its_content_hash():
     catalog = (b"\x00" * 40 + record(STATIC, "64bd0105e9544bef32ddae650b8bcb26")
-               + record("p10612_assets_all_0ff3459f5cd4dc83182d965f76455506.bundle", "0444b13d04980ff95b8a4483387ee789"))
+               + record(P10612, "f74ad9a9a75113a4fbfaa15fe438af90",  # the internal id's parts come between: 99 bytes on
+                        between=part("downloadaos.limbuscompanycdn.org") + part("https:/") + b"\xd9\x17\x07\x00" * 12)
+               + record(MONO, "monoscripts", "a1d6854c8735f72d1361b49be9648465"))
     assert gc.catalog_bundles(catalog) == {
         STATIC: ("64bd0105e9544bef32ddae650b8bcb26", "9fd67c23bc1902c686b4231cc46f6d3a"),
-        "p10612_assets_all_0ff3459f5cd4dc83182d965f76455506.bundle": ("0444b13d04980ff95b8a4483387ee789",
-                                                                     "0ff3459f5cd4dc83182d965f76455506")}
+        P10612: ("f74ad9a9a75113a4fbfaa15fe438af90", "0ff3459f5cd4dc83182d965f76455506"),
+        MONO: ("a1d6854c8735f72d1361b49be9648465_monoscripts", "f90a5a0384939c069456474a324e0bdf")}
 
 
-def test_a_bundle_name_with_no_cache_folder_after_it_is_not_a_remote_bundle():
-    # The catalog also names the bundles built into the APK, laid out otherwise: they are not on the CDN.
-    catalog = STATIC.encode() + b"\x00" * 80 + record("p1_assets_all_" + "1" * 32 + ".bundle", "a" * 32)
+def test_a_bundle_name_with_no_content_hash_after_it_is_not_a_bundle_record():
+    catalog = part(STATIC) + b"\x00" * 300 + record("p1_assets_all_" + "1" * 32 + ".bundle", "a" * 32)
     assert list(gc.catalog_bundles(catalog)) == ["p1_assets_all_" + "1" * 32 + ".bundle"]
 
 
@@ -50,3 +61,25 @@ def test_the_client_version_comes_from_the_xapk_file_name():
     assert gc.xapk_version("https://x/XAPK/abc?filename=Limbus+Company_1.119.0_APKPure.xapk&full_size=1") == "1.119.0"
     with pytest.raises(SystemExit, match="no client version"):
         gc.xapk_version("attachment; filename=game.xapk")
+
+
+class ShortBody(http.server.BaseHTTPRequestHandler):
+    """Promises 1000 bytes, sends 100 and closes, as a dropped connection does."""
+
+    def do_GET(self):
+        self.send_response(200)
+        self.send_header("Content-Length", "1000")
+        self.end_headers()
+        self.wfile.write(b"x" * 100)
+        self.close_connection = True
+
+    def log_message(self, *args):
+        pass
+
+
+def test_a_download_cut_short_raises_rather_than_leaving_a_short_file_taken_for_whole(tmp_path):
+    server = http.server.HTTPServer(("127.0.0.1", 0), ShortBody)
+    threading.Thread(target=server.handle_request, daemon=True).start()
+    with pytest.raises(OSError, match="100 of 1000 bytes"):
+        gc.download(f"http://127.0.0.1:{server.server_port}/x.bundle", tmp_path / "__data")
+    server.server_close()
