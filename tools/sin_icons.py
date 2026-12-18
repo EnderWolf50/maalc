@@ -6,13 +6,14 @@ they are in the resource package for lc-helper (docs/adr/0012), which draws them
 
 They are the emblems the game draws on a Choices page, full colour with a cream outline (sprites `BattleUI_Choice
 1_<Crimson|...|Violet>`, 120 x 124 to 120 x 128), found through the game's own objects, never by sprite name: the
-UISpriteDataManager MonoBehaviour of scene level1 (path id 1906, in the APK's player data) holds, in this order, _uiSprites
+UISpriteDataManager MonoBehaviour of scene level1 (in the APK's player data; found by its MonoScript's class name, since
+its path id moves between clients: 1906 in 1.119.0, 1918 in 1.121.1) holds, in this order, _uiSprites
 (one PPtr), evilSpriteList, attributeOutlineList and totalAttributeSpriteList, each a list of {ATTRIBUTE_TYPE key,
 PPtr<Sprite>}; these are the last list's, resolved through the scene's externals table. ATTRIBUTE_TYPE 0..6 is CRIMSON
 SCARLET AMBER SHAMROCK AZURE INDIGO VIOLET, Wrath Lust Sloth Gluttony Gloom Pride Envy (raw/Localize/en/EN_AttributeText.json,
 which spells Gluttony `Glut.`): the tool stops when that file's order differs, or when a sprite's name does not end in its
 key's colour. Each sprite is written over its whole rect (tools/unity_files.py sprite_image) as PNG. Written against client
-1.118.1 (the same output on 1.119.0); rerun it after a client update (docs/spec/05-game-data.md section 8).
+1.118.1 (the same output on 1.119.0 and 1.121.1); rerun it after a client update (docs/spec/05-game-data.md section 8).
 """
 
 import json
@@ -27,7 +28,7 @@ OUT = REPO / "assets/resource/base/data/sin_icons"
 ATTRIBUTES = "raw/Localize/en/EN_AttributeText.json"
 COLOURS = ["CRIMSON", "SCARLET", "AMBER", "SHAMROCK", "AZURE", "INDIGO", "VIOLET"]  # ATTRIBUTE_TYPE 0..6
 SINS = ["Wrath", "Lust", "Sloth", "Gluttony", "Gloom", "Pride", "Envy"]  # the files, in the same order
-SCENE, MANAGER = "level1", 1906  # UISpriteDataManager's file and path_id
+SCENE, MANAGER = "level1", "UISpriteDataManager"  # the scene that holds the manager, and its class
 BEFORE_TOTAL = 2  # evilSpriteList and attributeOutlineList, between _uiSprites and totalAttributeSpriteList
 
 _envs = {}
@@ -57,10 +58,24 @@ def keyed_list(raw: bytes, off: int) -> tuple[dict[int, tuple[int, int]], int]:
     return found, off + 4 + 16 * count
 
 
+def manager(data: Path):
+    """The scene's one MonoBehaviour whose m_Script (the PPtr at byte 16, after m_GameObject and m_Enabled) is a MonoScript
+    of class MANAGER."""
+    scene = load(data, SCENE)
+    externals = [e.path for e in next(iter(scene.files.values())).externals]
+    scripts = {(i + 1, o.path_id) for i, name in enumerate(externals) if name == "globalgamemanagers.assets"
+               for o in load(data, name).objects if o.type.name == "MonoScript" and o.read().m_ClassName == MANAGER}
+    found = [o for o in scene.objects if o.type.name == "MonoBehaviour"
+             and struct.unpack_from("<iq", o.get_raw_data(), 16) in scripts]
+    if len(found) != 1:
+        raise SystemExit(f"{SCENE} holds {len(found)} {MANAGER} objects, expected 1: reread the scene")
+    return found[0]
+
+
 def total_list(data: Path) -> dict[int, tuple[int, int]]:
     """UISpriteDataManager's totalAttributeSpriteList, read from its raw bytes: past its header (m_GameObject,
     m_Enabled, m_Script, m_Name) and _uiSprites, then the lists before it."""
-    raw = obj(load(data, SCENE), MANAGER).get_raw_data()
+    raw = manager(data).get_raw_data()
     name_len = struct.unpack_from("<i", raw, 28)[0]
     off = 32 + (name_len + 3) // 4 * 4 + 12
     for _ in range(BEFORE_TOTAL):
