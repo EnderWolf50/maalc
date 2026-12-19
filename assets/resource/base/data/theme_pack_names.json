@@ -1,7 +1,7 @@
 {
   "note": "Each theme pack's Chinese name by its id (data/theme_packs.yaml's pack_ids; en: the pack's name there): the Localize Limbus Company release's LLC_zh-CN/MirrorDungeonTheme*.json name (Simplified Chinese), converted with OpenCC s2tw (Taiwan's glyphs, LLC's words kept), then 松肉->鬆肉. missing: the ids of the packs of pack_ids the release names none of; the settings GUI shows their English name. The agent does not read this file. Chinese names licensed CC BY-NC-SA 4.0 (see NOTICE.md). Written by tools/llc_text.py.",
   "zh_source": "https://github.com/LocalizeLimbusCompany/LocalizeLimbusCompany",
-  "zh_release": "2026111401",
+  "zh_release": "2026121801",
   "license": "CC BY-NC-SA 4.0",
   "license_url": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
   "missing": [],
@@ -107,6 +107,7 @@
     "1123": {"en": "Murder on the WARP Express BokGak", "zh": "WARP快車謀殺案 復刻"},
     "1125": {"en": "LCB Regular Check-up BokGak", "zh": "LCB定期體檢 復刻"},
     "1127": {"en": "Nocturnal Sweeping BokGak", "zh": "深夜清掃 復刻"},
+    "1130": {"en": "Spring Cultivation BokGak", "zh": "切磋琢春 復刻"},
     "1501": {"en": "N Corp. New League of Nine Littérateurs", "zh": "N公司 新九人會"},
     "1502": {"en": "Efflorescing Greenery", "zh": "綻放的綠林"},
     "1503": {"en": "Line 3 - Terminus", "zh": "3號線 - 終點站"},
@@ -126,6 +127,11 @@
     "1517": {"en": "Complete & Total Extermination", "zh": "即刻處刑時間"},
     "1518": {"en": "The Master of La Manchaland", "zh": "拉·曼卻領之主"},
     "1519": {"en": "Chachihu", "zh": "插翅虎"},
-    "1520": {"en": "A Midspring Night's Dream 2", "zh": "仲春夜之夢2"}
+    "1520": {"en": "A Midspring Night's Dream 2", "zh": "仲春夜之夢2"},
+    "1525": {"en": "Line 6 - Tarnishing", "zh": "6號線 - 染汙"},
+    "1526": {"en": "Line 6 - Recollection", "zh": "6號線 - 回想"},
+    "1527": {"en": "Line 6 - Affection and Resentment", "zh": "6號線 - 愛憎"},
+    "1528": {"en": "Line 2 - Terminus", "zh": "2號線 - 終點站"},
+    "1529": {"en": "Difficult Customers", "zh": "刁蠻的顧客"}
   }
 }

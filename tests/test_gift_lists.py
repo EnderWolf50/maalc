@@ -51,8 +51,9 @@ def test_default_list_wants_the_keywordless_fusions_and_the_pack_pools_keywordle
     keywordless = {g["id"] for g in KEYWORD_GIFTS if g["keyword"] == "Keywordless"}  # extra_gifts' too (#310's live run)
     # vestiges I-IV (9991-9994) are fusion materials, so `drop`; Lunar Vestige (V, 9995) is never a material, so `keep`
     assert set(LIST["keep"]) == keywordless - set(LIST["want"]) | {max(VESTIGES)} | set(LUNAR_MATERIALS)
-    # 61 Keywordless gifts (Lunar Memory among them; 1.119.0's extra_gifts 9294 and 9295), the Lunar Vestige, its 10 materials
-    assert len(LIST["keep"]) == 72
+    # 66 Keywordless gifts (Lunar Memory among them; 1.119.0's extra_gifts 9294 and 9295, 1.121.1's 9303-9307), the Lunar
+    # Vestige, its 10 materials
+    assert len(LIST["keep"]) == 77
     assert LIST["order"] == KEYWORDS
     assert LIST["fusion_condition"] == "any"
 

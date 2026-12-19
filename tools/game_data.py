@@ -2,23 +2,29 @@
 
 Usage: uv run --group unpack python tools/game_data.py <command> [--serial 127.0.0.1:16384]
   status   the client on the emulator, the one `.local/unpack/` holds and the one the data files carry; exits 1 when
-           the emulator's differs from the data files' (a new client to regenerate for), 0 otherwise.
+           the emulator's differs from the data files' (a new client to regenerate for), 0 otherwise. `--cdn`: the
+           newest client on the XAPK mirror in place of the emulator's.
   pull     read-only `adb pull` of what changed into `.local/unpack/incoming/<version>/`: the UnityCache bundles whose
            version folder is new, the Localize folder (en, jp, kr), the Addressables catalog, global-metadata.dat and the
            APKs (their player data unzipped to apk-data/); then dumps the static data of every bundle that holds some
            (the pulled ones and the unchanged ones, by the bundle index out/sprite-index.tsv).
+           `--cdn` takes the same pieces without the emulator (tools/game_cdn.py, #1021): the APKs from the XAPK mirror,
+           the catalog and the changed bundles from the game's CDN, Localize from `--localize <folder>`, the Localize
+           folder of a client that has started once (the Steam client's).
   dump     dumps `.local/unpack/`'s static data again from its bundles, into static/.
   install  moves the pulled files into place; what they replace, and the bundles gone from the device, go to
            `.local/unpack/prev/<old version>/`, and `.local/unpack/client.json` names the version.
   regen    writes data/client.json (the client `.local/unpack/` holds), then runs every generator (GENERATORS) against `.local/unpack/`; `--release` names the Localize Limbus Company
            release (default: the newest).
   diff     the per-file summary of what regen changed against git HEAD (`--ref`), and of the static data against prev/.
-  update   pull and install (unless `.local/unpack/` holds the emulator's version already), then regen and diff.
+  update   pull and install (unless `.local/unpack/` holds the newest version already: the emulator's, or with --cdn
+           the mirror's), then regen and diff.
 A step that stops half way leaves nothing a later step takes for whole: each pulled piece is written as `<name>.part` and
 renamed once whole, pull writes `incoming/<version>/pulled.json` last, and install checks every destination before it
 moves anything. Run pull, regen and update as a `bench` ticket (tools/live/queue.py): the icon and cover generators open
 the 12 GB of bundles. Nothing here starts, stops or taps the game; it reads the files of
-/sdcard/Android/data/com.ProjectMoon.LimbusCompany/files/ and the installed APKs.
+/sdcard/Android/data/com.ProjectMoon.LimbusCompany/files/ and the installed APKs, or with --cdn the XAPK mirror, the CDN
+and the --localize folder.
 """
 
 import argparse
@@ -29,10 +35,13 @@ import re
 import shutil
 import subprocess
 import sys
+import urllib.error
 import urllib.request
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import game_cdn
 from local_dir import local_dir
 from unity_files import BUNDLES, INDEX, bundle_index, index_rows, unity
 
@@ -199,6 +208,10 @@ def dump_static(bundles: list[Path], out: Path) -> int:
 
 def cmd_status(args):
     unpack = local_dir("unpack")
+    if args.cdn:
+        newest, held, data = game_cdn.XapkReader().version, unpack_client(unpack), data_client()
+        print(f"mirror {newest}, .local/unpack {held}, data files {data}")
+        return 0 if newest == data else 1
     device, held, data = device_client(args.serial), unpack_client(unpack), data_client()
     changed = changed_bundles(device_cache(args.serial), local_cache(unpack / BUNDLES))
     print(f"emulator {device}, .local/unpack {held}, data files {data}; {len(changed)} bundles differ from .local/unpack")
@@ -223,6 +236,69 @@ def cmd_pull(args):
     for apk in (line.removeprefix("package:").strip() for line in adb(args.serial, "shell", f"pm path {PACKAGE}").splitlines()):
         if apk:
             pull(args.serial, apk, incoming / PIECES["apk"] / apk.rsplit("/", 1)[-1])
+    return finish_pull(unpack, incoming, version, changed, gone)
+
+
+def cmd_pull_cdn(args):
+    """pull without the emulator (#1021): the same pieces from the XAPK mirror, the CDN and `--localize`."""
+    unpack = local_dir("unpack")
+    if not args.localize or not (Path(args.localize) / "en").is_dir():
+        raise SystemExit("--localize <folder>: the Localize folder of a client that has started once since the update "
+                         "(the game downloads it from its server; tools/game_cdn.py)")
+    xapk = game_cdn.XapkReader()
+    version = xapk.version
+    if version == unpack_client(unpack) and not args.force:
+        print(f".local/unpack/ holds {version} already: nothing to pull (--force pulls the changed bundles all the same)")
+        return 1
+    incoming, cache = unpack / "incoming" / version, unpack / BUNDLES
+    apks = incoming / PIECES["apk"]
+    for member, name in game_cdn.APKS.items():
+        print(f"APK {member} -> {name}", flush=True)
+        fetch(apks / name, lambda part, m=member: xapk.save_apk(m, part))
+    with zipfile.ZipFile(apks / game_cdn.APKS[game_cdn.ASSET_PACK]) as z:
+        remote = game_cdn.remote_path(json.loads(z.read(game_cdn.SETTINGS)))
+    print(f"client {version}: remote load path {remote}", flush=True)
+
+    def catalog(part):
+        part.mkdir()
+        for name in game_cdn.CATALOG:
+            game_cdn.download(remote + name, part / name)
+
+    def metadata(part):
+        part.mkdir()
+        with zipfile.ZipFile(apks / game_cdn.APKS[game_cdn.BASE_APK]) as z:
+            (part / "global-metadata.dat").write_bytes(z.read(game_cdn.METADATA))
+
+    fetch(incoming / PIECES["catalog"], catalog)
+    fetch(incoming / PIECES["metadata"], metadata)
+    fetch(incoming / PIECES["localize"], lambda part: shutil.copytree(args.localize, part))
+    named = game_cdn.catalog_bundles((incoming / PIECES["catalog"] / game_cdn.CATALOG_BIN).read_bytes())
+    wanted, gone = game_cdn.cdn_changes(named, local_cache(cache))
+    print(f"{len(named)} bundles in the catalog: {len(wanted)} changed, {len(gone)} gone", flush=True)
+
+    def bundle(item):
+        file, (folder, ver) = item
+        try:
+            fetch(incoming / BUNDLES / folder / ver, lambda part: (part.mkdir(), game_cdn.download(remote + file, part / "__data")))
+            return folder, None
+        except urllib.error.HTTPError as e:
+            if e.code != 404:
+                raise
+            shutil.rmtree(incoming / BUNDLES / folder / f"{ver}.part", ignore_errors=True)
+            return folder, file
+
+    with ThreadPoolExecutor(4) as pool:
+        done = list(pool.map(bundle, sorted(wanted.items())))
+    missing = sorted(file for _, file in done if file)
+    if missing:  # a catalog names bundles the CDN does not serve (1.121.1: 20); the ones held stay as they are
+        print(f"not on the CDN, left as they are: {len(missing)} {missing}")
+    changed = sorted(folder for folder, file in done if not file)
+    return finish_pull(unpack, incoming, version, changed, gone, {"source": remote, "not_on_cdn": missing})
+
+
+def finish_pull(unpack: Path, incoming: Path, version: str, changed: list[str], gone: list[str], extra=None) -> int:
+    """The player data of the pulled APKs, the static data of the pulled and the unchanged bundles, and pulled.json last."""
+    cache = unpack / BUNDLES
 
     def unzip(part):
         for apk in sorted((incoming / PIECES["apk"]).glob("*.apk")):
@@ -240,7 +316,8 @@ def cmd_pull(args):
 
     fetch(incoming / PIECES["static"], dump)
     (incoming / "pulled.json").write_text(json.dumps({"client": version, "bundles": changed, "gone": gone,
-                                                      "date": datetime.date.today().isoformat()}, indent=1) + "\n", encoding="utf-8")
+                                                      "date": datetime.date.today().isoformat(), **(extra or {})},
+                                                     indent=1) + "\n", encoding="utf-8")
     return 0
 
 
@@ -289,9 +366,10 @@ def cmd_install(args):
     for a, b in moves:
         b.parent.mkdir(parents=True, exist_ok=True)
         os.replace(a, b)
+    kept = {k: v for k, v in info.items() if k not in ("client", "bundles", "gone", "date")}  # a --cdn pull's source, not_on_cdn
     (unpack / "client.json").write_text(json.dumps({"client": info["client"], "installed": datetime.date.today().isoformat(),
-                                                    "previous": old, "bundles": info["bundles"], "gone": info.get("gone", [])},
-                                                   indent=1) + "\n", encoding="utf-8")
+                                                    "previous": old, "bundles": info["bundles"], "gone": info.get("gone", []),
+                                                    **kept}, indent=1) + "\n", encoding="utf-8")
     shutil.rmtree(incoming)
     print(f"installed {info['client']} in {unpack}; the replaced files of {old} are in {prev}")
     return 0
@@ -393,17 +471,19 @@ def main(argv=None):
     ap.add_argument("--serial", default=SERIAL)
     ap.add_argument("--release", help="the Localize Limbus Company release for the Chinese names (default: the newest)")
     ap.add_argument("--ref", default="HEAD", help="diff against this git ref")
-    ap.add_argument("--force", action="store_true", help="pull although .local/unpack/ holds the emulator's version")
+    ap.add_argument("--force", action="store_true", help="pull although .local/unpack/ holds the newest version (the "
+                                                           "emulator's, or with --cdn the mirror's)")
+    ap.add_argument("--cdn", action="store_true", help="status, pull and update: the XAPK mirror and the CDN in place of "
+                                                         "the emulator (tools/game_cdn.py)")
+    ap.add_argument("--localize", help="with --cdn: the Localize folder of a client that has started once since the update")
     args = ap.parse_args(argv)
+    pull_client = cmd_pull_cdn if args.cdn else cmd_pull
     if args.command == "update":
-        if args.force or device_client(args.serial) != unpack_client(local_dir("unpack")):
-            if cmd_pull(args) == 0:
-                cmd_install(args)
-        else:
-            print(".local/unpack/ holds the emulator's client already: nothing to pull; regenerating")
+        if pull_client(args) == 0:  # 1: .local/unpack/ holds the newest client already, as it says; regen all the same
+            cmd_install(args)
         cmd_regen(args)
         return cmd_diff(args)
-    return {"status": cmd_status, "pull": cmd_pull, "dump": cmd_dump, "install": cmd_install, "regen": cmd_regen,
+    return {"status": cmd_status, "pull": pull_client, "dump": cmd_dump, "install": cmd_install, "regen": cmd_regen,
             "diff": cmd_diff}[args.command](args)
 
 
