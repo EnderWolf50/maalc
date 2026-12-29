@@ -276,6 +276,7 @@
                 "UserAgreement",
                 "DownloadDialog",
                 "ManagerLevelUp",
+                "AttendanceCheck",
                 "Downloading",
                 "Loading"
             ],
@@ -313,6 +314,42 @@
         "action": "Custom",
         "custom_action": "DismissShot",
         "post_delay": 1500
+    },
+    // The attendance event's window (live 2026-12-25 and 12-29, 1.122.0, tests/screens/AttendanceCheck.png): the game
+    // opens it over the main window at the first return there after the daily reset, once a day. On 12-25 it stood in front
+    // of Charge Enkephalin, Assemble Modules and both Luxcavations, which knew no screen until their hubs gave up. Closed by
+    // its X at the top right, never by Attendance Catch-up at the bottom: that claims a missed day for 130 Paid Lunacy.
+    // Two signs, both needed: the window's label at the top left, `Christmas Attendance Check Event` (the event's name,
+    // then `Attendance Check`, read alone so a later attendance event under another name reads too), and the X itself, a
+    // template, whose box is the tap (1.0 on the four live frames, at most 0.54 on every other capture). The X is the
+    // Christmas art: a later event that draws its X otherwise is not known here and gets the stuck procedure, whose L1
+    // back key closed this window live on 12-29. In ServerPopups, so every hub that reads them (the daily tasks', the
+    // mail's, the mirror's) answers it before anything under it; until the main window shows, as Notices.
+    "AttendanceCheck": {
+        "recognition": "And",
+        "all_of": [
+            {
+                "recognition": "OCR",
+                "sub_name": "AttendanceCheckTitle",
+                "roi": [120, 120, 300, 40],
+                "expected": "(?i)Attendance\\s*Check"
+            },
+            {
+                "recognition": "TemplateMatch",
+                "sub_name": "AttendanceCheckClose",
+                "roi": [1080, 90, 160, 150],
+                "template": "Screen/AttendanceClose.png",
+                "threshold": 0.8
+            }
+        ],
+        "box_index": 1,
+        "action": "Custom",
+        "custom_action": "DismissShot",
+        "custom_action_param": {
+            "until": "HomeReached",
+            "timeout": 1.5
+        },
+        "post_delay": 0
     },
     // A popup with one button in the middle (a server or network error on the title, an acknowledgement over a
     // page): nothing to decide, press it (#86, #85). Two-button dialogs keep their buttons apart, so a Cancel /

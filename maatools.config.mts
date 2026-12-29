@@ -196,6 +196,10 @@ const screens: [image: string, hits: string[]][] = [
   // Clear Rewards and Module Cost are hidden by the popup, the Victory beside it reads through; PopupButton's rois stop above
   // its Confirm.
   ['ManagerLevelUp.png', ['ManagerLevelUp', 'LuxWon', 'RunVictory']],
+  // Live 2026-12-29 (#1023): the attendance event's window over the main window, the first look after the daily reset.
+  // The main window still reads under it (its lit Window tab, the Enkephalin bar, the Modules, the Mail and Drive tabs):
+  // each hub that acts on those reads its server popups first (HomeText, ExpText, MailText, HubText).
+  ['AttendanceCheck.png', ['AttendanceCheck', 'HomeReached', 'AssembleMain', 'ChargeMain', 'EnkephalinBar', 'ModuleIcon', 'MailOpen', 'NavMainTabs', 'GoToMirrorEntry']],
   ['LevelWarning.png', ['LevelWarning', 'TeamSelect', 'BackArrow']],
   ['StarlightPage.png', ['StarlightPage']],
   ['StarlightConfirm.png', ['StarlightConfirm', 'StarlightPage']],
