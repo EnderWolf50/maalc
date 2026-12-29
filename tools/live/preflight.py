@@ -91,8 +91,6 @@ def first_hit(node_names: list[str]) -> str | None:
 def look(root: Path, port: int, shot: Path | None, kind: str = "emulator") -> str | None:
     """The name of the first known node that reads the device's screen now (None: none of them): the emulator at port,
     or the PC window with the PC layer loaded over base."""
-    import os
-
     os.environ["MAAFW_BINARY_PATH"] = str(root / "maafw")
     from maa.resource import Resource
     from maa.tasker import Tasker
@@ -124,6 +122,7 @@ def screen(root: Path, port: int, shot: Path | None, say=print, see=look, kind: 
 RUN_END = re.compile(r"^\S+ \[run\] end ", re.M)  # runner/session.py start(): the last line of a run that ended
 RUN_PID = re.compile(r"^\S+ \[run\] start .* pid (\d+) agent ", re.M)  # its os.getpid(), once the bot has connected
 SLACK = 2  # seconds between a log's creation time and a process's start time that still read as before it
+LOG_WAIT = 15  # seconds a new runner gets to open its run log before it reads as a device scan
 
 
 def runner_processes():
@@ -149,27 +148,41 @@ def run_start(log: Path) -> str:
         return log.name
 
 
-def user_run(install: Path, processes=None) -> str | None:
-    """Why the settings window's run of install is live, or None when none is."""
+def run_logs(install: Path) -> list[tuple[Path, float, str]]:
+    """(log, its creation time, its text) of install's run logs, newest first; one the runner prunes meanwhile is left out."""
+    found = []
+    for log in (install / "logs" / "runner").glob("run-*.log"):
+        try:
+            found.append((log, created(log), log.read_text(encoding="utf-8", errors="replace")))
+        except OSError:
+            pass
+    return sorted(found, key=lambda f: f[1], reverse=True)
+
+
+def user_run(install: Path, processes=None, sleep=time.sleep) -> str | None:
+    """Why a run of install's runner is live (the settings window's, or a `bot.py run` on that install), or None.
+
+    A runner with no log of its own is checked again after LOG_WAIT: a start opens its log as soon as its command
+    comes (runner/session.py start()); a device scan writes none and is no run."""
     script = os.path.normcase(os.path.abspath(install / "runner" / "__main__.py"))
-    procs = [(pid, born) for pid, born, cmdline in (processes or runner_processes)()
-             if any(os.path.normcase(os.path.abspath(arg)) == script for arg in cmdline[1:3])]
-    if not procs:
-        return None
-    logs = sorted((install / "logs" / "runner").glob("run-*.log"), key=created, reverse=True)
-    for log in logs:
-        text = log.read_text(encoding="utf-8", errors="replace")
-        if RUN_END.search(text):
+    for attempt in range(2):
+        procs = [(pid, started) for pid, started, cmdline in (processes or runner_processes)()
+                 if any(os.path.normcase(os.path.abspath(arg)) == script for arg in cmdline[1:3])]  # python [-u] <script>
+        if not procs:
+            return None
+        logs = run_logs(install)
+        for log, log_born, text in logs:
+            if RUN_END.search(text):
+                continue
+            logged = int(m.group(1)) if (m := RUN_PID.search(text)) else None
+            if live := next((pid for pid, t in procs if t <= log_born + SLACK and logged in (None, pid)), None):
+                return (f"the settings window is running the bot on the main install since {run_start(log)} (runner "
+                        f"pid {live}, {log.name}); the game is the user's until that log ends with `[run] end`")
+        newest = logs[0][1] if logs else 0
+        if attempt == 0 and any(t > newest + SLACK for _, t in procs):
+            sleep(LOG_WAIT)
             continue
-        logged = int(m.group(1)) if (m := RUN_PID.search(text)) else None
-        born = created(log)
-        if live := next((pid for pid, t in procs if t <= born + SLACK and logged in (None, pid)), None):
-            return (f"the settings window is running the bot on the main install since {run_start(log)} (runner pid "
-                    f"{live}, {log.name}); the game is the user's until that log ends with `[run] end`")
-    newest = created(logs[0]) if logs else 0
-    if late := next((pid for pid, t in procs if t > newest + SLACK), None):
-        return (f"the main install's runner (pid {late}) is up with no run log yet: a run of the settings window starting "
-                "or a device scan; check again in a minute")
+        return None
     return None
 
 

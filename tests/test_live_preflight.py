@@ -65,7 +65,7 @@ def ffmpeg_901_runs(monkeypatch):
 @pytest.fixture(autouse=True)
 def no_user_run(monkeypatch):
     real = pf.user_run
-    monkeypatch.setattr(pf, "user_run", lambda install, processes=None: real(install, processes or (lambda: [])))
+    monkeypatch.setattr(pf, "user_run", lambda install, processes=None, **kw: real(install, processes or (lambda: []), **kw))
 
 
 def test_a_recording_with_no_new_frames_is_a_note_not_a_failure(tmp_path):
@@ -228,9 +228,7 @@ def runner(install, pid, born):
     return pid, born, ["python.exe", str(install / "runner" / "__main__.py")]
 
 
-def started_at(log):
-    st = log.stat()
-    return getattr(st, "st_birthtime", st.st_ctime)
+started_at = pf.created
 
 
 START = "start MirrorDungeon pid 20292 agent 13736 install X"
@@ -270,10 +268,15 @@ def test_an_ended_run_and_an_open_window_without_a_run_are_no_stop(tmp_path):
     assert pf.user_run(tmp_path / "fresh", lambda: []) is None  # no run log at all
 
 
-def test_a_runner_with_no_run_log_of_its_own_yet_stops_to_be_safe(tmp_path):
-    log = runner_log(tmp_path, "run-20261229-004147.log", "connected", START, "end succeeded")
-    reason = pf.user_run(tmp_path, lambda: [runner(tmp_path, 7, started_at(log) + 60)])
-    assert reason and "no run log yet" in reason
+def test_a_runner_that_opens_its_log_within_the_wait_is_a_run_and_a_device_scan_is_none(tmp_path, monkeypatch):
+    born = {"run-20261229-004147.log": 100, "run-20261229-050000.log": 300}  # when each log was created
+    monkeypatch.setattr(pf, "created", lambda log: born[log.name])
+    runner_log(tmp_path, "run-20261229-004147.log", "connected", START, "end succeeded")
+    fresh = lambda: [runner(tmp_path, 7, 200)]  # a runner started after the newest log: no log of its own yet
+    slept = []
+    assert pf.user_run(tmp_path, fresh, sleep=slept.append) is None and slept == [pf.LOG_WAIT]  # a device scan
+    opens = lambda _: runner_log(tmp_path, "run-20261229-050000.log", "no device at 127.0.0.1:16384")
+    assert "run-20261229-050000.log" in pf.user_run(tmp_path, fresh, sleep=opens)  # a start opens its log meanwhile
 
 
 def test_a_runner_of_another_install_does_not_count(tmp_path):
