@@ -3,8 +3,9 @@
 #
 # Source: the Limbus Company client 1.117.0's static data (mirrordungeon-theme-floor, 121 packs; © Project Moon,
 # see NOTICE.md), unpacked 2026-10-18; 1.118.1 (unpacked 2026-11-11) has the same packs and floors; 1.119.0 (unpacked
-# 2026-11-16) adds one, 1129 The Wedge in the Wake of Dawnbreak (122 packs). Listed: every pack on a floor of some mode
-# (121; Pilgrimage of Compassion is on none). Names as the data gives them, except one read live:
+# 2026-11-16) adds one, 1129 The Wedge in the Wake of Dawnbreak (122 packs); 1.121.1 (unpacked 2026-12-18) adds six,
+# the re-run copy 1130 Spring Cultivation BokGak and the EXTREME-only 1525-1529 (128 packs). Listed: every pack on a
+# floor of some mode (127; Pilgrimage of Compassion is on none). Names as the data gives them, except one read live:
 # 1119 shows "Walpurgis Night: Hatred and Despair". Each pack maps to its floors: N (NORMAL) and H (HARD) are lists of
 # floor numbers 1-15, I (INFINITY) and X (EXTREME) are true where the pack shows on every floor of that mode ({N: [1, 2],
 # H: [1]} is NORMAL floors 1-2 and HARD floor 1); the agent and the settings GUI take floors 6-10 as INFINITY's and
@@ -107,8 +108,8 @@ packs:
   The Dusk of Amber: {N: [4, 5], H: [4, 5], I: true}
   Twining Threads: {N: [5], H: [5], I: true}
   Mnestic Experience: {N: [5], H: [5], I: true}
-  # The running event's pack (Walpurgis Night 10, 1.119.0): its data has no unlockCondition (unlockcode-subchapter already
-  # holds 9129, likely its code once the event ends); floor 5's leftmost card while the event runs. Its card tops the title with the "Walpurgis Night" art (live 2026-11-13).
+  # Walpurgis Night 10's pack: 1.119.0's data, while the event ran, had no unlockCondition; 1.121.1's gives it unlockCode
+  # 9129, an event pack as the others. Floor 5's leftmost card while the event ran. Its card tops the title with the "Walpurgis Night" art (live 2026-11-13).
   The Wedge in the Wake of Dawnbreak: {N: [5], H: [5], I: true}
   # Re-run copies of event packs (bokgak in the data): the original's title with a small "BokGak" line under it and
   # their own boss picture (1113 also the Long Battle overlay). Not event packs. A card reads as one by that line
@@ -119,8 +120,11 @@ packs:
   Murder on the WARP Express BokGak: {H: [4, 5], I: true}
   LCB Regular Check-up BokGak: {H: [4, 5], I: true}
   Nocturnal Sweeping BokGak: {H: [4, 5], I: true}  # DIFFICULT
-  # EXTREME-only packs (1501-1520, mirrordungeon-theme-floor-t6): no NORMAL or HARD floor, so floors 1-5 never match
-  # them (#387). No capture of their cards yet: their names are the data's, not read off a live title.
+  # 1.121.1 (#1021): the title screen's event. No unlockCondition, as 1129's while its event ran; the other copies have
+  # unlockCode 105-108.
+  Spring Cultivation BokGak: {H: [5], I: true}  # DIFFICULT
+  # EXTREME-only packs (1501-1520, 1525-1529 since 1.121.1; mirrordungeon-theme-floor-t6): no NORMAL or HARD floor,
+  # so floors 1-5 never match them (#387). No capture of their cards yet: their names are the data's, not read off a live title.
   N Corp. New League of Nine Littérateurs: {X: true}  # DIFFICULT
   Efflorescing Greenery: {X: true}  # DIFFICULT
   Line 3 - Terminus: {X: true}  # DIFFICULT
@@ -141,6 +145,11 @@ packs:
   The Master of La Manchaland: {X: true}  # DIFFICULT
   Chachihu: {X: true}  # DIFFICULT
   "A Midspring Night's Dream 2": {X: true}  # DIFFICULT
+  Line 6 - Tarnishing: {X: true}  # DIFFICULT
+  Line 6 - Recollection: {X: true}  # DIFFICULT
+  Line 6 - Affection and Resentment: {X: true}  # DIFFICULT
+  Line 2 - Terminus: {X: true}  # DIFFICULT
+  Difficult Customers: {X: true}  # DIFFICULT
 
 # The packs above that are event packs, told by their English name (#89).
 # Every pack's id by name, in the order of `packs` above (EN_MirrorDungeonTheme names).
@@ -247,6 +256,7 @@ pack_ids:
   Murder on the WARP Express BokGak: 1123
   LCB Regular Check-up BokGak: 1125
   Nocturnal Sweeping BokGak: 1127
+  Spring Cultivation BokGak: 1130
   N Corp. New League of Nine Littérateurs: 1501
   Efflorescing Greenery: 1502
   Line 3 - Terminus: 1503
@@ -267,6 +277,11 @@ pack_ids:
   The Master of La Manchaland: 1518
   Chachihu: 1519
   "A Midspring Night's Dream 2": 1520
+  Line 6 - Tarnishing: 1525
+  Line 6 - Recollection: 1526
+  Line 6 - Affection and Resentment: 1527
+  Line 2 - Terminus: 1528
+  Difficult Customers: 1529
 
 event_packs:
   - "Hell's Chicken"
@@ -409,3 +424,4 @@ default_plan:
     Murder on the WARP Express BokGak: -5
     LCB Regular Check-up BokGak: -5
     Nocturnal Sweeping BokGak: -5
+    Spring Cultivation BokGak: -4

@@ -39,7 +39,7 @@ def test_a_gift_is_shown_under_its_english_name_in_an_english_run_and_llc_s_simp
 def test_every_gift_a_cell_may_show_has_a_simplified_name_of_its_own(language):
     language(ZH)
     shown = [names.gift_shown(e["id"], e["en"]) for e in gift_cells.load()]
-    assert len(shown) == len(set(shown)) == 475
+    assert len(shown) == len(set(shown)) == 486
     assert all(any("一" <= c <= "鿿" for c in s) for s in shown)  # no gift fell back to English
 
 
@@ -96,7 +96,7 @@ def test_the_line_a_re_run_card_shows_is_the_suffix_of_its_name_in_each_language
     language(ZH)
     assert names.rerun() == " 复刻"
     copies = [n for n in PACKS["packs"] if n.endswith(" BokGak")]
-    assert len(copies) == 6
+    assert len(copies) == 7
     for copy in copies:
         assert names.pack_shown(copy) == names.pack_shown(copy[:-len(" BokGak")]) + names.rerun(), copy
 
@@ -128,7 +128,7 @@ def test_a_chinese_run_keys_each_event_by_the_end_of_its_llc_story_and_shows_llc
     language(ZH)
     english = {e["id"]: e for e in table("en")}
     shown = names.event_table()
-    assert len(shown) == len(english) == 212  # LLC's text covers every event of the table
+    assert len(shown) == len(english) == 219  # LLC's text covers every event of the table
     one = next(e for e in shown if e["id"] == 108201)
     assert one["options"][0]["text"] and not one["options"][0]["text"].isascii()
     assert all(0 < len(e["key"]) <= 30 for e in shown)

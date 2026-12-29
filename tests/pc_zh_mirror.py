@@ -39,14 +39,16 @@ REAL_HITS = {"pc-zh-mirror-entry": ["MirrorEntryPaused", "ParallelModeOn"],
              # LuxTeamSelect.png hits TeamSelect and Formation too (its Clear Selection button is the formation page's).
              "pc-zh-lux-team-select": ["Formation", "TeamSelect"]}
 
-# The synthetic pages, each with the nodes its English page hits (the map icon, MirrorMap, has no text and stays).
+# The synthetic pages, each with the nodes its English page hits (the map icon, MirrorMap, has no text and stays). The layer has no
+# zh template of the mirror's (#953): the pages whose node is an English template miss, their label drawn over in Chinese; measured,
+# only the START plaque, not drawn again, still hits (battle-turn-lit).
 SYNTHETIC_HITS = {
     "adversity": ["AdversityPage"],
-    "battle-menu": ["BattleMenu", "BattleTurn"],
-    "battle-turn": ["BattleTurn"],
-    "battle-turn-lit": ["BattleStart", "BattleTurn"],
+    "battle-menu": [],
+    "battle-turn": [],
+    "battle-turn-lit": ["BattleStart"],
     "defeat-screen": ["DefeatScreen"],
-    "ego-card": ["EgoCard"],
+    "ego-card": [],
     "enter-dialog": ["MirrorEnterDialog", "MirrorEntryNewRun", "ParallelModeOff"],
     "entry-new-run": ["MirrorEntryNewRun", "ParallelModeOff"],
     "entry-paused": ["MirrorEntryPaused", "ParallelModeOff"],
@@ -66,9 +68,9 @@ SYNTHETIC_HITS = {
     "gift-search-forgo": ["GiftChoice", "GiftSearch", "GiftSearchForgo"],
     "hidden-battle": ["HiddenBattle", "MirrorMap"],
     "level-warning": ["LevelWarning", "TeamSelect"],
-    "lux-battle-menu": ["BattleTurn", "LuxBattleMenu"],
+    "lux-battle-menu": [],
     "lux-event-commence": ["Event"],
-    "map-node-panel": ["MapNodePanel"],
+    "map-node-panel": [],
     "parallel-extreme": ["ExtremeModePrompt"],
     "parallel-prompt": ["ParallelModePrompt"],
     "pass-level-up": ["ClaimPopup", "ExplorationComplete"],
@@ -92,10 +94,12 @@ SYNTHETIC_HITS = {
 }
 
 # The English stills the synthetic ones come from, read on the same layers: the text is English there, the layer's
-# templates and expected texts are Chinese, so only what has no text of its own hits (the map icon), and the one expected the table keeps in English.
+# expected texts are Chinese, so only what has no text of its own hits (the map icon), the one expected the table keeps in English,
+# and the mirror's template nodes, which are the English templates until #953 cuts Chinese ones.
 ENGLISH_ON_ZH_LAYERS = {
-    "BattleEgoCard": [], "BattleMenu": [], "BattleTurn": [], "BattleTurnLit": ["BattleStart"], "DefeatScreen": [], "EntryNewRun": [],
-    "EntryParallelOn": [], "ExplorationReward": [], "GiftSearchForgo": [], "LuxBattleMenu": [], "MapNodePanel": [],
+    "BattleEgoCard": ["EgoCard"], "BattleMenu": ["BattleMenu", "BattleTurn"], "BattleTurn": ["BattleTurn"],
+    "BattleTurnLit": ["BattleStart", "BattleTurn"], "DefeatScreen": [], "EntryNewRun": [],
+    "EntryParallelOn": [], "ExplorationReward": [], "GiftSearchForgo": [], "LuxBattleMenu": ["BattleTurn", "LuxBattleMenu"], "MapNodePanel": ["MapNodePanel"],
     "ParallelModeExtreme": [], "ParallelModePrompt": [], "ResumeDialog": [], "ThemePack": [], "WipeDialog": [],
     "ProgressPanel": ["MirrorMap"], "PauseExploration": ["MirrorMap"],
     "Victory": ["Victory"],  # the table keeps VICTORY beside 战斗胜利 (the big word may be a picture): the English one reads

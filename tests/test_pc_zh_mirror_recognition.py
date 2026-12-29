@@ -4,15 +4,14 @@ The entry page is a real still (tests/screens/pc-zh-mirror-entry.png), and so is
 Nothing inside a run has one yet, so each of the other
 pages is a synthetic still in tests/screens/pc-zh-synthetic/: the English still of the same page, the text the mirror's nodes
 read drawn again in the Simplified text of the Localize Limbus Company release (the way of #847). Each is listed in that
-folder's README.md, to be replaced by a real still at #953. A synthetic page hits what its English page hits; the English page
-on the same layers hits none of the text the layer changed.
+folder's README.md, to be replaced by a real still at #953. A synthetic page hits what its English page hits, except where the node
+is a template: the layer has none of the mirror's yet, so the English templates apply and the redrawn labels miss. The English
+page on the same layers hits its template nodes and none of the text the layer changed.
 
 The reads are in tests/test_pc_zh_mirror_reads_<n>.py, one child each (tests/pc_zh_mirror.py); this file holds what needs no child.
 """
 
 from pathlib import Path
-
-from PIL import Image
 
 import pc_zh_mirror as mirror
 
@@ -20,11 +19,11 @@ ROOT = Path(__file__).resolve().parent.parent
 ZH_IMAGES = ROOT / "assets" / "resource" / "pc_zh_cn" / "image"
 BASE_IMAGES = ROOT / "assets" / "resource" / "base" / "image"
 
-# The templates of the mirror dungeon that carry text: each is redrawn in the layer, at the English one's size. The START plaque
-# (Battle/BattleStart) is not: nothing shows whether the Chinese client translates that picture, so the English template stays.
-TEXT_TEMPLATES = ("Battle/BattleMenuResume", "Battle/BattleTurn", "Battle/BattleTurnPressed",
+# The templates of the mirror dungeon that carry text. The layer redraws none of them: nothing has been cut from a real
+# Simplified Chinese screen yet (#953), so the English templates apply on PC zh. The START plaque (Battle/BattleStart) is
+# listed too, though nothing shows whether the Chinese client translates that picture at all.
+TEXT_TEMPLATES = ("Battle/BattleMenuResume", "Battle/BattleStart", "Battle/BattleTurn", "Battle/BattleTurnPressed",
                   "Battle/EgoCardDetails", "Battle/EgoCardResistances", "Map/MapNodePanel")
-
 
 def test_each_part_has_its_file_and_names_its_number():
     files = sorted(Path(__file__).parent.glob("test_pc_zh_mirror_reads_*.py"))
@@ -42,14 +41,10 @@ def test_every_still_is_read_in_one_part_and_has_an_expected_answer():
     assert len(mirror.EXPECTED) == len(mirror.all_paths())
 
 
-def test_every_text_template_of_the_mirror_is_redrawn_at_the_english_ones_size():
-    # a template of another size would be a different crop, not the same label in Chinese
+def test_the_english_templates_of_the_mirror_apply_until_a_real_chinese_one_is_cut():
     for name in TEXT_TEMPLATES:
-        zh, en = ZH_IMAGES / f"{name}.png", BASE_IMAGES / f"{name}.png"
-        assert zh.is_file(), f"no Chinese template for {name}"
-        with Image.open(zh) as a, Image.open(en) as b:
-            assert a.size == b.size, name
-    assert not (ZH_IMAGES / "Battle/BattleStart.png").exists()
+        assert (BASE_IMAGES / f"{name}.png").is_file(), name
+        assert not (ZH_IMAGES / f"{name}.png").exists(), f"{name}: a zh template needs a real still (#953)"
 
 
 def test_the_synthetic_stills_are_the_listed_ones_and_each_is_named_for_replacement():
