@@ -53,7 +53,7 @@
 | `exploration-complete.synthetic.png` | `ExplorationComplete.png` | 探索完成的結算畫面 | ExplorationComplete |
 | `battle-menu.synthetic.png` | `BattleMenu.png` | 戰鬥暫停選單（繼續遊戲）與勝率鈕 | (帶字模板，簡中層沒有) |
 | `lux-battle-menu.synthetic.png` | `LuxBattleMenu.png` | 光鑿戰鬥的暫停選單 | (帶字模板，簡中層沒有) |
-| `battle-turn.synthetic.png` | `BattleTurn.png` | 等待輸入的回合（勝率鈕） | (帶字模板，簡中層沒有) |
+| `battle-turn.synthetic.png` | `BattleTurn.png` | 等待輸入的回合（勝率鈕） | (帶字模板；簡中層的 `BattleTurn` 裁自實機，合成字比不中) |
 | `battle-turn-lit.synthetic.png` | `BattleTurnLit.png` | 勝率鈕按下、START 牌亮起（START 牌沒有重畫，見下） | (帶字模板，簡中層沒有) |
 | `ego-card.synthetic.png` | `BattleEgoCard.png` | E.G.O 卡（詳情、抗性信息） | (帶字模板，簡中層沒有) |
 | `map-node-panel.synthetic.png` | `MapNodePanel.png` | 地圖節點面板（進入鈕） | (帶字模板，簡中層沒有) |
@@ -64,7 +64,7 @@
 
 ## 帶字模板
 
-鏡牢帶字的模板（`Battle/BattleMenuResume`、`Battle/BattleTurn`、`Battle/BattleTurnPressed`、`Battle/EgoCardDetails`、`Battle/EgoCardResistances`、
+鏡牢帶字的模板，簡中層只有 `Battle/BattleTurn`（勝率鈕；從 `tests/screens/pc-zh-lux-battle-turn.png` 的實機畫面裁，#952）。其他的（`Battle/BattleMenuResume`、`Battle/BattleTurnPressed`、`Battle/EgoCardDetails`、`Battle/EgoCardResistances`、
 `Map/MapNodePanel`，以及 START 牌 `Battle/BattleStart`）簡中層都沒有版本，PC 簡中照用英文模板：合成字裁出的模板不能當成實機圖，
 使用者 2026-12-29 決定移除，等 #953 用實機簡中截圖裁。`tests/test_pc_zh_mirror_recognition.py` 檢查簡中層沒有這幾個檔。
 
@@ -72,10 +72,11 @@
 
 - 合成圖上重畫過字的標籤，英文模板比不中：`battle-menu`、`lux-battle-menu`、`battle-turn`、`ego-card`、`map-node-panel` 一個節點都不命中；
   `battle-turn-lit` 只命中沒有重畫的 START 牌（`BattleStart`），`BattleTurn` 不命中。
-- 同幾頁的英文截圖在簡中層上，照英文模板命中：`BattleMenu`（BattleMenu、BattleTurn）、`LuxBattleMenu`（BattleTurn、LuxBattleMenu）、
-  `BattleTurn`（BattleTurn）、`BattleTurnLit`（BattleStart、BattleTurn）、`BattleEgoCard`（EgoCard）、`MapNodePanel`（MapNodePanel）。
+- 同幾頁的英文截圖在簡中層上，照英文模板命中：`BattleMenu`（BattleMenu）、`LuxBattleMenu`（BattleTurn、LuxBattleMenu）、
+  `BattleTurnLit`（BattleStart、BattleTurn）、`BattleEgoCard`（EgoCard）、`MapNodePanel`（MapNodePanel）。`BattleTurn` 這個節點現在用簡中模板，
+  英文的 `BattleTurn` 頁不命中；`LuxBattleMenu`、`BattleTurnLit` 的 `BattleTurn` 是英文的按下模板命中的。
 
-實機簡中畫面上英文模板命不命中，沒有證據（#953）。
+實機簡中畫面上，停在等待輸入的回合，英文的 `BattleTurn`、`BattleTurnPressed` 都比不中（#952 量到最高 0.43、0.39）；其他英文模板沒有證據（#953）。
 
 ## 名稱比對用的合成圖（#1017）
 

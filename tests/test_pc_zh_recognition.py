@@ -32,7 +32,9 @@ FIRST_NODES = ("ClientOutdated", "Connecting", "DeviceRooted", "DownloadDialog",
 DAILY_NODES = ("AssemblePrompt", "AssembleTooMany", "ChargePrompt", "EnkephalinWindow", "LuxConsecLabel", "LuxExpEnter",
                "LuxLost", "LuxPanel", "LuxResult", "LuxTeamSelect", "LuxThreadEnter", "LuxThreadLevel", "LuxWon", "PassBanner",
                "PassDailyLit", "PassExpRow", "PassMissionsTab", "PassSeasonalLit", "PassWeeklyLit")
-NODES = FIRST_NODES + DAILY_NODES
+# The battle's turn screen (#952): the Win Rate label of a turn waiting for input, redrawn (胜率) as a template.
+BATTLE_NODES = ("BattleTurn",)
+NODES = FIRST_NODES + DAILY_NODES + BATTLE_NODES
 
 # What each still reads, from the stills themselves (looked at one by one, #1011's masked set). The tab bar of the main window
 # (HomeReached, NavMainTabs: the Window tab lit, the Drive tab) and the Window tab unlit (HomeWindowTab) are the redrawn
@@ -50,6 +52,7 @@ HITS = {
     "pc-zh-enkephalin-modules": ["AssemblePrompt", "EnkephalinWindow", "GoToMirrorEntry", "NavMainTabs"],
     "pc-zh-gear-menu": ["GoToMirrorEntry", "HomeGameUp", "HomeReached", "MailOpen", "NavMainTabs", "PassBanner", "SettingsMenu"],
     # Luxcavation: the panel title, the Consecutive Battle label of the cards that have one, the Enter of the lit tab
+    "pc-zh-lux-battle-turn": ["BattleTurn"],  # the EXP battle waiting for input at turn 1 (#952's live run): 胜率
     "pc-zh-lux-exp": ["LuxConsecLabel", "LuxExpEnter", "LuxPanel"],
     "pc-zh-lux-thread": ["LuxConsecLabel", "LuxPanel", "LuxThreadEnter"],
     "pc-zh-mail": ["MailClaimAll", "MailEmpty", "Mailbox"],  # the empty box, its Claim All dimmed (the hub tries MailEmpty first)
