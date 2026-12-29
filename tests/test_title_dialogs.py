@@ -66,7 +66,7 @@ def test_sweep_where_both_boxes_read_ticked():
         image = np.asarray(Image.open(png).convert("RGB"))[:, :, ::-1]
         if image.shape[:2] == (720, 1280) and all(actions.agree_ticked(image, *b) for b in actions.AGREE_BOXES):
             hits.add(png.name)
-    emulator_hits = {"BattleTurnLit.png", "BossGiftTrialsHard.png", "EventNotices.png",
+    emulator_hits = {"AttendanceCheck.png", "BattleTurnLit.png", "BossGiftTrialsHard.png", "EventNotices.png",
                     "LuxConsecExp1.png", "LuxConsecExp10Open.png", "LuxConsecExp1Open.png", "LuxConsecExp2Open.png",
                     "LuxConsecExp9Open.png", "LuxConsecThread1.png", "LuxConsecThread10Open.png", "LuxConsecThread2Open.png",
                     "LuxConsecThread3Open.png", "LuxExp.png", "LuxExpLocked.png", "LuxExpStage10.png",

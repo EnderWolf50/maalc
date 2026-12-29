@@ -36,11 +36,15 @@ PICKS = {("HubText", "FormationNoSinners.png"): "PopupButton", ("HomeText", "For
          # #85: "Manager Level Increased!" over a results page (live 2026-12-14, EXP Luxcavation): its Confirm sits lower than
          # PopupButton's roi, and the results page's own Confirm shows behind it
          ("ExpText", "ManagerLevelUp.png"): "ManagerLevelUp", ("HomeText", "ManagerLevelUp.png"): "ManagerLevelUp",
-         ("HubText", "ManagerLevelUp.png"): "ManagerLevelUp"}
+         ("HubText", "ManagerLevelUp.png"): "ManagerLevelUp",
+         # #1023: the attendance event over the main window, once a day after the reset: every hub's server popups
+         ("HomeText", "AttendanceCheck.png"): "AttendanceCheck", ("ExpText", "AttendanceCheck.png"): "AttendanceCheck",
+         ("HubText", "AttendanceCheck.png"): "AttendanceCheck", ("MailText", "AttendanceCheck.png"): "AttendanceCheck"}
 # (hub text node, capture) -> a node whose recognition box (the part of the screen it acts on) is read too
 BOXES = {("HubText", "PreviousSessionExpired.png"): "PreviousSessionExpired",
          ("HubText", "HiddenBattleOverMap.synthetic.png"): "HiddenBattle",
-         ("ExpText", "ManagerLevelUp.png"): "ManagerLevelUp"}
+         ("ExpText", "ManagerLevelUp.png"): "ManagerLevelUp",
+         ("HomeText", "AttendanceCheck.png"): "AttendanceCheck"}
 
 
 def child():
@@ -148,6 +152,21 @@ def test_the_manager_level_up_popup_is_tapped_on_its_own_confirm_not_the_results
         assert picked[f"{hub} ManagerLevelUp.png"][0] == "ManagerLevelUp"
     popup, results = (483, 524, 315, 36), (1047, 540, 160, 60)  # the two buttons' frames on the capture
     tapped_on(picked["ExpText ManagerLevelUp.png box"], popup, results)
+
+
+
+def test_the_attendance_popup_is_closed_by_its_x_and_never_by_catch_up(picked):
+    """#1023: the first entry picked in every hub that reads the server's popups (the daily tasks' and the mirror's); the
+    tap is the X at the top right. Attendance Catch-up, at the bottom, spends 130 Paid Lunacy: the tap lies outside it on
+    both axes, and so does the whole box the node acts on."""
+    for hub in ("HomeText", "ExpText", "HubText", "MailText"):
+        assert picked[f"{hub} AttendanceCheck.png"][0] == "AttendanceCheck"
+    close, catch_up = (1128, 136, 60, 58), (660, 562, 146, 42)  # the X's circle and the Catch-up button on the capture
+    box = picked["HomeText AttendanceCheck.png box"]
+    tapped_on(box, close, catch_up)
+    x, y, w, h = box
+    cx, cy, cw, ch = catch_up
+    assert x + w <= cx or cx + cw <= x or y + h <= cy or cy + ch <= y, (box, catch_up)
 
 
 if __name__ == "__main__":

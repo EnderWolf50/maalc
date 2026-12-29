@@ -69,7 +69,8 @@ SCREENS = (*OVER_MAP, *SAFE, HOME)
 # The wait for the main window: the dialogs and the server's popups before the notice window, so no Back key answers one.
 EXPIRED, NOTICE = "PreviousSessionExpired", "Notices"
 SERVER_POPUPS = ("Connecting", "RetryPopup", "MaintenanceNotice", "ClientOutdated", "DeviceRooted", "UpdateDialog",
-                 "UserAgreement", "DownloadDialog", "ManagerLevelUp", "Downloading", "Loading")  # popups.json's ServerPopups, and Connecting
+                 "UserAgreement", "DownloadDialog", "ManagerLevelUp", "AttendanceCheck",
+                 "Downloading", "Loading")  # popups.json's ServerPopups, and Connecting
 DIALOG = "DialogButton"
 HOME_SCREENS = (EXPIRED, *OVER_MAP, *SERVER_POPUPS, *SAFE, DIALOG, NOTICE, HOME)
 HOME_NODES = {
@@ -263,7 +264,9 @@ def to_main_window(w: World) -> None:
                 raise Failed(f"the notice window stayed after {presses} Back keys")
             presses += close_notice(w, presses + 1)
             screen = home_screen_or_fail(w)  # at once: HOME_LIMIT may have run out meanwhile
-        return screen == HOME
+        # The attendance window (#1023) opens over the main window at the first return after the reset: the daily's own
+        # hub closes it by its X, so it counts as the main window here.
+        return screen in (HOME, "AttendanceCheck")
 
     if not wait_until(w, HOME_LIMIT, on_home):
         raise Failed(f"the main window did not show in {HOME_LIMIT:g} s after To Window")
