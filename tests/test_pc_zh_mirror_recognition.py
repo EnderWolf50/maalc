@@ -1,11 +1,11 @@
 """The mirror dungeon on the PC Simplified Chinese layer (#1016, ADR 0018): its nodes and templates on zh-CN stills.
 
-The entry page is a real still (tests/screens/pc-zh-mirror-entry.png), and so is the Luxcavation formation page (REAL_HITS).
-Nothing inside a run has one yet, so each of the other
+The entry page is a real still (tests/screens/pc-zh-mirror-entry.png), and so are the Luxcavation formation page and battle turn
+(REAL_HITS). Nothing inside a mirror run has one yet, so each of the other
 pages is a synthetic still in tests/screens/pc-zh-synthetic/: the English still of the same page, the text the mirror's nodes
 read drawn again in the Simplified text of the Localize Limbus Company release (the way of #847). Each is listed in that
 folder's README.md, to be replaced by a real still at #953. A synthetic page hits what its English page hits, except where the node
-is a template: the layer has none of the mirror's yet, so the English templates apply and the redrawn labels miss. The English
+is a template: the layer has only BattleTurn's (#952), so the other English templates apply and the redrawn labels miss. The English
 page on the same layers hits its template nodes and none of the text the layer changed.
 
 The reads are in tests/test_pc_zh_mirror_reads_<n>.py, one child each (tests/pc_zh_mirror.py); this file holds what needs no child.
@@ -19,10 +19,10 @@ ROOT = Path(__file__).resolve().parent.parent
 ZH_IMAGES = ROOT / "assets" / "resource" / "pc_zh_cn" / "image"
 BASE_IMAGES = ROOT / "assets" / "resource" / "base" / "image"
 
-# The templates of the mirror dungeon that carry text. The layer redraws none of them: nothing has been cut from a real
-# Simplified Chinese screen yet (#953), so the English templates apply on PC zh. The START plaque (Battle/BattleStart) is
-# listed too, though nothing shows whether the Chinese client translates that picture at all.
-TEXT_TEMPLATES = ("Battle/BattleMenuResume", "Battle/BattleStart", "Battle/BattleTurn", "Battle/BattleTurnPressed",
+# The templates of the mirror dungeon that carry text and have no Simplified Chinese version: nothing has been cut from a real
+# screen of them yet (#953), so the English templates apply on PC zh. The START plaque (Battle/BattleStart) is listed too,
+# though nothing shows whether the Chinese client translates that picture at all.
+TEXT_TEMPLATES = ("Battle/BattleMenuResume", "Battle/BattleStart", "Battle/BattleTurnPressed",
                   "Battle/EgoCardDetails", "Battle/EgoCardResistances", "Map/MapNodePanel")
 
 def test_each_part_has_its_file_and_names_its_number():

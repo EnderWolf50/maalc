@@ -906,7 +906,9 @@ def test_the_lit_price_sweep_over_tests_screens():
         "LuxConsecThread10Open": ["s1_s2"], "LuxConsecThread2Open": ["s1_s2"], "LuxTeamSelect": ["s1_s2"],
         "LuxTeamSelectChain": ["s1_s2"], "ManagerLevelUp": ["s2_s3"], "MapZoomed": ["s2_s3"], "StartingGiftPicked": ["s1_s2", "s2_s3", "s1_s3"],
         # the PC zh-CN client's Luxcavation formation page (#1015): the same page as LuxTeamSelect, which reads the same
-        "pc-zh-lux-team-select": ["s1_s2"]}
+        "pc-zh-lux-team-select": ["s1_s2"],
+        # the PC zh-CN client's battle turn screen (#952): a skill card's orange art, as BattleTurnFocused
+        "pc-zh-lux-battle-turn": ["s2_s3", "s1_s3"]}
 
 
 def test_the_picked_frame_sweep_over_tests_screens():

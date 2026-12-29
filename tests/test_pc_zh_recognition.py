@@ -3,7 +3,7 @@
 Each `pc-zh-*` still runs through the runner's bundle order for a PC run in Simplified Chinese (base, pc, pc_zh_cn;
 runner/layers.py), as tests/test_pc_recognition.py does for the English PC stills with base and pc. The nodes are those of the
 first batch (the title, the global popups, the navigation and the mailbox) and the daily tasks' (the enkephalin window, the
-luxcavation, the pass missions). A page hits the nodes listed for it and no other
+luxcavation, the pass missions) and the battle's turn screen (#952). A page hits the nodes listed for it and no other
 of them. The English set (test_pc_recognition.py) and the emulator tests are not changed by it.
 
 Run in a child process, as test_pc_recognition.py: pytest holds MaaFramework in AgentServer mode.
@@ -32,7 +32,9 @@ FIRST_NODES = ("ClientOutdated", "Connecting", "DeviceRooted", "DownloadDialog",
 DAILY_NODES = ("AssemblePrompt", "AssembleTooMany", "ChargePrompt", "EnkephalinWindow", "LuxConsecLabel", "LuxExpEnter",
                "LuxLost", "LuxPanel", "LuxResult", "LuxTeamSelect", "LuxThreadEnter", "LuxThreadLevel", "LuxWon", "PassBanner",
                "PassDailyLit", "PassExpRow", "PassMissionsTab", "PassSeasonalLit", "PassWeeklyLit")
-NODES = FIRST_NODES + DAILY_NODES
+# The battle's turn screen (#952): the Win Rate label of a turn waiting for input, redrawn (胜率) as a template.
+BATTLE_NODES = ("BattleTurn",)
+NODES = FIRST_NODES + DAILY_NODES + BATTLE_NODES
 
 # What each still reads, from the stills themselves (looked at one by one, #1011's masked set). The tab bar of the main window
 # (HomeReached, NavMainTabs: the Window tab lit, the Drive tab) and the Window tab unlit (HomeWindowTab) are the redrawn
@@ -49,6 +51,7 @@ HITS = {
     "pc-zh-enkephalin-lunacy": ["ChargePrompt", "EnkephalinWindow", "GoToMirrorEntry", "NavMainTabs"],
     "pc-zh-enkephalin-modules": ["AssemblePrompt", "EnkephalinWindow", "GoToMirrorEntry", "NavMainTabs"],
     "pc-zh-gear-menu": ["GoToMirrorEntry", "HomeGameUp", "HomeReached", "MailOpen", "NavMainTabs", "PassBanner", "SettingsMenu"],
+    "pc-zh-lux-battle-turn": ["BattleTurn"],  # the EXP battle waiting for input at turn 1 (#952's live run): 胜率
     # Luxcavation: the panel title, the Consecutive Battle label of the cards that have one, the Enter of the lit tab
     "pc-zh-lux-exp": ["LuxConsecLabel", "LuxExpEnter", "LuxPanel"],
     "pc-zh-lux-thread": ["LuxConsecLabel", "LuxPanel", "LuxThreadEnter"],
