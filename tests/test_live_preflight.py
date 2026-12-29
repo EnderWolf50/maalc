@@ -62,6 +62,12 @@ def ffmpeg_901_runs(monkeypatch):
     monkeypatch.setattr(pf, "ffmpeg_running", lambda pid: pid == 901)
 
 
+@pytest.fixture(autouse=True)
+def no_user_run(monkeypatch):
+    real = pf.user_run
+    monkeypatch.setattr(pf, "user_run", lambda install, processes=None: real(install, processes or (lambda: [])))
+
+
 def test_a_recording_with_no_new_frames_is_a_note_not_a_failure(tmp_path):
     # a game frozen on one screen draws nothing, like a sleeping display: the recording stays on (2026-11-05)
     said = []
@@ -206,3 +212,81 @@ def test_a_pc_screen_check_reads_the_pc_window_with_the_pc_layer_and_names_the_s
     monkeypatch.setattr(pf, "look", lambda root, port, shot, kind="emulator": seen.append(kind) or "UpdateDialog")
     assert pf.main(["screen", "--device", "pc", "--install", str(tmp_path)]) == 1
     assert seen == ["pc"] and "Steam" in capsys.readouterr().out
+
+
+# a run the user started from the settings window (#1024): the runner of the main install, outside the emulator queue
+def runner_log(install, name="run-20261229-004147.log", *lines):
+    folder = install / "logs" / "runner"
+    folder.mkdir(parents=True, exist_ok=True)
+    log = folder / name
+    log.write_text("".join(f"00:41:{i:02}.000 [run] {line}\n" for i, line in enumerate(lines)), encoding="utf-8")
+    return log
+
+
+def runner(install, pid, born):
+    """A process as the lister gives it: its pid, creation time and the command line the window starts it with."""
+    return pid, born, ["python.exe", str(install / "runner" / "__main__.py")]
+
+
+def started_at(log):
+    st = log.stat()
+    return getattr(st, "st_birthtime", st.st_ctime)
+
+
+START = "start MirrorDungeon pid 20292 agent 13736 install X"
+
+
+def test_a_live_settings_window_run_of_the_main_install_stops_the_screen_check(tmp_path):
+    log = runner_log(tmp_path, "run-20261229-004147.log", "connected", START, "node Victory True")
+    reason = pf.user_run(tmp_path, lambda: [runner(tmp_path, 20292, started_at(log) - 2)])
+    assert reason and "settings window" in reason and "2026-12-29 00:41:47" in reason and "20292" in reason
+
+
+def test_a_run_still_connecting_has_no_start_line_yet_and_still_stops(tmp_path):
+    log = runner_log(tmp_path, "run-20261229-004147.log", "no device at 127.0.0.1:16384: starting MuMu instance 0")
+    assert pf.user_run(tmp_path, lambda: [runner(tmp_path, 20292, started_at(log) - 2)])
+
+
+def test_a_log_without_an_ending_whose_runner_is_gone_is_a_dead_run(tmp_path):
+    runner_log(tmp_path, "run-20261216-030000.log", "connected", START)  # an unexpected shutdown left no `end`
+    assert pf.user_run(tmp_path, lambda: []) is None
+
+
+def test_a_reused_pid_is_not_the_run(tmp_path):
+    log = runner_log(tmp_path, "run-20261216-030000.log", "connected", START)
+    other = (20292, started_at(log) - 2, ["notepad.exe"])  # Windows gave the dead runner's pid to another program
+    assert pf.user_run(tmp_path, lambda: [other]) is None
+
+
+def test_the_venv_launcher_beside_the_logged_interpreter_does_not_stand_in_for_it(tmp_path):
+    # the window starts the venv's python.exe, a launcher whose child is the interpreter that logs its own pid
+    log = runner_log(tmp_path, "run-20261216-030000.log", "connected", START)
+    assert pf.user_run(tmp_path, lambda: [runner(tmp_path, 555, started_at(log) - 3)]) is None
+
+
+def test_an_ended_run_and_an_open_window_without_a_run_are_no_stop(tmp_path):
+    runner_log(tmp_path, "run-20261229-004147.log", "connected", START, "end stopped")
+    assert pf.user_run(tmp_path, lambda: []) is None
+    assert pf.user_run(tmp_path / "fresh", lambda: []) is None  # no run log at all
+
+
+def test_a_runner_with_no_run_log_of_its_own_yet_stops_to_be_safe(tmp_path):
+    log = runner_log(tmp_path, "run-20261229-004147.log", "connected", START, "end succeeded")
+    reason = pf.user_run(tmp_path, lambda: [runner(tmp_path, 7, started_at(log) + 60)])
+    assert reason and "no run log yet" in reason
+
+
+def test_a_runner_of_another_install_does_not_count(tmp_path):
+    main, test = tmp_path / "install", tmp_path / "test-install"
+    runner_log(test, "run-20261229-004147.log", "connected", START)
+    assert pf.user_run(main, lambda: [runner(test, 20292, 0)]) is None
+
+
+def test_the_screen_check_looks_at_the_main_install_whatever_install_it_is_given(tmp_path, monkeypatch, capsys):
+    checked = []
+    monkeypatch.setattr(pf, "user_run", lambda install, processes=None: checked.append(install) or "the settings window runs")
+    monkeypatch.setattr(pf, "look", lambda *a, **kw: pytest.fail("the game was looked at"))
+    assert pf.main(["screen", "--install", str(tmp_path)]) == 1
+    assert pf.main(["screen", "--device", "pc", "--install", str(tmp_path)]) == 1
+    assert checked == [pf.main_checkout() / "install"] * 2
+    assert capsys.readouterr().out.splitlines()[-1] == "stop: the settings window runs"

@@ -9,7 +9,12 @@
 to accept on 2026-10-21 (exit 0, the line says which; the bot's nodes do it when `run.auto_download` /
 `run.auto_accept_terms` are on); `stop` a resumable Mirror Dungeon run, an outdated client or any other screen (exit 1
 with the reason). Run it before any pytest or install rebuild: a game update found after 21 minutes of prep cost a run.
-`--device pc` reads the PC client's window (#949) through the PC window controller, with the PC resource layer over
+Before it looks, it stops (exit 1) while the settings window runs the bot on the main install
+(`<main checkout>/install`, whatever `--install` names, #1024): that run is outside the emulator queue, and a restart
+after an `ok` would end it. A run log of `logs/runner/` without its `[run] end` line counts only while the runner that
+wrote it lives: the process whose command line runs that install's `runner/__main__.py`, started before the log, with
+the pid of the log's `[run] start` line once it has one (an unexpected shutdown leaves a log with no end; Windows reuses
+pids). `--device pc` reads the PC client's window (#949) through the PC window controller, with the PC resource layer over
 resource/base as a PC run loads it (runner/layers.py), under the ticket that holds the emulator lane only
 (tools/live/device.py). There Steam updates the client: an update notice is a `stop` (the PC layer stops the run at it,
 #944), and an outdated client is updated in Steam.
@@ -29,7 +34,9 @@ team read from the team queue is then the one wanted, and a `new run:` line, or 
 from __future__ import annotations
 
 import argparse
+import datetime
 import json
+import os
 from functools import partial
 import re
 import subprocess
@@ -112,6 +119,58 @@ def screen(root: Path, port: int, shot: Path | None, say=print, see=look, kind: 
     verdict, reason = classify(see(root, port, shot), kind)
     say(f"{verdict}: {reason}")
     return 1 if verdict == "stop" else 0
+
+
+RUN_END = re.compile(r"^\S+ \[run\] end ", re.M)  # runner/session.py start(): the last line of a run that ended
+RUN_PID = re.compile(r"^\S+ \[run\] start .* pid (\d+) agent ", re.M)  # its os.getpid(), once the bot has connected
+SLACK = 2  # seconds between a log's creation time and a process's start time that still read as before it
+
+
+def runner_processes():
+    """(pid, start time, command line) of every process psutil may read. The window starts the install's Python (the
+    venv's launcher, whose child interpreter is the runner that logs its pid) with runner/__main__.py."""
+    import psutil
+
+    for p in psutil.process_iter(["pid", "create_time", "cmdline"]):
+        if p.info["cmdline"] and p.info["create_time"]:
+            yield p.info["pid"], p.info["create_time"], p.info["cmdline"]
+
+
+def created(f: Path) -> float:
+    st = f.stat()
+    return getattr(st, "st_birthtime", st.st_ctime)
+
+
+def run_start(log: Path) -> str:
+    """When the run began, from the log's name (runner/runlog.py: run-YYYYmmdd-HHMMSS[-n].log)."""
+    try:
+        return f"{datetime.datetime.strptime(log.stem[4:19], '%Y%m%d-%H%M%S'):%Y-%m-%d %H:%M:%S}"
+    except ValueError:
+        return log.name
+
+
+def user_run(install: Path, processes=None) -> str | None:
+    """Why the settings window's run of install is live, or None when none is."""
+    script = os.path.normcase(os.path.abspath(install / "runner" / "__main__.py"))
+    procs = [(pid, born) for pid, born, cmdline in (processes or runner_processes)()
+             if any(os.path.normcase(os.path.abspath(arg)) == script for arg in cmdline[1:3])]
+    if not procs:
+        return None
+    logs = sorted((install / "logs" / "runner").glob("run-*.log"), key=created, reverse=True)
+    for log in logs:
+        text = log.read_text(encoding="utf-8", errors="replace")
+        if RUN_END.search(text):
+            continue
+        logged = int(m.group(1)) if (m := RUN_PID.search(text)) else None
+        born = created(log)
+        if live := next((pid for pid, t in procs if t <= born + SLACK and logged in (None, pid)), None):
+            return (f"the settings window is running the bot on the main install since {run_start(log)} (runner pid "
+                    f"{live}, {log.name}); the game is the user's until that log ends with `[run] end`")
+    newest = created(logs[0]) if logs else 0
+    if late := next((pid for pid, t in procs if t > newest + SLACK), None):
+        return (f"the main install's runner (pid {late}) is up with no run log yet: a run of the settings window starting "
+                "or a device scan; check again in a minute")
+    return None
 
 
 def ffmpeg_running(pid) -> bool:
@@ -214,6 +273,9 @@ def main(argv=None) -> int:
     which.add_argument("--resumed", action="store_true", help="the bot is to pick up a run in progress")
     a = ap.parse_args(argv)
     if a.command == "screen":
+        if reason := user_run(main_checkout() / "install"):
+            print(f"stop: {reason}")
+            return 1
         if a.device == "pc" and device.pc_refused():
             return 1
         return screen(a.install.resolve(), a.port, a.shot, see=partial(look, kind=a.device), kind=a.device)
