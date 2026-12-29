@@ -53,6 +53,7 @@ AT_HOME = {
     "TitleDownload.png": "DownloadDialog",
     "ServerErrorRetry.png": "RetryPopup",
     "UserAgreement.png": "UserAgreement",
+    "AttendanceCheck.png": "AttendanceCheck",  # #1023: the main window reads under it too
     "Mailbox.png": "DialogButton",
     "Title.png": None,
     "EntryPaused.png": None,
@@ -344,6 +345,13 @@ def test_no_back_key_on_any_other_screen(screen):
     game = to_home(screen)
     assert game.watch() == 1 and "main window" in game.said[-1]
     assert "back" not in game.did
+
+
+def test_the_attendance_window_is_the_main_window_for_the_daily_to_close():
+    # #1023: it opens at the first return to the main window after the reset, which is when a daily asks for the emulator;
+    # the daily's own hub closes it by its X, so nothing is pressed here
+    game = to_home("AttendanceCheck")
+    assert game.watch() == 0 and "back" not in game.did and "shot main-window" in game.did
 
 
 def test_no_back_key_once_the_notice_is_gone():

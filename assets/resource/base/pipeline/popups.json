@@ -316,15 +316,17 @@
         "post_delay": 1500
     },
     // The attendance event's window (live 2026-12-25 and 12-29, 1.122.0, tests/screens/AttendanceCheck.png): the game
-    // opens it over the main window at the first return there after the daily reset, once a day. On 12-25 it stood in front
-    // of Charge Enkephalin, Assemble Modules and both Luxcavations, which knew no screen until their hubs gave up. Closed by
-    // its X at the top right, never by Attendance Catch-up at the bottom: that claims a missed day for 130 Paid Lunacy.
+    // opens it over the main window at the first return there after the daily reset, once a day. The main window reads
+    // under it: on 12-25 Charge Enkephalin tapped the Enkephalin bar under it 11 times, Assemble Modules and Thread
+    // Luxcavation stopped stuck, EXP Luxcavation never reached the pass page. Closed by its X at the top right, never by
+    // Attendance Catch-up at the bottom: that claims a missed day for 130 Paid Lunacy.
     // Two signs, both needed: the window's label at the top left, `Christmas Attendance Check Event` (the event's name,
     // then `Attendance Check`, read alone so a later attendance event under another name reads too), and the X itself, a
-    // template, whose box is the tap (1.0 on the four live frames, at most 0.54 on every other capture). The X is the
-    // Christmas art: a later event that draws its X otherwise is not known here and gets the stuck procedure, whose L1
-    // back key closed this window live on 12-29. In ServerPopups, so every hub that reads them (the daily tasks', the
-    // mail's, the mirror's) answers it before anything under it; until the main window shows, as Notices.
+    // template, whose box is the tap (1.0 on the four live frames, at most 0.54 on the other 264 captures of 1280x720).
+    // The X is the Christmas art: a later event that draws its X otherwise is not known here and gets the stuck
+    // procedure, whose L1 back key closed this window live on 12-29. In ServerPopups, so every hub that reads them (the
+    // daily tasks', the mail's, the mirror's) answers it before anything under it. After the tap it waits for the main
+    // window (HomeReached) with the window gone, as Notices does, at most 1.5 s.
     "AttendanceCheck": {
         "recognition": "And",
         "all_of": [
@@ -338,7 +340,7 @@
                 "recognition": "TemplateMatch",
                 "sub_name": "AttendanceCheckClose",
                 "roi": [1080, 90, 160, 150],
-                "template": "Screen/AttendanceClose.png",
+                "template": "Screen/AttendanceCheckClose.png",
                 "threshold": 0.8
             }
         ],
