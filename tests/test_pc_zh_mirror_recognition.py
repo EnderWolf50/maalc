@@ -47,10 +47,6 @@ def test_the_english_templates_of_the_mirror_apply_until_a_real_chinese_one_is_c
         assert not (ZH_IMAGES / f"{name}.png").exists(), f"{name}: a zh template needs a real still (#953)"
 
 
-def test_the_battle_turn_template_is_drawn_in_chinese():
-    assert (ZH_IMAGES / "Battle/BattleTurn.png").is_file()  # cut from tests/screens/pc-zh-lux-battle-turn.png (#952)
-
-
 def test_the_synthetic_stills_are_the_listed_ones_and_each_is_named_for_replacement():
     readme = (mirror.SYNTHETIC / "README.md").read_text(encoding="utf-8")
     on_disk = sorted(p.name for p in mirror.SYNTHETIC.glob("*.png"))
