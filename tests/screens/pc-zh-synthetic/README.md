@@ -51,10 +51,10 @@
 | `run-victory.synthetic.png` | `RunVictory.png` | 通過第 5 層後的通關畫面 | RunVictory |
 | `defeat-screen.synthetic.png` | `DefeatScreen.png` | 放棄後的失敗畫面 | DefeatScreen |
 | `exploration-complete.synthetic.png` | `ExplorationComplete.png` | 探索完成的結算畫面 | ExplorationComplete |
-| `battle-menu.synthetic.png` | `BattleMenu.png` | 戰鬥暫停選單（繼續遊戲）與勝率鈕 | (帶字模板，簡中層沒有) |
+| `battle-menu.synthetic.png` | `BattleMenu.png` | 戰鬥暫停選單（繼續遊戲）與勝率鈕 | (帶字模板；簡中層沒有暫停選單的，勝率鈕的裁自實機，合成字比不中) |
 | `lux-battle-menu.synthetic.png` | `LuxBattleMenu.png` | 光鑿戰鬥的暫停選單 | (帶字模板，簡中層沒有) |
 | `battle-turn.synthetic.png` | `BattleTurn.png` | 等待輸入的回合（勝率鈕） | (帶字模板；簡中層的 `BattleTurn` 裁自實機，合成字比不中) |
-| `battle-turn-lit.synthetic.png` | `BattleTurnLit.png` | 勝率鈕按下、START 牌亮起（START 牌沒有重畫，見下） | (帶字模板，簡中層沒有) |
+| `battle-turn-lit.synthetic.png` | `BattleTurnLit.png` | 勝率鈕按下、START 牌亮起（START 牌沒有重畫，見下） | (帶字模板；簡中層沒有 START 牌的，勝率鈕的裁自實機，合成字比不中) |
 | `ego-card.synthetic.png` | `BattleEgoCard.png` | E.G.O 卡（詳情、抗性信息） | (帶字模板，簡中層沒有) |
 | `map-node-panel.synthetic.png` | `MapNodePanel.png` | 地圖節點面板（進入鈕） | (帶字模板，簡中層沒有) |
 | `parallel-prompt.synthetic.png` | `ParallelModePrompt.png` | 第 5 層後的平行疊加模式提示窗 | ParallelModePrompt |
@@ -64,19 +64,24 @@
 
 ## 帶字模板
 
-鏡牢帶字的模板，簡中層只有 `Battle/BattleTurn`（勝率鈕；從 `tests/screens/pc-zh-lux-battle-turn.png` 的實機畫面裁，#952）。其他的（`Battle/BattleMenuResume`、`Battle/BattleTurnPressed`、`Battle/EgoCardDetails`、`Battle/EgoCardResistances`、
+鏡牢帶字的模板，簡中層只有勝率鈕的兩張：`Battle/BattleTurn`（未按；從 `tests/screens/pc-zh-lux-battle-turn.png` 的實機畫面裁，#952）和 `Battle/BattleTurnPressed`（按下亮起，左下角有 START 牌的支架；從 #952 實機錄影第 2 回合的影格裁，影片壓縮過，#1033）。其他的（`Battle/BattleMenuResume`、`Battle/EgoCardDetails`、`Battle/EgoCardResistances`、
 `Map/MapNodePanel`，以及 START 牌 `Battle/BattleStart`）簡中層都沒有版本，PC 簡中照用英文模板：合成字裁出的模板不能當成實機圖，
 使用者 2026-12-29 決定移除，等 #953 用實機簡中截圖裁。`tests/test_pc_zh_mirror_recognition.py` 檢查簡中層沒有這幾個檔。
 
 在簡中層上實測（`tests/pc_zh_mirror.py` 的期望值）：
 
-- 合成圖上重畫過字的標籤，模板比不中（英文的，`BattleTurn` 再加簡中的）：`battle-menu`、`lux-battle-menu`、`battle-turn`、`ego-card`、`map-node-panel` 一個節點都不命中；
+- 合成圖上重畫過字的標籤，模板比不中（英文的，`BattleTurn` 是簡中的）：`battle-menu`、`lux-battle-menu`、`battle-turn`、`ego-card`、`map-node-panel` 一個節點都不命中；
   `battle-turn-lit` 只命中沒有重畫的 START 牌（`BattleStart`），`BattleTurn` 不命中。
-- 同幾頁的英文截圖在簡中層上，照英文模板命中：`BattleMenu`（BattleMenu）、`LuxBattleMenu`（BattleTurn、LuxBattleMenu）、
-  `BattleTurnLit`（BattleStart、BattleTurn）、`BattleEgoCard`（EgoCard）、`MapNodePanel`（MapNodePanel）。`BattleTurn` 這個節點現在用簡中模板，
-  英文的 `BattleTurn` 頁不命中；`LuxBattleMenu`、`BattleTurnLit` 的 `BattleTurn` 是英文的按下模板命中的。
+- 同幾頁的英文截圖在簡中層上，照英文模板命中：`BattleMenu`（BattleMenu）、`LuxBattleMenu`（LuxBattleMenu）、
+  `BattleTurnLit`（BattleStart）、`BattleEgoCard`（EgoCard）、`MapNodePanel`（MapNodePanel）。`BattleTurn` 這個節點的兩張模板都是簡中的，
+  英文的勝率鈕一頁都不命中。
 
 #952 停下時的一張實機簡中畫面（等待輸入的回合）上，英文的 `BattleTurn`、`BattleTurnPressed` 在節點 roi 內最高 0.32、0.26（門檻 0.8）；其他英文模板沒有證據（#953）。
+簡中的 `BattleTurnPressed` 在 #952 錄影的影格上（同一場的 4 個回合，MaaFramework 的分數，門檻 0.8）：未按 103 格 0.74–0.75，按下亮起 20 格 0.84–0.87，
+START 牌子蓋住「胜率」的 39 格 0.84 以上；點下去、還沒亮的約 0.1 秒（13 格）是 0.82–0.83，也算按下。`tests/screens` 含子資料夾的 350 張 1280x720 截圖掃過一遍，
+勝率鈕的三張以外最高 0.44。兩邊離門檻都只有約 0.05，拿到 #953 的控制器截圖時要重量。
+
+簡中客戶端的 START 牌也寫英文的 START；#952 的錄影只錄到斜的牌子，英文的 `BattleStart` 比不中（牌子出現的影格最高 0.36，門檻 0.5），擺正的還沒有畫面（#1033、#953）。
 
 ## 名稱比對用的合成圖（#1017）
 

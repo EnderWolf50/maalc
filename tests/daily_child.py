@@ -179,14 +179,16 @@ def result(detail, game, actions):
             "keys": game.keys, "screen": game.screen, "done": actions.TASK["done"]}
 
 
-def probe_child(body, image=None):
+def probe_child(body, image=None, layers=()):
     """The child of a test that calls an agent function on the real OCR: body(context, actions, out) runs inside a custom
     action of a MaaFramework task on a still, black game; whatever it puts in the dict out is printed as the one JSON
     line, and an exception in it as out["error"] (MaaFramework swallows it). image: the tests/screens png the game shows
-    instead of black."""
+    instead of black. layers: the bundles posted after base, in order (runner/layers.py)."""
     from maa.custom_action import CustomAction
 
     actions, resource = load()
+    for bundle in layers:
+        assert resource.post_bundle(bundle).wait().succeeded, bundle
     out = {"error": None}
 
     class Still(game_class()):

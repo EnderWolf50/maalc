@@ -38,11 +38,13 @@ REAL_HITS = {"pc-zh-mirror-entry": ["MirrorEntryPaused", "ParallelModeOn"],
              # The Luxcavation formation page (#1015), a page of the daily tasks that hits the mirror's team nodes: the English
              # LuxTeamSelect.png hits TeamSelect and Formation too (its Clear Selection button is the formation page's).
              "pc-zh-lux-team-select": ["Formation", "TeamSelect"],
-             # The EXP battle waiting for input (#952): the zh Win Rate template, the one battle template cut from a real still.
-             "pc-zh-lux-battle-turn": ["BattleTurn"]}
+             # The EXP battle waiting for input (#952), its Win Rate label lit and with the START plaque over it (#1033): the two zh
+             # templates of the label, cut from real pictures. The plaque hangs tilted there: BattleStart, an upright one, misses.
+             "pc-zh-lux-battle-turn": ["BattleTurn"], "pc-zh-lux-battle-turn-lit": ["BattleTurn"],
+             "pc-zh-lux-battle-turn-start": ["BattleTurn"]}
 
-# The synthetic pages, each with the nodes its English page hits (the map icon, MirrorMap, has no text and stays). The layer has one
-# zh template of the mirror's (BattleTurn, cut from a real still; the rest #953): the pages whose node is a template miss, their
+# The synthetic pages, each with the nodes its English page hits (the map icon, MirrorMap, has no text and stays). The layer has two
+# zh templates of the mirror's (BattleTurn's, cut from real pictures; the rest #953): the pages whose node is a template miss, their
 # label drawn over in Chinese with another font; measured, only the START plaque, not drawn again, still hits (battle-turn-lit).
 SYNTHETIC_HITS = {
     "adversity": ["AdversityPage"],
@@ -97,12 +99,12 @@ SYNTHETIC_HITS = {
 
 # The English stills the synthetic ones come from, read on the same layers: the text is English there, the layer's
 # expected texts are Chinese, so only what has no text of its own hits (the map icon), the one expected the table keeps in English,
-# and the mirror's template nodes, which are the English templates until #953 cuts Chinese ones. BattleTurn is the zh template
-# (#952): the English Win Rate label misses it, and the pages still hitting BattleTurn do so by the English Pressed template.
+# and the mirror's template nodes, which are the English templates until #953 cuts Chinese ones. BattleTurn has zh templates
+# for both looks of the label (#952, #1033): the English Win Rate label misses them.
 ENGLISH_ON_ZH_LAYERS = {
     "BattleEgoCard": ["EgoCard"], "BattleMenu": ["BattleMenu"], "BattleTurn": [],
-    "BattleTurnLit": ["BattleStart", "BattleTurn"], "DefeatScreen": [], "EntryNewRun": [],
-    "EntryParallelOn": [], "ExplorationReward": [], "GiftSearchForgo": [], "LuxBattleMenu": ["BattleTurn", "LuxBattleMenu"], "MapNodePanel": ["MapNodePanel"],
+    "BattleTurnLit": ["BattleStart"], "DefeatScreen": [], "EntryNewRun": [],
+    "EntryParallelOn": [], "ExplorationReward": [], "GiftSearchForgo": [], "LuxBattleMenu": ["LuxBattleMenu"], "MapNodePanel": ["MapNodePanel"],
     "ParallelModeExtreme": [], "ParallelModePrompt": [], "ResumeDialog": [], "ThemePack": [], "WipeDialog": [],
     "ProgressPanel": ["MirrorMap"], "PauseExploration": ["MirrorMap"],
     "Victory": ["Victory"],  # the table keeps VICTORY beside 战斗胜利 (the big word may be a picture): the English one reads
