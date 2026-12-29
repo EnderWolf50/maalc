@@ -52,6 +52,8 @@ HITS = {
     "pc-zh-enkephalin-modules": ["AssemblePrompt", "EnkephalinWindow", "GoToMirrorEntry", "NavMainTabs"],
     "pc-zh-gear-menu": ["GoToMirrorEntry", "HomeGameUp", "HomeReached", "MailOpen", "NavMainTabs", "PassBanner", "SettingsMenu"],
     "pc-zh-lux-battle-turn": ["BattleTurn"],  # the EXP battle waiting for input at turn 1 (#952's live run): 胜率
+    "pc-zh-lux-battle-turn-lit": ["BattleTurn"],  # 胜率 pressed, lit (#1033, a recording's frame)
+    "pc-zh-lux-battle-turn-start": ["BattleTurn"],  # the START plaque over the label's corner (#1033): only the pressed template hits
     # Luxcavation: the panel title, the Consecutive Battle label of the cards that have one, the Enter of the lit tab
     "pc-zh-lux-exp": ["LuxConsecLabel", "LuxExpEnter", "LuxPanel"],
     "pc-zh-lux-thread": ["LuxConsecLabel", "LuxPanel", "LuxThreadEnter"],
