@@ -36,7 +36,7 @@ def test_every_still_is_read_in_one_part_and_has_an_expected_answer():
     stills = [path.stem for part in range(1, mirror.PARTS + 1) for path in mirror.part_paths(part)]
     assert sorted(stills) == sorted(mirror.EXPECTED) and len(set(stills)) == len(stills)
     others = [s for s in mirror.EXPECTED if s.startswith("pc-zh-") and s not in mirror.REAL_HITS]
-    assert len(others) >= 28  # the 30 stills less the two with a hit
+    assert len(others) >= 28  # the 33 stills less the five with a hit
     # no two of the four kinds of still share a name, or one answer would hide another
     assert len(mirror.EXPECTED) == len(mirror.all_paths())
 

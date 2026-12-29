@@ -5,6 +5,7 @@
 ## 截圖與裁切
 
 - 截圖必須經過 MaaFramework 控制器，縮到短邊 720 後再裁切。規則只限定截圖方式，不限定工具。（#13）
+  例外：PC 簡中層的 `Battle/BattleTurnPressed.png` 裁自 #952 實機錄影的 720p 影格（影片壓縮過），因為那個畫面沒有控制器截圖；#953 拍到後換掉。（#1033）
 - MaaFramework 控制器預設 `image_target_short_side_=720`，不需另外設定；模擬器跑任何 16:9 解析度都會得到 1280×720 的截圖。（#4、#7）
 - 推薦工具：VS Code 擴充 Maa Pipeline Support，或 MaaPipelineEditor（網頁版，截圖時要啟動它的本機服務）；MaaFramework 的 ImageCropper 當備用。（#4、#13）
 - 不得在開啟 HDR 或色彩自動管理的狀態下截圖。（#13）
@@ -43,7 +44,7 @@
 - **地圖頁錨點**：左上的 `Exploring Floor` 標題會被節點蓋住，錨點改用右側的圖示欄與齒輪；標題只在看得到時讀樓層。（實機：captures/202_f4ev_stuck.png）
 - **地圖選路**（#26，2026-10-15 普通鏡牢實機）：地圖靜止時 Bus 固定在同一位置，相鄰一欄的三格在 Bus 右方 255 px、上下相隔 213 px。只有可走的連線上有灰色箭頭（chevron），用它判斷相鄰格能不能走。最上一格的徽章被頂端資源列蓋住，所以先把地圖往下拖約 70 px，並把 Bus 拖到畫面最左邊（x 50），好讀到後面四欄（#111；拖完重新找 Bus，`MapBus` 的 ROI 從 x 0 起）。節點類型看與主題包無關的標記：Cost 硬幣、飾品箱、Risky 與 Abnormality 的橘色 WARNING 外圈、Boss 的紅光（範圍內的紅色像素至少 1000 個：紅色主題包的「?」節點也有 388–506 個，三個 Boss 是 1530–1783，實機 2026-10-18）；事件與商店的圖示隨主題包變色，用 FeatureMatch（灰階形狀）比對。戰鬥節點的種類以 Cost 數字＋難度為準，標記是退路（[03](03-decisions.md) 第 7 節，#91）。六角形的外圈用顏色模板在橘色主題包只有 0.67，也改用 FeatureMatch。
 - **戰前編隊的順序標記**（#27）：卡片上的數字直接 OCR 會把 4、6、9 讀錯。先用顏色切出數字（HSV V > 200 且 S > 120，橘色 `SELECTED` 與青色 `BACKUP` 都符合），變成白底黑字，再對每張卡片的數字區只做文字辨識（`only_rec`），實機截圖 22 個數字全對。陣亡者的卡片是灰的（平均 S 約 2，活著的卡片 65 以上）。編隊頁會記住「Details」檢視（技能與 E.G.O），那個檢視沒有順序標記，要先點按鈕左端的 `»` 切回卡片檢視。（實機：captures/206_formation_with_dead_sinner.png、captures/50_formation_collapse_details.png、captures/48_formation_normal_view.png）
-- **勝率按鈕的兩種狀態**（#27）：勝率生效後按鈕底色變紅，同一張模板只剩約 0.70，所以用「未按」與「已按」兩張模板（命中 ≥ 0.845，其他畫面 ≤ 0.59）。按鈕的 y 固定，只有 x 會移動；圓盤中心在模板左上角的 (−66, +26)。
+- **勝率按鈕的兩種狀態**（#27）：勝率生效後按鈕底色變紅，同一張模板只剩約 0.70，所以用「未按」與「已按」兩張模板（命中 ≥ 0.845，其他畫面 ≤ 0.59）。這是英文模板的數字，PC 簡中的見 `tests/screens/pc-zh-synthetic/README.md`〈帶字模板〉。按鈕的 y 固定，只有 x 會移動；圓盤中心在模板左上角的 (−66, +26)。
 - **事件按鈕**：`SKIP`、`Proceed`、`Continue`、`Commence` 都在右下同一個紅色按鈕，沒作用時變灰，可用顏色判斷是否可點。成功率等級（Very High … Very Low）的文字顏色各不相同。（實機：captures/132_event_entered.png、captures/149_ev2_check.png）
 - **罪人列座標**：商店與事件頁的罪人列頭像間距不同，不能共用一組座標。（實機：captures/213_revive_selected.png、captures/137_event_check_after_tap.png）
 - **數量會變的卡片**：獎勵卡 1–4 張、飾品選擇頁 1 或 4 張，都置中排列，要先找出卡片再點，不用固定格位。（實機：captures/154_focused_unknown.png、captures/197_f3boss_rewards_card.png）
