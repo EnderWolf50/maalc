@@ -236,4 +236,5 @@ nodes:
 # pipeline's are one. A confusion only the pipeline needs goes below, with the still it was read on.
 confusions: {}
 
-pending: {}
+pending:
+  AttendanceCheck: "#1023: the attendance window's label in the zh-CN client has no still yet"
