@@ -35,6 +35,10 @@ const runEnum = (k: string) => RUN[k].enum!.map(String);
 const LUX_MODES: string[] = schema.$defs.luxcavation.properties.mode.enum;
 /** The PC window's sizes for a run (device.pc_size, #940), keep first. */
 const PC_SIZES: string[] = schema.properties.device.properties.pc_size.enum;
+/** The PC client's languages (device.pc_language, #1012), English first. */
+const PC_LANGUAGES: string[] = schema.properties.device.properties.pc_language.enum;
+/** The LLC localization module's repository (ADR 0008): the Simplified Chinese client the bot reads is the one it makes. */
+const LLC_URL = "https://github.com/LocalizeLimbusCompany/LocalizeLimbusCompany";
 /** The task ids (agent/settings.schema.json $defs.task); a new file lists them as model.ts newSections says. */
 export const TASKS: string[] = schema.$defs.task.enum;
 /** The run keys every task reads (the global options): the rest of run is the Mirror Dungeon task's. */
@@ -1024,6 +1028,14 @@ function DeviceFields({ scan: { scan, find }, manual: [open, setOpen] }: {
           <Select value={s.device.pc_size} options={PC_SIZES} label={(v) => tv("pc_size", v)}
             onChange={(v) => setDevice({ pc_size: v as DeviceSetting["pc_size"] })} />
         </KeyField>
+      )}
+      {/* shown with the emulator picked too, but off: only the PC client has a language to set (#1012) */}
+      <KeyField path="device/pc_language" label={t("device.pc_language")} help={t("device.pc_language_note")}>
+        <Select value={s.device.pc_language} options={PC_LANGUAGES} label={(v) => tv("pc_language", v)} disabled={!pc}
+          onChange={(v) => setDevice({ pc_language: v as DeviceSetting["pc_language"] })} />
+      </KeyField>
+      {pc && s.device.pc_language === "zh_cn" && (
+        <p className="muted">{t("device.pc_language_zh_cn")}<a href={LLC_URL} target="_blank" rel="noreferrer">{t("device.pc_language_llc")}</a></p>
       )}
       {/* folded, its title turns red when a field inside has a problem; a problem's jump opens it (ui.tsx focusPath) */}
       <details className={"emu-manual" + (bad("emulator") ? " bad" : "")} open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>

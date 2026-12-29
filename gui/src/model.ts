@@ -350,7 +350,11 @@ export interface Settings {
    * pc_size the window's client area for a run, by its height. The Run tab's device frame edits both (#947). */
   device: DeviceSetting;
 }
-export interface DeviceSetting { kind: "emulator" | "pc"; pc_size: "keep" | "720" | "900" | "1080" | "1440" }
+export interface DeviceSetting {
+  kind: "emulator" | "pc"; pc_size: "keep" | "720" | "900" | "1080" | "1440";
+  /** The language the PC client shows (#1012): English, or Simplified Chinese through the LLC localization module. */
+  pc_language: "en" | "zh_cn";
+}
 export interface RunOptions {
   difficulty: string; target_floor: number; runs: number | null; weekly_bonus_use: string; weekly_bonus_amount: string;
   stop_when_weekly_bonus_out: boolean; starlight_unaffordable: string; wipe_retries: number; after_retries: string;
@@ -418,13 +422,14 @@ export const OLDEST_VERSION = 20;
  * agent/settings.py. 20 -> 21 changes nothing now: version 21 dropped run, luxcavation and charge_enkephalin while the
  * client held their values (#782), and 22 -> 23 brings them back, so a version 20 file keeps its own (#813). 24 -> 25
  * (#939): the device section at its defaults, the emulator; a hand-made one gets each key it lacks (agent/settings.py
- * _device_in). */
+ * _device_in). 25 -> 26 (#1012): device.pc_language, English (_pc_language_in). */
 export const MIGRATIONS: Record<number, (d: Record<string, unknown>) => Record<string, unknown>> = {
   20: (d) => ({ ...d }),
   21: (d) => ({ ...d, team_queue: queueInListOrder(d.teams) }),
   22: (d) => sectionsBack(d),
   23: (d) => queueAsPutIn(d),
   24: (d) => ({ ...d, device: "device" in d ? withMissing(newDevice(), d.device) : newDevice() }),
+  25: (d) => ("device" in d ? { ...d, device: withMissing({ pc_language: newDevice().pc_language }, d.device) } : d),
 };
 /** The first version whose file holds its run values (#813): an older one's come back from outside the file once (readBack.ts). */
 export const SECTIONS_VERSION = 23;

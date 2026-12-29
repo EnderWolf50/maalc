@@ -88,9 +88,10 @@ CONVERSION_NOTE = "OpenCC s2tw (Taiwan's glyphs, LLC's words kept), then " + ", 
 NOTE_ZH = ("Chinese names: the Localize Limbus Company release's LLC_zh-CN/EGOgift_*.json by gift id (Simplified Chinese), "
            "converted with " + CONVERSION_NOTE + ". Chinese names licensed CC BY-NC-SA 4.0 (see NOTICE.md).")
 def note_graces(client):
-    return ("Effect text in each language under effects.en and effects.zh. Chinese names and effect text: the Localize Limbus Company "
+    return ("Effect text in each language under effects.en, effects.zh and effects.cn. Chinese names and effect text: the Localize Limbus Company "
             "release (Simplified Chinese): MirrorDungeonUI_5 titles and DungeonStartBuffs_MD7 templates filled with the client's "
-            "start-buff values, converted with " + CONVERSION_NOTE + ". English names and effect text: the game client "
+            "start-buff values, converted with " + CONVERSION_NOTE + " (zh), and as LLC wrote them (cn, the PC client's screen, "
+            "which the Agent compares with). English names and effect text: the game client "
             f"{client}'s EN_MirrorDungeonUI_5.json titles and EN_DungeonStartBuffs_MD7.json templates filled with the same values, "
             "keywords named by its EN_Bufs*.json and EN_BattleKeywords*.json. Each effect line is a list of runs, `up` on the text the "
             "template colours the game's yellow (" + YELLOW + "), what a + or ++ level changed. Chinese text licensed CC BY-NC-SA 4.0 "
@@ -117,10 +118,10 @@ def note_effects(client):
 
 def note_packs():
     return ("Each theme pack's Chinese name by its id (data/theme_packs.yaml's pack_ids; en: the pack's name there): the "
-            "Localize Limbus Company release's LLC_zh-CN/MirrorDungeonTheme*.json name (Simplified Chinese), converted with "
-            + CONVERSION_NOTE + ". missing: the ids of the packs of pack_ids the release names none of; the "
-            "settings GUI shows their English name. The agent does not read this file. Chinese names licensed CC BY-NC-SA 4.0 "
-            "(see NOTICE.md). Written by tools/llc_text.py.")
+            "Localize Limbus Company release's LLC_zh-CN/MirrorDungeonTheme*.json name (Simplified Chinese, cn), converted with "
+            + CONVERSION_NOTE + " (zh). missing: the ids of the packs of pack_ids the release names none of; the "
+            "settings GUI shows their English name. The settings GUI shows zh; the Agent compares the PC client's screen with cn. "
+            "Chinese names licensed CC BY-NC-SA 4.0 (see NOTICE.md). Written by tools/llc_text.py.")
 
 
 def current_release():
@@ -156,10 +157,10 @@ def gift_names(z):
 
 def pack_rows(cn, pack_ids):
     """(packs, missing) of `pack_ids` (name -> id, theme_packs.yaml's): packs str(id) -> {"en": its name, "zh": `cn`'s name of
-    the id (id -> LLC's Simplified name), markup dropped and converted}, in the order of `pack_ids`; missing: the ids `cn` has
-    no name for, in the same order."""
+    the id (id -> LLC's Simplified name), markup dropped and converted, "cn": that name as LLC wrote it (the PC client's screen,
+    which the Agent compares with, #1017)}, in the order of `pack_ids`; missing: the ids `cn` has no name for, in the same order."""
     names = {i: re.sub(r"<[^>]*>", "", cn.get(i) or "").strip() for i in pack_ids.values()}
-    packs = {str(i): {"en": n, "zh": to_traditional(names[i])} for n, i in pack_ids.items() if names[i]}
+    packs = {str(i): {"en": n, "zh": to_traditional(names[i]), "cn": names[i]} for n, i in pack_ids.items() if names[i]}
     return packs, [i for i in pack_ids.values() if not names[i]]
 
 
@@ -427,12 +428,13 @@ def _start_buffs(static, titles, templates, keywords, convert):
     return names, out
 
 
-def grace_texts(z, static):
+def grace_texts(z, static, simplified=False):
     """(base id -> title, base id -> {base, plus, plus2} -> [effect lines]) of the start-buff graces, LLC's Chinese in
-    its own wording and Taiwan's glyphs (to_traditional), and the game's yellow marks (effect_lines)."""
+    its own wording and Taiwan's glyphs (to_traditional), and the game's yellow marks (effect_lines). `simplified`: as LLC wrote
+    it, Simplified, which is what the PC client's screen shows (#1017)."""
     templates = {x["id"]: x["description"] for x in read(z, "DungeonStartBuffs_MD7.json")}
     titles = {x["id"]: x["content"] for x in read(z, "MirrorDungeonUI_5.json")}
-    return _start_buffs(static, titles, templates, keyword_names(z), to_traditional)
+    return _start_buffs(static, titles, templates, keyword_names(z), (lambda text: text) if simplified else to_traditional)
 
 
 def english_grace_texts(unpack, static):
@@ -505,13 +507,14 @@ def main():
     from game_data import unpack_client
     unpack = local_dir("unpack")
     zh_titles, zh_effects = grace_texts(z, static)
+    cn_titles, cn_effects = grace_texts(z, static, simplified=True)
     en_titles, en_effects = english_grace_texts(unpack, static)
     graces = json.loads(GRACES.read_text(encoding="utf-8"))
     base_ids = {name: i for i, name in en_titles.items()}  # grace en name -> base id
     assert sorted(base_ids) == sorted(g["en"] for g in graces["graces"]), "graces.json and the client disagree on the grace names"
     for g in graces["graces"]:
         i = base_ids[g["en"]]
-        g["zh"], g["effects"] = zh_titles[i], {"en": en_effects[i], "zh": zh_effects[i]}
+        g["zh"], g["cn"], g["effects"] = zh_titles[i], cn_titles[i], {"en": en_effects[i], "zh": zh_effects[i], "cn": cn_effects[i]}
     GRACES.write_text(dump_graces(retitled(graces, args.release, note_graces(unpack_client(unpack)))), encoding="utf-8")
     keywords, effects = gift_effects(z, unpack, catalog_ids())
     EFFECTS.write_text(dump_effects({"note": note_effects(unpack_client(unpack)), **credit(args.release), "keywords": keywords,

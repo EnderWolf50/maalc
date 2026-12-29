@@ -105,10 +105,10 @@ const channel = (onMessage: (m: Message) => void) => {
 };
 
 /** Start the runner on `entries` (the ticked tasks' entry nodes, in run order) and `device` (lib.rs start_run; its kind and
- * the window's size only for the PC window, #939, #940): each message
+ * the window's size and its game's language only for the PC window, #939, #940, #1012): each message
  * of the run goes to `onMessage`, the exit last. Each task reads its options from the settings file at its start, so the
  * page saves first. Refused while a run is under way, and in a plain browser, which has no runner. */
-export function startRun(entries: string[], device: Settings["emulator"] & { kind?: "pc"; pc_size?: DeviceSetting["pc_size"] },
+export function startRun(entries: string[], device: Settings["emulator"] & { kind?: "pc"; pc_size?: DeviceSetting["pc_size"]; pc_language?: DeviceSetting["pc_language"] },
   onMessage: (m: Message) => void): Promise<void> {
   if (!tauri) return Promise.reject(new Error("the runner runs only in the app"));
   return invoke("start_run", { tasks: entries, device, onMessage: channel(onMessage) });

@@ -9,7 +9,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import NamedTuple
 
-from ocrtext import compact, floor_number, has
+import game_text
+from ocrtext import compact, floor_number, fold, has_key
 from reasons import Reason
 
 
@@ -29,7 +30,17 @@ class Result(NamedTuple):
         return True if self.floor > 5 else None
 
 
-MARKER = r"\[?\s*(HARD|NORMAL|INFINITY|EXTREME)\s*\]?"
+DIFFICULTIES = {"hard": "difficulty.hard", "normal": "difficulty.normal", "infinity": "difficulty.infinity", "extreme": "difficulty.extreme"}  # a Result's difficulty -> its game text key
+
+
+def _marker():
+    """The regex of a result's difficulty mark ([HARD], [NORMAL], [INFINITY], [EXTREME]) in this run's language, the mark its one group."""
+    return r"\[?\s*(" + "|".join(re.escape(fold(game_text.text(k))) for k in DIFFICULTIES.values()) + r")\s*\]?"
+
+
+def _difficulty(shown):
+    """The Result.difficulty ("hard", ...) of a mark _marker found."""
+    return next(name for name, key in DIFFICULTIES.items() if compact(shown) == compact(game_text.text(key)))
 
 
 def read_result(text):
@@ -39,13 +50,15 @@ def read_result(text):
     marker that does not read leaves difficulty None and the floors still decide the Claim (#384), instead of the window
     looking unread.
     """
+    text = fold(text)
     floor = floor_number(text)
     if floor is None:
         return None
-    m = re.search(r"floor.*?" + MARKER + r".*?(\d{1,2})\s*/\s*(\d{1,2})", text, re.I | re.S)
+    lead = re.escape(fold(game_text.text("floor.word"))) + ".*?"
+    m = re.search(lead + _marker() + r".*?(\d{1,2})\s*/\s*(\d{1,2})", text, re.I | re.S)
     if m:
-        return Result(floor, m[1].lower(), int(m[2]), int(m[3]))
-    m = re.search(r"floor.*?(\d{1,2})\s*/\s*(\d{1,2})", text, re.I | re.S)
+        return Result(floor, _difficulty(m[1]), int(m[2]), int(m[3]))
+    m = re.search(lead + r"(\d{1,2})\s*/\s*(\d{1,2})", text, re.I | re.S)
     return Result(floor, None, int(m[1]), int(m[2])) if m else None
 
 
@@ -82,7 +95,7 @@ def claim_bonuses(result, target, use, amount, left, floors_hard, read_first):
 
 def first_floor_hard(text):
     """Whether the Exploration Reward window's floor 1 tile reads `[HARD] Floor1` (Dungeon Progress, left of the dialog)."""
-    return re.search(r"floor1(?!\d)", compact(text)) is not None and has(text, "HARD")
+    return re.search(game_text.pattern("floor.number", number=r"(?<!\d)1(?!\d)"), compact(text)) is not None and has_key(text, "difficulty.hard")
 
 
 def all_hard(floors_hard, floor, hard, read_first):
@@ -121,11 +134,11 @@ def claim_dialog(text):
     and none ON, or `Claim the rewards?` when none are left (live 2026-10-17); bonus: Claim with toggles
     ON, `Spend your 「Weekly Bonuses」 to claim the bonus rewards?`.
     """
-    if has(text, "without claiming"):
+    if has_key(text, "settle.giveup"):
         return "giveup"
-    if has(text, "without using", "Claim the rewards"):
+    if has_key(text, "settle.no_bonus_left", "settle.no_bonus"):
         return "no_bonus"
-    if has(text, "Spend your"):
+    if has_key(text, "settle.bonus"):
         return "bonus"
     return None
 

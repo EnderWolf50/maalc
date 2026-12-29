@@ -20,8 +20,10 @@ from maa.custom_action import CustomAction
 from maa.custom_recognition import CustomRecognition
 from maa.define import Rect
 
+import game_text
 import gift_cells
 import hub_text
+import names
 import recovery
 import resource_package
 import resource_update
@@ -29,7 +31,7 @@ import run_start
 import settlement
 import task_options
 from gifts import main_keyword, resolve_list, want_kind
-from ocrtext import floor_number, has, normalize
+from ocrtext import floor_number, has_key, normalize
 from reasons import Reason, code_line, of_node
 from settings import SettingsError, data_dir, gift_tables, load_settings
 from team_queue import migrate_cursor, resumed_team
@@ -136,6 +138,19 @@ def until(context, done, timeout=2.0, least=0.0, every=0.2):
 def shows(context, roi, pattern, flags=re.I):
     """A done(image) for until(): the OCR text in roi matches pattern."""
     return lambda image: re.search(pattern, normalize(text(context, image, roi)), flags) is not None
+
+
+def shows_key(context, roi, key):
+    """A done(image) for until(): the OCR text in roi has the game text of key.
+
+    English matches as `shows` always did (the key's text, case-blind, on normalized text, so a space the OCR dropped is no match);
+    another language goes through ocrtext.has_key, compact text (#1014).
+    """
+    def done(image):
+        if game_text.language() == "en":
+            return shows(context, roi, re.escape(game_text.text(key)))(image)
+        return has_key(text(context, image, roi), key)
+    return done
 
 
 def gone(context, spec, image):
@@ -409,7 +424,7 @@ def map_floor(context, image):
     Dungeon Progress panel or a dialog too; none on the other 212.
     Lives here, not in map_actions, because stop_floors needs it and map_actions imports this module.
     """
-    return floor_number(text(context, image, MAP_TITLE), r"fl[a-z]*")
+    return floor_number(text(context, image, MAP_TITLE), english_label=r"fl[a-z]*")
 
 
 def number(s):
@@ -1258,7 +1273,7 @@ GET_TITLE, GET_CONFIRM = [520, 160, 240, 40], (640, 532)
 GET_NAME = [320, 405, 180, 80]  # the red plate under the gift's icon
 GIFTS = []  # every gift a cell may show (#297)
 GIFT_NAMES = {}
-GIFT_IDS = {}  # an English name plate's gift (#329)
+GIFT_IDS = {}  # a name plate's gift (#329): its name as this run's screen shows it, English or LLC's Simplified (#1017)
 GIFT_TIERS = {}
 
 
@@ -1271,7 +1286,7 @@ def reload_gifts():
     GIFT_NAMES.clear()
     GIFT_NAMES.update({e["id"]: e["en"] for e in GIFTS})
     GIFT_IDS.clear()
-    GIFT_IDS.update({e["en"]: e["id"] for e in GIFTS})
+    GIFT_IDS.update({names.gift_shown(e["id"], e["en"]): e["id"] for e in GIFTS})
     GIFT_TIERS.clear()
     GIFT_TIERS.update({e["id"]: e["tier"] for e in GIFTS})
 
@@ -1282,7 +1297,7 @@ reload_gifts()
 def get_window(context, image):
     """Whether an E.G.O Gift GET! window is over image: its title reads "Gift GET", not a bare "get" of other words (#623;
     over tests/screens only the three GET! windows, test_gift_cells.py)."""
-    return has(text(context, image, GET_TITLE), "Gift GET")
+    return has_key(text(context, image, GET_TITLE), "get.gift_title")
 
 
 def get_plate(context, image):

@@ -907,3 +907,21 @@ def test_hands_back_leaves_the_runtime_cache_of_a_long_task_alone():
     for gone in (False, True):
         assert Act().run(context, SimpleNamespace(task_detail=SimpleNamespace(node_id_list=list(range(5000))), gone=gone))
     context.tasker.clear_cache.assert_not_called()
+
+
+@pytest.mark.parametrize("read, shown", [
+    ("Will you enter the Mirror Dungeon?", True),
+    ("WILL YOU ENTER the Mirror Dungeon?", True),
+    ("Willyou enter the Mirror Dungeon?", False),  # the English match is the old regex's: a dropped space is not read through
+    ("Will you leave?", False),
+])
+def test_an_english_key_is_matched_as_the_regex_it_replaced(context, monkeypatch, read, shown):
+    monkeypatch.delenv("MAALC_GAME_LANGUAGE", raising=False)
+    patch_all(monkeypatch, "text", lambda context, image, roi, only_rec=False: read)
+    assert actions.shows_key(context, [0, 0, 1, 1], "run.enter_dialog")(None) is shown
+
+
+def test_a_chinese_key_is_matched_on_compact_text(context, monkeypatch):
+    monkeypatch.setenv("MAALC_GAME_LANGUAGE", "zh_cn")
+    patch_all(monkeypatch, "text", lambda context, image, roi, only_rec=False: "是 否 进入 西西弗斯之镜")
+    assert actions.shows_key(context, [0, 0, 1, 1], "run.enter_dialog")(None) is True

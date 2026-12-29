@@ -7,13 +7,15 @@ import re
 from difflib import SequenceMatcher
 from typing import NamedTuple
 
+import game_text
 from gift_cells import name_id
 from gift_search import select_count
-from ocrtext import compact, has, normalize
+from names import chinese
+from ocrtext import compact, fold, has_key, normalize
 from run_start import match_name
 from settings import GIFT_KEYWORDS
 
-ODDS = ("very low", "low", "normal", "high", "very high")
+ODDS = ("odds.very_low", "odds.low", "odds.normal", "odds.high", "odds.very_high")  # game text keys, the worst first
 GIFT_SCORE = {"pack-want": 9, "want": 6, "material": 5.5, "main": 3, "other": 2, "owned": 0}  # by category (#416)
 WANT_CLASSES = ("pack-want", "want", "material")  # gifts.want_kind's classes, scored in GIFT_SCORE (#416)
 TIER_STEP = 0.5  # a main or other gift's score per tier above I (#381)
@@ -109,9 +111,27 @@ def _wanted(entry, want, exclude=()):
     return best
 
 
+def _hint(key, text):
+    """Whether an option's hint or OCR text shows the words of game text `key` (a regex, tools/pc_zh_agent.yaml `hint.*`): the
+    English one as written, case folded; a Chinese one over the folded text with its spaces dropped (#1017)."""
+    if chinese():
+        return re.search(fold(game_text.regex(key)).casefold(), normalize(text).replace(" ", ""))
+    return re.search(game_text.regex(key), text, re.I)
+
+
+def _keyword(keyword, text):
+    """Whether the keyword's word (`keyword.<name>` game text) shows in text."""
+    if chinese():
+        return re.search(re.escape(fold(game_text.text(f"keyword.{keyword}"))), normalize(text).replace(" ", ""))
+    return re.search(rf"\b{keyword}\b", text, re.I)
+
+
 def _gift(text):
     # A third option's hint may be cut off at the panel edge: "... Pass to gain a Sinking".
-    return re.search(rf"E\.?\s*G\.?\s*O\b.*Gift|\bgain an? ({'|'.join(KEYWORDS)})\b", text, re.I)
+    if chinese():
+        words = "|".join(re.escape(fold(game_text.text(f"keyword.{k}"))) for k in KEYWORDS)
+        return _hint("hint.gift", text) or re.search(fold(game_text.regex("hint.gain")).casefold() + f"({words})", normalize(text).replace(" ", ""))
+    return re.search(rf"{game_text.regex('hint.gift')}|{game_text.regex('hint.gain')}({'|'.join(KEYWORDS)})\b", text, re.I)
 
 
 def _rank(text, entry, keyword):
@@ -124,23 +144,23 @@ def _rank(text, entry, keyword):
     if entry:
         kind = entry["kind"]
         main = any(k == keyword for k, _ in entry.get("gifts", ()))
-        if kind == "direct" or (kind == "random" and "???" in entry["hint"]):
+        if kind == "direct" or (kind == "random" and "???" in normalize(entry["hint"])):
             return (0 if kind == "random" else 1), not main
         if kind in ("check", "followup"):  # AALC matches "Advantage check" before "Gain ... depending on"
-            if re.search(r"\bcheck\b", entry["hint"], re.I):
+            if _hint("hint.check", entry["hint"]):
                 return 2, not main
-            if re.search(r"\bdepending on\b", entry["hint"], re.I):
+            if _hint("hint.depending", entry["hint"]):
                 return 3, not main
             return REST  # a hint with neither text (901061, 901023, 971088) matches no AALC template
         return REST
-    main = bool(re.search(rf"\b{keyword}\b", text, re.I))
-    if "???" in text:
+    main = bool(_keyword(keyword, text))
+    if "???" in normalize(text):  # LLC prints it full width
         return 0, not main
-    if not _gift(text) or re.search(r"\bwin the battle|\d%\s*chance", text, re.I):
+    if not _gift(text) or _hint("hint.battle", text):
         return REST
-    if re.search(r"\bcheck\b", text, re.I):
+    if _hint("hint.check", text):
         return 2, not main
-    return (3 if re.search(r"\bdepending on\b", text, re.I) else 1), not main
+    return (3 if _hint("hint.depending", text) else 1), not main
 
 
 def _entry(text, event, min_ratio=0.8):
@@ -252,13 +272,20 @@ def choice_scrollbar(image):
 
 def odds_rank(caption):
     """0 (Very Low) to 4 (Very High) for a skill-check caption; None when it reads as none of them."""
-    c = re.sub(r"[^a-z]", "", compact(caption))  # OCR drops the space and may misread the tail ("Normat")
-    very = c.startswith("very")
-    rest = c[4:] if very else c
-    level = next((w for w in ("high", "low", "normal") if rest[:2] == w[:2]), None)
-    if level is None or (very and level == "normal"):
+    c = compact(caption)
+    if game_text.language() != "en":  # a word of its own for each level: the longest one the caption holds
+        shown = [compact(game_text.text(k)) for k in ODDS]
+        found = [i for i, t in enumerate(shown) if t in c]
+        return max(found, key=lambda i: len(shown[i])) if found else None
+    words = [game_text.text(k) for k in ODDS]  # very low, low, normal, high, very high
+    c = re.sub(r"[^a-z]", "", c)  # OCR drops the space and may misread the tail ("Normat")
+    word = words[4].removesuffix(words[3]).strip()  # "very"
+    very = c.startswith(word)
+    rest = c[len(word):] if very else c
+    level = next((w for w in (words[3], words[1], words[2]) if rest[:2] == w[:2]), None)
+    if level is None or (very and level == words[2]):
         return None
-    return ODDS.index(f"very {level}" if very else level)
+    return words.index(f"{word} {level}" if very else level)
 
 
 def pick_checker(captions, skip=(), lowest=False):
@@ -272,13 +299,13 @@ def pick_checker(captions, skip=(), lowest=False):
 
 def card_type(text):
     """The reward card type its text stands for, or None (spec 03 section 11)."""
-    if has(text, "starlight"):
+    if has_key(text, "card.starlight"):
         return "Starlight"
-    if has(text, "resource"):
+    if has_key(text, "card.resource"):
         return "E.G.O Resource"
-    if has(text, "cost"):
-        return "Cost & Keyword Gift Chance" if has(text, "gift", "chance") else "Cost"
-    if has(text, "gift"):
+    if has_key(text, "card.cost"):
+        return "Cost & Keyword Gift Chance" if has_key(text, "card.gift", "card.chance") else "Cost"
+    if has_key(text, "card.gift"):
         return "Random E.G.O Gift"
     return None
 
@@ -297,7 +324,7 @@ def gift_kind(text, keyword, owned, avoid=()):
         return "owned"
     # ponytail: keyword = its word anywhere in the card text; a Bleed gift that says "Slash Skill"
     # counts for a Slash team too. Read the keyword icon if that picks wrong gifts.
-    return "main" if re.search(rf"\b{keyword}\b", text, re.I) else "other"
+    return "main" if _keyword(keyword, text) else "other"
 
 
 def names_gift(text, name, min_ratio=0.8):
@@ -318,9 +345,22 @@ EFFECTS = {"offense": r"offense level\s*\+" + NUMBER, "defense": r"defense level
            "defskill": r"defense skill final power\s*\+" + NUMBER}
 
 
+# The same lines as LLC prints them (Simplified, data/trial_text.json's desc_cn: tests/test_trials.py reads every trial's with these)
+NUMBER_CN = r"(\d+(?:\.\d+)?)"
+EFFECTS_CN = {"offense": "攻击等级\\+" + NUMBER_CN, "defense": "防御等级\\+" + NUMBER_CN,
+              "hp": "(?<!战)体力上限\\+" + NUMBER_CN + "%", "boss_hp": "头目遭遇战体力上限\\+" + NUMBER_CN + "%",
+              "clash": "拼点威力\\+" + NUMBER_CN, "final": "(?<!技能)最终威力\\+" + NUMBER_CN,
+              "base": "基础威力\\+" + NUMBER_CN, "coin": "加算硬币威力\\+" + NUMBER_CN,
+              "taken": "受到的伤害[-−–]" + NUMBER_CN + "%", "dealt": "造成的伤害\\+" + NUMBER_CN + "%",
+              "defskill": "守备技能最终威力\\+" + NUMBER_CN}
+
+
 def parse_effects(text):
     """{effect: number} an effect line reads as (data/trials.yaml's keys); an effect without its number is left out."""
     t = normalize(text)
+    if chinese():
+        t = t.replace(" ", "")
+        return {k: float(m[1]) for k, p in EFFECTS_CN.items() if (m := re.search(p, t))}
     return {k: float(m[1]) for k, p in EFFECTS.items() if (m := re.search(p, t))}
 
 
@@ -352,7 +392,7 @@ def read_trial(name, line, trials):
 
 
 def _numeral(s):
-    m = re.search(r"\s([IVX]+)\s*$", s)
+    m = re.search(r"(?<![A-Za-z])([IVX]+)\s*$" if chinese() else r"\s([IVX]+)\s*$", s)
     return m[1] if m else ""
 
 
@@ -410,7 +450,7 @@ def category(kind, want):
 
 def card_title(lines):
     """The title of a card from its [(y, OCR line)]: the topmost lines, joined in the order read (left to right) ("Owned" is no title)."""
-    rows = [(y, t) for y, t in lines if compact(t) != "owned"]
+    rows = [(y, t) for y, t in lines if compact(t) != compact(game_text.text("event.owned"))]
     if not rows:
         return ""
     top = min(y for y, _ in rows)
@@ -466,7 +506,7 @@ def pick_gifts(ranked, read, tap, has_trials=False):
     shown = read()
     if select_count(shown) is None and len(ranked) > 1:
         shown = read()
-    if not has_trials and compact(shown) == "select":
+    if not has_trials and compact(shown) == compact(game_text.text("card.select")):
         tap(ranked[0])
         return ranked[:1]
     count = select_count(shown)
@@ -485,5 +525,5 @@ def pick_gifts(ranked, read, tap, has_trials=False):
 
 
 def _key(s):
-    """Letters and digits of s, lower case, as tools/event_table.py keys the table."""
-    return re.sub(r"[^a-z0-9]", "", s.lower())
+    """Letters and digits of s, lower case, as tools/event_table.py keys the table; a Chinese run's, ocrtext.compact (names.event_table)."""
+    return compact(s) if chinese() else re.sub(r"[^a-z0-9]", "", s.lower())

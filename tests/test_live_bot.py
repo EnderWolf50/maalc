@@ -368,6 +368,16 @@ def test_the_pc_size_needs_the_pc_window(tmp_path):
     assert not (tmp_path / "run.log").exists()
 
 
+def test_the_start_names_the_pc_game_language_only_when_it_is_not_english(tmp_path):
+    # #1012: the start's device is the protocol's: pc_language left out is English, and the emulator's client is English
+    assert bot.start_device("pc", 16384, "keep", "zh_cn") == {"kind": "pc", "pc_language": "zh_cn"}
+    assert bot.start_device("pc", 16384, "1080", "en") == {"kind": "pc", "pc_size": "1080"}
+    assert bot.start_device("emulator", 16416, "keep", "zh_cn") == {"address": "127.0.0.1:16416"}
+    with pytest.raises(SystemExit):
+        bot.main(["run", "--pc-language", "zh_cn", "--install", str(tmp_path), "--log", str(tmp_path / "run.log")])
+    assert not (tmp_path / "run.log").exists()
+
+
 def test_a_runner_that_cannot_stop_has_its_process_tree_ended():
     # the bot exited mid-run and MaaFramework does not stop (#812): the runner says so, its caller ends its tree
     killed = []

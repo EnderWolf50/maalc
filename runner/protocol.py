@@ -7,7 +7,9 @@ Commands (one runner process takes one start or one scan, then ends):
   `kind`, emulator or pc (default emulator, #939; a parsed start names it only when it is pc, so an emulator start reads
   as it did before the field); for an emulator `address` (default: the first device the scan finds), and `mumu_index`
   with `mumu_manager` to start a MuMu that is not running; for the PC window `pc_size`, the client area a run sets
-  (PC_SIZES, the settings' device.pc_size; default keep, and a parsed start names it only when it is not keep, #940).
+  (PC_SIZES, the settings' device.pc_size; default keep, and a parsed start names it only when it is not keep, #940);
+  `pc_language`, en or zh_cn, the language the PC client shows (PC_LANGUAGES, the settings' device.pc_language; default en,
+  and a parsed start names it only when it is not en, #1012). The emulator's client is English whatever it says.
 - stop: during a start, stop MaaFramework; the running task ends `stopped`, the ones after it `cancelled`.
 
 Events: ready, log (a line of the run log, `source` runner, agent or console), devices (and `windows`, the PC
@@ -33,6 +35,7 @@ ERRORS = ("protocol", "device_missing", "launch_failed", "device_timeout", "conn
           "agent_failed", "agent_exit", "stop_timeout", "internal", "device_lost")
 KINDS = ("emulator", "pc")  # a start's device.kind (#939)
 PC_SIZES = ("keep", "720", "900", "1080", "1440")  # a start's device.pc_size (#940)
+PC_LANGUAGES = ("en", "zh_cn")  # a start's device.pc_language (#1012): the language the PC client shows
 
 
 class ProtocolError(ValueError):
@@ -133,20 +136,23 @@ def _device(d) -> dict:
         d = {}
     if not isinstance(d, dict):
         raise ProtocolError("start: device must be an object")
-    _fields("start: device", d, ("kind", "address", "mumu_index", "mumu_manager", "pc_size"))
+    _fields("start: device", d, ("kind", "address", "mumu_index", "mumu_manager", "pc_size", "pc_language"))
     kind = d.get("kind", "emulator")
     if kind not in KINDS:
         raise ProtocolError(f"start: device.kind must be one of {', '.join(KINDS)}, got {kind!r}")
     size = d.get("pc_size", "keep")
     if size not in PC_SIZES:
         raise ProtocolError(f"start: device.pc_size must be one of {', '.join(PC_SIZES)}, got {size!r}")
+    language = d.get("pc_language", "en")
+    if language not in PC_LANGUAGES:
+        raise ProtocolError(f"start: device.pc_language must be one of {', '.join(PC_LANGUAGES)}, got {language!r}")
     for key, check, what in (("address", _str, "an adb address"), ("mumu_index", _int, "a MuMu instance number"),
                              ("mumu_manager", _str, "MuMuManager.exe's path")):
         if d.get(key) is not None and not check(d[key]):
             raise ProtocolError(f"start: device.{key} must be {what} or null")
     return {**({"kind": kind} if kind != "emulator" else {}),
             "address": d.get("address"), "mumu_index": d.get("mumu_index"), "mumu_manager": d.get("mumu_manager"),
-            **({"pc_size": size} if size != "keep" else {})}
+            **({"pc_size": size} if size != "keep" else {}), **({"pc_language": language} if language != "en" else {})}
 
 
 def command(text: str) -> dict:

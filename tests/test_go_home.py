@@ -41,6 +41,13 @@ ARROW_SCREENS = {image for image, hits in config_cases().items() if "BackArrow" 
 # The PC client's Battle Pass pages (#945) carry the same top-left arrow; maatools.config.mts lists base-only cases, so
 # the PC captures that BackArrow reads are named here (tests/test_pc_recognition.py checks their PC nodes).
 ARROW_SCREENS |= {"pc-battle-pass.png", "pc-pass-missions.png"}
+# The same arrow on the zh-CN PC client's pages (#1011): the Battle Pass and its missions, the help pager, Luxcavation, the entry.
+ARROW_SCREENS |= {"pc-zh-battle-pass.png", "pc-zh-pass-missions-daily.png", "pc-zh-pass-missions-weekly.png",
+                  "pc-zh-help-mirror-p1.png", "pc-zh-help-mirror-p2.png", "pc-zh-lux-exp.png", "pc-zh-lux-thread.png",
+                  "pc-zh-mirror-entry.png"}
+# The daily tasks' stills (#1015) with the same arrow: the Luxcavation formation page and the Level Select over the thread page
+# (the arrow at the top left on both), and the seasonal tab of the pass missions (the daily and weekly ones are listed above).
+ARROW_SCREENS |= {"pc-zh-lux-team-select.png", "pc-zh-lux-thread-levels.png", "pc-zh-pass-missions-seasonal.png"}
 # A top-left back arrow the templates do not read, so BackArrow misses it: the mirror's starting gift page
 # (StartingGift*.png, 0.7011, and GiftGet.png with it dimmed under the GET! window) and the starlight page
 # (Starlight*.png, 0.6199-0.6203, its arrow a size smaller). GoHome's back key alone acts there, as before #937.

@@ -15,6 +15,7 @@ from daily_child import probe_child, run_child, screen
 from settlement import NOT_SEEN, Result, all_hard, append_run, bonus_toggles, claim_bonuses, claim_dialog, claim_ok, counts_as_run, first_floor_hard, floors_passed, new_run_gate, now, read_result, runs_done, target_reached
 from agent_patch import patch_all
 import battle
+import game_text
 import settlement
 
 if __name__ != "__main__":  # as test_luxcavation.py: the fixtures are test_actions's
@@ -630,3 +631,26 @@ def test_settle_reads_the_real_infinity_window_and_counts_its_run_all_hard():
 
 if __name__ == "__main__":
     child()
+
+# --- Simplified Chinese (#1014, ADR 0018): the exploration result on the zh client ---------------------
+# The strings are LLC's (agent/game_text.json); no capture of these pages exists yet, so each case is the text the rule's page
+# would read as, which the English tests' cases show for English.
+
+
+@pytest.fixture
+def chinese(monkeypatch):
+    monkeypatch.setenv(game_text.LANGUAGE_ENV, "zh_cn")
+
+
+@pytest.mark.usefixtures("chinese")
+def test_the_exploration_result_reads_a_chinese_floor_and_its_progress():
+    assert settlement.read_result("第5层 [困难] 6/6") == settlement.Result(5, "hard", 6, 6)
+    assert settlement.read_result("第5层 7/7") == settlement.Result(5, None, 7, 7)
+    assert settlement.read_result("没有结果") is None
+
+
+@pytest.mark.usefixtures("chinese")
+def test_the_first_floor_tile_is_hard_when_it_reads_floor_one_and_hard():
+    assert settlement.first_floor_hard("[困难] 第1层") is True
+    assert settlement.first_floor_hard("[困难] 第11层") is False
+    assert settlement.first_floor_hard("[普通] 第1层") is False

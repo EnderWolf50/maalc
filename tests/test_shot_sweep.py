@@ -97,3 +97,43 @@ def test_a_folder_without_shots_or_a_run_without_details_stops(tmp_path):
     png(tmp_path / "a.png")
     with pytest.raises(SystemExit, match="no details"):
         shot_sweep.sweep(tmp_path, run=lambda *a, **k: None)
+
+
+def test_the_runners_layers_load_in_their_order_through_an_interface_of_the_sweeps_own(tmp_path):
+    png(tmp_path / "a.png")
+    seen = {}
+
+    def run(cmd, **_):
+        text = Path(cmd[-1]).read_text(encoding="utf-8")
+        seen["interface"] = json.loads(re.search(r"interfacePath: (\".*?\")", text)[1])
+        seen["resource"] = re.search(r"resource: (\".*?\")", text)[1]
+        seen["bundle"] = json.loads(Path(seen["interface"]).read_text(encoding="utf-8"))
+        details = json.loads(re.search(r"errorDetailsPath: (\".*?\")", text)[1])
+        Path(details).write_text(json.dumps([HIT]), encoding="utf-8")
+
+    shot_sweep.sweep(tmp_path, layers=("base", "pc"), run=run)
+    resource, = seen["bundle"]["resource"]
+    assert json.dumps(resource["name"]) == seen["resource"]
+    folder = Path(seen["interface"]).parent  # MaaFramework joins each bundle path onto it
+    assert [(folder / path).resolve() for path in resource["path"]] == [
+        (shot_sweep.REPO / "assets" / "resource" / name).resolve() for name in ("base", "pc")]
+    assert seen["bundle"]["controller"][0]["name"] == "MuMu"
+
+
+def test_the_sweep_without_layers_keeps_the_configs_own_interface_and_base_resource(tmp_path):
+    png(tmp_path / "a.png")
+    seen = {}
+
+    def run(cmd, **_):
+        seen["text"] = Path(cmd[-1]).read_text(encoding="utf-8")
+        details = json.loads(re.search(r"errorDetailsPath: (\".*?\")", seen["text"])[1])
+        Path(details).write_text(json.dumps([HIT]), encoding="utf-8")
+
+    shot_sweep.sweep(tmp_path, run=run)
+    assert "interfacePath" not in seen["text"] and "resource:" not in seen["text"]
+
+
+def test_a_layer_that_is_no_bundle_of_assets_resource_stops_the_sweep_before_maa_tools(tmp_path):
+    png(tmp_path / "a.png")
+    with pytest.raises(SystemExit, match="no bundle assets/resource/pcc"):
+        shot_sweep.sweep(tmp_path, layers=("base", "pcc"), run=lambda *a, **k: pytest.fail("maa-tools ran"))

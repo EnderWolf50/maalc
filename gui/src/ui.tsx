@@ -255,11 +255,11 @@ export function Field({ label, path, note, help, children }: {
   );
 }
 
-export function Select({ value, options, label, onChange }: {
-  value: string; options: string[]; label?: (v: string) => string; onChange: (v: string) => void;
+export function Select({ value, options, label, disabled, onChange }: {
+  value: string; options: string[]; label?: (v: string) => string; disabled?: boolean; onChange: (v: string) => void;
 }) {
   return (
-    <Choice value={value} onChange={(e) => onChange(e.target.value)}>
+    <Choice value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
       {options.map((o) => <option key={o} value={o}>{label ? label(o) : o}</option>)}
     </Choice>
   );

@@ -8,6 +8,7 @@ run as a script, as test_map_cost.py does.
 """
 
 import json
+import os
 import subprocess
 import sys
 import traceback
@@ -22,6 +23,7 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "agent"))  # run as a script: as pytest's pythonpath has it
+sys.path.append(str(ROOT))  # runner.layers
 
 SCREENS = ROOT / "tests" / "screens"
 # capture -> (its pool: the floor whose boss was cleared, [(card centre x: the Acquire tab's right edge - 114, Enemy Level
@@ -45,8 +47,18 @@ def load(name):
     return np.asarray(Image.open(SCREENS / name).convert("RGB"))[:, :, ::-1].copy()
 
 
+# The same page with LLC's Simplified text drawn over it (tests/screens/pc-zh-synthetic): the cards read through the PC client's
+# resource layers with the game language zh_cn (#1017). Synthetic: #953 replaces it with a real capture.
+ZH = "pc-zh-synthetic/names/boss-gift-trials.synthetic.png"
+ZH_CARDS = {ZH: CARDS["BossGiftTrials.png"]}
+
+
 def child():
-    """Read every labelled card through event_actions.trial_card in a MaaFramework task; print {capture x: [N, name, line]}."""
+    """Read every labelled card through event_actions.trial_card in a MaaFramework task; print {capture x: [N, name, line]}.
+    Run as `test_trial_screens.py zh`: the PC client's Simplified Chinese layers, and the stills of ZH_CARDS."""
+    from runner import layers
+
+    chinese = sys.argv[1:] == ["zh"]
     from maa.controller import CustomController
     from maa.custom_action import CustomAction
     from maa.resource import Resource
@@ -79,19 +91,23 @@ def child():
     class Probe(CustomAction):
         def run(self, context, argv):
             try:
-                for name, (_, cards) in CARDS.items():
+                for name, (_, cards) in (ZH_CARDS if chinese else CARDS).items():
                     image = load(name)
                     for x, *_ in cards:
                         out[f"{name} {x}"] = list(event_actions.trial_card(context, image, x))
-                for name in COUNTS:
+                    if chinese:
+                        out[f"{name} cards"] = event_actions.gift_cards(context, image)
+                for name in () if chinese else COUNTS:
                     out[f"{name} count"] = actions.text(context, load(name), event_actions.GIFT_COUNT)
                     out[f"{name} cards"] = event_actions.gift_cards(context, load(name))
-                out[f"{FLOOR_4} log"] = pick_floor_4(context, actions, event_actions)
+                if not chinese:
+                    out[f"{FLOOR_4} log"] = pick_floor_4(context, actions, event_actions)
             except Exception:  # MaaFramework swallows it: hand it to the test
                 out["error"] = traceback.format_exc()
             return True
 
-    resource.post_bundle(ROOT / "assets" / "resource" / "base").wait()
+    for bundle in layers.bundles(ROOT / "assets", "pc", "zh_cn") if chinese else [ROOT / "assets" / "resource" / "base"]:
+        resource.post_bundle(bundle).wait()
     resource.register_custom_action("Probe", Probe())
     controller = Still()
     controller.post_connection().wait()
@@ -126,13 +142,23 @@ def pick_floor_4(context, actions, event_actions):
     return logs[0]
 
 
-@pytest.fixture(scope="module")
-def read():
-    done = subprocess.run([sys.executable, __file__], capture_output=True, text=True, timeout=300, cwd=ROOT)
+def run_child(*args, env=None, timeout=300):
+    done = subprocess.run([sys.executable, __file__, *args], capture_output=True, text=True, timeout=timeout, cwd=ROOT,
+                          env={**os.environ, **(env or {})})
     assert done.returncode == 0, done.stderr[-2000:]
     out = json.loads(done.stdout.strip().splitlines()[-1])
     assert "error" not in out, out["error"]
     return out
+
+
+@pytest.fixture(scope="module")
+def read():
+    return run_child()
+
+
+@pytest.fixture(scope="module")
+def read_zh():
+    return run_child("zh", env={"MAALC_GAME_LANGUAGE": "zh_cn"})
 
 
 CASES = [(name, pool, x, level, trial) for name, (pool, cards) in CARDS.items() for x, level, trial, _ in cards]
@@ -189,6 +215,38 @@ def test_boss_gift_choice_uses_the_tiers_of_the_gifts_named_on_the_capture(read)
     assert "Tomorrow's Fortune/other gift 2 tier I trial" in log
     assert "Grand Welcome/other gift 3 tier III trial" in log
     assert "Pendant of Nostalgia/owned gift 0 tier I trial" in log
+
+
+@pytest.mark.parametrize(("name", "pool", "x", "level", "trial"), [(ZH, pool, x, level, trial) for pool, cards in ZH_CARDS.values() for x, level, trial, _ in cards])
+def test_a_chinese_boss_card_reads_its_badge_and_its_trial_by_llc_s_effect_line_and_name(read_zh, name, pool, x, level, trial, monkeypatch):
+    # #1017: the same three cards with LLC's text; the trial is told from the pool in English whatever the card shows
+    import names
+    import rewards
+    monkeypatch.setenv("MAALC_GAME_LANGUAGE", "zh_cn")
+    table = yaml.safe_load((ROOT / "assets/resource/base/data/trials.yaml").read_text(encoding="utf-8"))
+    pool_trials = rewards.trials_of(table, pool)
+    shown = names.trials_shown(pool_trials)
+    by_shown = names.trials_by_shown(pool_trials)
+    got_level, got_name, line = read_zh[f"{name} {x}"]
+    assert got_level == level
+    assert rewards.read_trial(got_name, line, by_shown) == (shown[trial], "effects")
+    # The name alone: the synthetic numerals read as "ⅡI" and "Iı" (a measured risk for #953); a numeral slip is never another trial
+    assert rewards.read_trial(got_name, "", by_shown)[0] in (shown[trial], None)
+
+
+def test_every_card_of_a_chinese_gift_page_is_the_gift_its_chinese_title_line_names(read_zh, monkeypatch):
+    # #1017: the title line against every gift's name, as LLC prints them
+    import actions
+    import rewards
+    monkeypatch.setenv("MAALC_GAME_LANGUAGE", "zh_cn")
+    actions.reload_gifts()
+    try:
+        _, lines, trials = read_zh[f"{ZH} cards"]
+        assert [rewards.card_gift(card, actions.GIFT_IDS) for card in lines] == GIFTS["BossGiftTrials.png"]
+        assert trials
+    finally:
+        monkeypatch.delenv("MAALC_GAME_LANGUAGE")
+        actions.reload_gifts()
 
 
 if __name__ == "__main__":

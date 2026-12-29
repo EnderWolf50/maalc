@@ -1,0 +1,239 @@
+# The PC Simplified Chinese layer's table (#1013, ADR 0018), kept by hand. tools/pc_zh_text.py reads it and writes the layer
+# (assets/resource/pc_zh_cn/pipeline/zh_cn.json), agent/game_text.json and tests/data/client_text.json; tests/test_pc_zh_text.py
+# holds the files to it.
+#
+# nodes:    each OCR node whose expected text changes language. Under it, a slot -> a template, or {independent: why}:
+#   slot      "." the node's own expected; `all_of.<sub_name>` / `any_of.<sub_name>` a sub-recognition's; `custom_action_param.next`
+#             a nested parameter's (the layer then writes the whole parameter).
+#   template  a regex with the game's text keys in `<<Stem:id>>` (see the tool's docstring), `<<Stem:id#1>>` its second line,
+#             `<<Stem:id!Other>>` what it adds to Other's text. Its English must read as the base expected (the tool and the
+#             test check it); the base expected is what the regex means in English.
+#   independent  the expected has letters the Chinese screen shows the same: drawn into the picture, or digits. Say why.
+# confusions: a character -> the characters the PC's OCR reads for it; each becomes a class (`邮` -> `[邮曲B]`). Each comes from
+#             a read on the PC stills (#1011), not a guess. Add one only with the still it was read on. The Agent table's `misreads`
+#             (tools/pc_zh_agent.yaml) are added to these by the generator: a misread is written there once.
+# pending:  the nodes with an English expected the table does not cover yet, and the ticket that does. The test fails for an
+#           English expected on neither the table nor this list, and for a node here that has nothing left to cover.
+#
+# First batch (#1013): the title, the global popups, the navigation and the mailbox. Second (#1016): the mirror dungeon.
+
+nodes:
+  # The title and its dialogs
+  DownloadDialog:
+    all_of.DownloadDialogConfirm: "^<<MainUIText:mainui_ok>>$"
+    # "update" has no text of the download dialog to name; the dialog's own sentence and the size read as in English
+    all_of.DownloadDialogText: "<<LoginUIText:content_game_data_download>>|\\d\\s*[KMG]B"
+  UserAgreement:
+    all_of.UserAgreementTitle: "^<<UserAgreements:UserAgreement_title>>$"
+    all_of.UserAgreementAgree: "<<UserAgreements:UserAgreement_agreed>>"
+  UpdateDialog:
+    all_of.UpdateDialogText: "<<MainUIText:remote_download_quit_game>>|<<MainUIText:remote_download_return_title>>|<<MainUIText:servererror_invalid_battle_version>>"
+    all_of.UpdateDialogButton: "^(<<MainUIText:mainui_networkingerror_close>>|<<MainUIText:mainui_ok>>|OK)$"
+  ClientOutdated:
+    ".": "<<ErrorCodeMsg:serverstate_verify_invalidclientversion>>"
+  MaintenanceNotice:
+    all_of.MaintenanceNoticeText: "<<ErrorCodeMsg:serverstate_regularcheck>>|<<ErrorCodeMsg:serverstate_temporary_check>>|<<ErrorCodeMsg:serverstate_blocking_endpoint>>"
+    all_of.MaintenanceNoticeClose: "^<<MainUIText:mainui_networkingerror_close>>$"
+  DeviceRooted:
+    ".": {independent: "the code [50025], digits"}
+  # Global popups
+  RetryPopup:
+    # English has two words (Retry, Try Again); the Chinese client has one (重试) for both, so a second alternative would
+    # skip the look-ahead that keeps the DEFEAT dialog's Retry Stage out
+    all_of.RetryPopupText: "^<<MainUIText:mainui_networkingerror_retry>>(?!\\s*<<MirrorDungeonUI_6:mirror_dungeon_ask_after_defeat_retry_title!MainUIText:mainui_networkingerror_retry>>)"
+  PopupButton:
+    all_of.PopupButtonText: "^(<<MainUIText:mainui_networkingerror_close>>|<<MainUIText:mainui_ok>>|OK)$"
+  ManagerLevelUp:
+    all_of.ManagerLevelUpTitle: "<<MainUIText:user_level_up_notice>>"
+    all_of.ManagerLevelUpConfirm: "<<MainUIText:mainui_ok>>$"
+  Notices:
+    # the event and the system tab of the window; the expired-run dialog's own title ("Notifs") is the third
+    ".": "(<<MainUIText:mainui_event_notice>>|<<MainUIText:mainui_system_notice>>|<<kr_settings-ui-donttranslate:mainui_settings_notice>>)$"
+  PreviousSessionExpired:
+    all_of.ExpiredTitle: "(<<MainUIText:mainui_event_notice>>|<<MainUIText:mainui_system_notice>>|<<kr_settings-ui-donttranslate:mainui_settings_notice>>)$"
+    all_of.ExpiredBody: "<<MirrorDungeonUI:mirrordungeon_weekly_reset>>"
+    all_of.ExpiredConfirm: "<<MainUIText:mainui_ok>>$"
+    custom_action_param.next: "<<MainUIText:mainui_dungeon_finished_reward>>"
+    custom_action_param.gone: "<<MirrorDungeonUI:mirrordungeon_weekly_reset>>"
+  Mailbox:
+    all_of.MailboxTitle: "^<<MainUIText:mailbox>>$"
+    all_of.MailboxClose: "^<<MainUIText:mainui_networkingerror_close>>$"
+  SettingsMenu:
+    all_of.SettingsMenuTitle: "^<<MainUIText:mainui_settings>>$"
+    all_of.SettingsMenuReturn: "<<MainUIText:mainui_back>>$"
+  Downloading:
+    ".": {independent: "the download screen's text is drawn in English on the Chinese client too (DOWNLOADING UPDATE / RESOURCES read on pc-zh-downloading-*)"}
+  Loading:
+    ".": {independent: "NOW LOADING is drawn in English on the Chinese client too (read on pc-zh-title-download)"}
+  # The mailbox
+  MailEmpty:
+    all_of.MailEmptyTitle: "^<<MainUIText:mailbox>>$"
+    all_of.MailEmptyText: "<<MainUIText:empty_mailbox_notice>>|<<MainUIText:cant_receive_mail_all_main>>"
+  MailClaimAll:
+    all_of.MailClaimTitle: "^<<MainUIText:mailbox>>$"
+    all_of.MailClaimButton: "^<<MainUIText:mainui_mailbox_receive_all>>$"
+  MailOpen:
+    custom_action_param.next: "^<<MainUIText:mailbox>>$"
+  # Navigation
+  NavDrive:
+    # SEASON: the F<n> text is one key a season (progress_text_8 is season 8's); a new season adds its key here, and the
+    # English check passes it as long as the client's text reads F<n>.
+    # the entry page's progress line: "Before Entry", "Mirror of Sisyphe - F<n>" (the season's text) or "Exploration Complete"
+    custom_action_param.next: "<<MirrorDungeonUI_3:mirror_dungeon_progress_text_before>>|<<MirrorDungeonUI_8:mirror_dungeon_progress_text_8>>|<<MirrorDungeonUI:explore_dungeon_finished>>"
+  HomeProgressPanel:
+    all_of.DungeonProgressToWindow: "<<MainUIText:to_window>>"
+  RecoverToWindow:
+    ".": "<<MainUIText:mainui_dungeon_progress_rate>>"
+  # The mirror dungeon (#1016). A key is the one the screen's string is under; where the screen's own key could not be told
+  # (no real still of the page, only the page's synthetic one), the keys of the same English are listed side by side.
+  # The entry page
+  MirrorEntryNewRun:
+    # "Before Entry" has two keys of the same text. The PC's entry page (pc-zh-mirror-entry) shows the floor line instead
+    # (西西弗之镜 第1层) while a run is paused, so it is MirrorEntryPaused's below
+    ".": "<<MirrorDungeonUI_3:mirror_dungeon_progress_text_before>>|<<MirrorDungeonUI_4:mirror_dungeon_progress_text_before_exploration>>"
+  MirrorEntryPaused:
+    # SEASON: as NavDrive's, the floor line's key is a season's (progress_text_8 is season 8's)
+    ".": "<<MirrorDungeonUI_8:mirror_dungeon_progress_text_8>>"
+    custom_action_param.next.[0]: "^<<MainUIText:mainui_organization>>$"
+    custom_action_param.next.[1]: "^<<MirrorDungeonUI:mirrordungeon_progress>>$"
+  MirrorEntryUnclaimed:
+    ".": "<<MirrorDungeonUI:explore_dungeon_finished>>"
+    custom_action_param.next: "<<MainUIText:mainui_dungeon_finished_reward>>"
+  ParallelModeOn:
+    # the key holds the label; the entry page adds ON. On the PC the label reads with its warning icon as a letter in front
+    # and a full-width colon (pc-zh-mirror-entry: "C平行叠加模式：ON")
+    ".":
+      template: "<<MirrorDungeonUI_5_InfinityFloor:InfinityFloor_Mode_Button_Title>>.*[:：]\\s*[Oo0]N\\b"
+      screen: "<<MirrorDungeonUI_5_InfinityFloor:InfinityFloor_Mode_Button_Title>> ON"
+  ParallelModeOff:
+    ".":
+      template: "<<MirrorDungeonUI_5_InfinityFloor:InfinityFloor_Mode_Button_Title>>.*[:：]\\s*[O0]FF"
+      screen: "<<MirrorDungeonUI_5_InfinityFloor:InfinityFloor_Mode_Button_Title>> OFF"
+  MirrorEnterDialog:
+    ".": "<<MainUIText:mainui_mirror_entrance_entry>>"
+    custom_action_param.next: "<<MirrorDungeonUI_8:mirror_dungeon_progress_text_8>>"
+  ResumeDialog:
+    ".": "^<<MirrorDungeonUI:mirrordungeon_progress>>$"
+    custom_action_param.gone: "^<<MirrorDungeonUI:mirrordungeon_progress>>$"
+  ExplorationReward:
+    ".": "<<MainUIText:mainui_dungeon_finished_reward>>"
+  ClaimPopup:
+    ".": "<<MainUIText:mainui_acquired_reward>>|<<BattlePass:battlepass_level_upgrade>>"
+    custom_action_param.gone: "<<MainUIText:mainui_acquired_reward>>|<<BattlePass:battlepass_level_upgrade>>"
+  LevelWarning:
+    # the mirror's Hard-difficulty warning and the stage entrance warning, which share their first line's end
+    ".": "<<MirrorDungeonUI_6:mirror_hard_recommended_level_popup_desctiption>>|<<MainUIText-a1c7p1:stage_recommend_level_popup_dungeon_entrance_desc>>"
+    custom_action_param.next: "<<MirrorDungeonUI_6:mirror_dungeon_available_starlight>>"
+  TeamSelect:
+    ".": "^<<MainUIText:mainui_organization>>$"
+  StarlightPage:
+    ".": "<<MirrorDungeonUI_6:mirror_dungeon_available_starlight>>"
+  StarlightConfirm:
+    ".": "<<MirrorDungeonUI_5:mirror_start_buff_purchase_modal_description>>"
+  # Starting gift, gift search and theme packs
+  StartingGift:
+    # the switch's label is two lines (Activate Gift / Search); the first line is what the English expected reads
+    all_of.StartingGiftHeader: "<<MirrorDungeonUI_3:mirror_dungeon_selected_ego_gift>>"
+    all_of.StartingGiftSwitch: "<<MirrorDungeonUI_6:mirror_observation_ego_gift_title_toggle>>"
+  GiftGet:
+    ".": "<<MirrorDungeonUI:mirrordungeon_acquire_ego_gift_popup>>"
+  GiftSearch:
+    ".": "<<MirrorDungeonUI_6:mirror_observation_ego_gift_title>>"
+  GiftSearchForgo:
+    ".": "<<MirrorDungeonUI_6:mirror_dungeon_ask_give_up_ego_gift_observation>>"
+    custom_action_param.next.[0]: {independent: "NOW LOADING is drawn in English on the Chinese client too (read on pc-zh-title-download)"}
+    custom_action_param.next.[1]: "<<MirrorDungeonUI_4:mirrordungeon_select_theme_pack_at_floor>>"
+  ThemePack:
+    # the title is the string in capitals on the screen
+    ".": "<<MirrorDungeonUI_4:mirrordungeon_select_theme_pack_at_floor>>"
+  AdversityPage:
+    ".": "<<MirrorDungeonUI_6:mirror_select_constraint_title>>"
+  # Rewards, events, the shop
+  RewardCardForgo:
+    # the dialog's second line (the first says no reward is chosen yet)
+    ".": "<<MirrorDungeonUI_4:dungeon_opportunity_to_select_rewards_remaining#1>>"
+    custom_action_param.gone: "<<MirrorDungeonUI_4:dungeon_opportunity_to_select_rewards_remaining#1>>"
+  GiftRefuseDialog:
+    ".": "<<MirrorDungeonUI_5:mirror_dungeon_get_ego_gift_with_enemy_buff_less_count>>"
+    custom_action_param.gone: "<<MirrorDungeonUI_5:mirror_dungeon_get_ego_gift_with_enemy_buff_less_count>>"
+  RewardCard:
+    ".": "<<MirrorDungeonUI_4:dungeon_battle_reawrd_card_selection>>"
+  GiftChoice:
+    ".": "<<MirrorDungeonUI_2:mirror_dungeon_give_up_ego_gift>>"
+  Shop:
+    any_of.ShopLeave: "^<<MirrorDungeonUI_2:dungeon_shop_out>>$"
+    any_of.ShopSelectSinner: "<<MirrorDungeonUI_7:ui_blocker_mirror_dungeon_detect_personality_skill>>"
+  ShopFusionAvailable:
+    ".": "<<MirrorDungeonUI_7:mirror_dungeon_combine_panel_combinable_egoGift_tag>>"
+  Event:
+    # SKIP is the story button's own text; no key holds it, so it stays, and 跳过 is the game's word for it elsewhere
+    # (BattleUIText:choice_result_skip, MainUIText:battle_skip): not read on a still, to confirm at #953
+    ".": "<<BattleUIText:ab_event_next>>|<<BattleUIText:choice_event_resume>>|<<BattleUIText:ab_event_decision>>|SKIP|跳过"
+  ProgressPanel:
+    ".": "^<<BattleUIText:choice_event_resume>>$"
+    custom_action_param.gone: "^<<BattleUIText:choice_event_resume>>$"
+  # Battle and the run's end
+  WipeDialog:
+    ".": "<<MirrorDungeonUI_6:mirror_dungeon_ask_after_defeat_desc>>"
+  Victory:
+    # the big word may be a picture the Chinese client leaves in English (as SKIP): both read, to settle at #953
+    ".": "VICTORY|<<MainUIText:mainui_battleresult_victory>>"
+  Formation:
+    ".": "<<RailwayDungeonUI_4:railway_dungeon_4_formation_reset>>"
+  BattleMenu:
+    custom_action_param.gone: "<<BattleUIText:resumption>>|<<MainUIText:resume>>"
+  LuxBattleMenu:
+    custom_action_param.gone: "<<BattleUIText:resumption>>|<<MainUIText:resume>>"
+  RunVictory:
+    ".": "^<<MainUIText:mainui_battleresult_victory>>$"
+    custom_action_param.gone: "^<<MainUIText:mainui_battleresult_victory>>$"
+  DefeatScreen:
+    ".": "^<<MainUIText:mainui_battleresult_defeat>>$"
+    custom_action_param.gone: "^<<MainUIText:mainui_battleresult_defeat>>$"
+  ExplorationComplete:
+    ".": "<<MirrorDungeonUI:explore_dungeon_finished>>"
+    custom_action_param.next: "<<MainUIText:mainui_dungeon_finished_reward>>"
+    custom_action_param.gone: "<<MirrorDungeonUI:explore_dungeon_finished>>"
+  # The mirror's popups (popups.json) and the pause confirmation (recovery.json)
+  ParallelModePrompt:
+    all_of.ParallelModePromptCancel: "<<MainUIText:mainui_cancel>>$"
+    all_of.ParallelModePromptText: "<<MirrorDungeonUI_5_InfinityFloor:InfinityFloor_CheckEnter_Modal_Desc>>"
+  ExtremeModePrompt:
+    all_of.ExtremeModePromptCancel: "<<MainUIText:mainui_cancel>>$"
+    all_of.ExtremeModePromptText: "<<MirrorDungeonUI_6:InfinityFloor_Extreme_CheckEnter_Modal_Desc>>"
+  HiddenBattle:
+    # an icon in front of the button's text reads as a letter or a sign
+    all_of.HiddenBattleSkip: "^\\W*[A-Za-z]?\\s*<<MirrorDungeonUI_6:mirror_hidden_stage_information_quit_button>>$"
+    all_of.HiddenBattleTitle: "<<MirrorDungeonUI_6:mirror_dungeon_hidden_stage_title>>"
+  RecoverPauseConfirm:
+    ".": "<<StoryDungeonUI:story_ask_move_to_main>>"
+
+  # Daily tasks (#1015): the enkephalin window, the luxcavation and the pass missions
+  AssemblePrompt:
+    ".": "<<ShopUI:shopui_ask_create_enkephalin_module>>"
+  AssembleTooMany:
+    ".": "<<ShopUI:enkephalin_module_count_max_desc>>"
+  ChargePrompt:
+    ".": "<<ShopUI:shopui_charge_enkephalin_about>>"
+  LuxResult:
+    all_of.LuxClearRewards: "<<MainUIText:clear_reward>>"
+    all_of.LuxModuleCost: "<<MainUIText:mainui_battleresult_consumable>>"
+  LuxWon:
+    ".": "^<<MainUIText:mainui_battleresult_victory>>$"
+  LuxLost:
+    ".": "^<<MainUIText:mainui_battleresult_defeat>>$"
+  LuxTeamSelect:
+    all_of.LuxTeamsHeader: "^<<MainUIText:mainui_organization>>$"
+    all_of.LuxToBattle: "<<MainUIText:mainui_sinners_startbattle>>"
+  PassExpRow:
+    # the row of the missions page, "Clear EXP Luxcavation {0} time(s)": the thread row says Thread (纺锤) instead of EXP (经验)
+    ".": "<<BattlePass_Mission:EXPDUNGEON_CLEAR>>"
+  PassBanner:
+    all_of.PassBannerCaption: {independent: "the caption is the season banner's own art, drawn in English on the Chinese client too (SEASON 8 LIMBUS PASS read on pc-zh-main)"}
+
+# The misreads measured on the PC stills (tools/pc_zh_agent.yaml `misreads`, each with the still it was read on: 关 as 天, 量 as 是,
+# 掷 as 执, 启 as 户 or 后) are classes here too: the generator turns each round (`关` -> `[关天]`), so the Agent's list and the
+# pipeline's are one. A confusion only the pipeline needs goes below, with the still it was read on.
+confusions: {}
+
+pending: {}

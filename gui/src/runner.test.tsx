@@ -135,10 +135,10 @@ describe("Start and Stop", () => {
 
   test("a file whose device is the PC window starts with kind pc and the window's size; the emulator's start names neither (#939, #940)", async () => {
     // no editor shows the device yet: a file edited by hand. The runner connects to the game's window, not the emulator
-    back.text = fileOf({ ...settings(), device: { kind: "pc", pc_size: "1080" } });
+    back.text = fileOf({ ...settings(), device: { kind: "pc", pc_size: "1080", pc_language: "en" } });
     const user = await open();
     await started(user);
-    expect(back.starts[0].device).toEqual({ kind: "pc", pc_size: "1080", address: "127.0.0.1:16416", mumu_index: 1, mumu_manager: "C:/MuMu/nx_main/MuMuManager.exe" });
+    expect(back.starts[0].device).toEqual({ kind: "pc", pc_size: "1080", pc_language: "en", address: "127.0.0.1:16416", mumu_index: 1, mumu_manager: "C:/MuMu/nx_main/MuMuManager.exe" });
   });
 
   test("with nothing unsaved, Start writes nothing", async () => {
@@ -618,6 +618,7 @@ const emuText = () => {
   const frame = emuFrame().cloneNode(true) as HTMLElement;
   frame.querySelector("details")!.remove();
   frame.querySelector("option[value=pc]")!.remove();
+  frame.querySelector('[data-path="device/pc_language"]')!.remove(); // 遊戲語言 (#1012) is a field of its own, tested below
   return frame.textContent;
 };
 /** Until the scan the tab started has come back. */
@@ -867,12 +868,12 @@ describe("the PC window (#947)", () => {
     expect(screen.getByRole("textbox", { name: zh["emu.address"] })).toHaveValue("127.0.0.1:16416");
     await user.click(screen.getByRole("button", { name: zh.save }));
     await waitFor(() => expect(back.saved).toHaveLength(1));
-    expect(lastSaved().device).toEqual({ kind: "pc", pc_size: "1080" });
+    expect(lastSaved().device).toEqual({ kind: "pc", pc_size: "1080", pc_language: "en" });
     expect(lastSaved().emulator).toEqual(settings().emulator);
   });
 
   test("going back to the emulator: its own entry keeps the three values, a scanned one fills them in; PC 解析度 hides", async () => {
-    back.text = fileOf({ ...settings(), device: { kind: "pc", pc_size: "720" } });
+    back.text = fileOf({ ...settings(), device: { kind: "pc", pc_size: "720", pc_language: "en" } });
     back.devices = [MUMU];
     back.windows = [GAME()];
     const user = await open();
@@ -885,7 +886,7 @@ describe("the PC window (#947)", () => {
     await user.click(screen.getByRole("button", { name: zh.save }));
     await waitFor(() => expect(back.saved).toHaveLength(1));
     // pc_size stays as it was, for the next pick of the PC window
-    expect(lastSaved().device).toEqual({ kind: "emulator", pc_size: "720" });
+    expect(lastSaved().device).toEqual({ kind: "emulator", pc_size: "720", pc_language: "en" });
     expect(lastSaved().emulator).toEqual(settings().emulator);
     await user.selectOptions(emuPick(), PC_FOUND);
     await user.selectOptions(emuPick(), MUMU_0_NAME);
@@ -896,7 +897,7 @@ describe("the PC window (#947)", () => {
   });
 
   test("with the PC window picked, a scanned device that is the settings' emulator has no second entry of their own; its pick goes back", async () => {
-    back.text = fileOf({ ...settings(), device: { kind: "pc", pc_size: "1440" } });
+    back.text = fileOf({ ...settings(), device: { kind: "pc", pc_size: "1440", pc_language: "en" } });
     back.devices = [MUMU, MUMU_1];
     back.windows = [GAME()];
     const user = await open();
@@ -912,7 +913,7 @@ describe("the PC window (#947)", () => {
   });
 
   test("with the PC window picked and no game window found, the line under the list says so; the emulators' none-found does not show", async () => {
-    back.text = fileOf({ ...settings(), device: { kind: "pc", pc_size: "1440" } });
+    back.text = fileOf({ ...settings(), device: { kind: "pc", pc_size: "1440", pc_language: "en" } });
     await open();
     await scanned();
     expect(emuPick()).toHaveDisplayValue(zh["device.pc"]);
@@ -922,7 +923,7 @@ describe("the PC window (#947)", () => {
   });
 
   test("a minimized game window says so in its entry and on the line under the list", async () => {
-    back.text = fileOf({ ...settings(), device: { kind: "pc", pc_size: "1440" } });
+    back.text = fileOf({ ...settings(), device: { kind: "pc", pc_size: "1440", pc_language: "en" } });
     back.windows = [GAME({ width: 0, height: 0, minimized: true })];
     await open();
     await scanned();
@@ -932,7 +933,7 @@ describe("the PC window (#947)", () => {
   });
 
   test("two game windows: the entry is the PC window alone, the line says how many are open", async () => {
-    back.text = fileOf({ ...settings(), device: { kind: "pc", pc_size: "1440" } });
+    back.text = fileOf({ ...settings(), device: { kind: "pc", pc_size: "1440", pc_language: "en" } });
     back.windows = [GAME(), GAME({ width: 1280, height: 720 })];
     await open();
     await scanned();
@@ -941,7 +942,7 @@ describe("the PC window (#947)", () => {
   });
 
   test("a client area not 16:9 says so only while PC 解析度 keeps the window's size: another size sets it 16:9 for the run", async () => {
-    back.text = fileOf({ ...settings(), device: { kind: "pc", pc_size: "keep" } });
+    back.text = fileOf({ ...settings(), device: { kind: "pc", pc_size: "keep", pc_language: "en" } });
     back.windows = [GAME({ width: 1904, height: 1041 })];
     const user = await open();
     await scanned();
@@ -953,7 +954,7 @@ describe("the PC window (#947)", () => {
 
   test("the texts have both languages: the window's English names the PC window and its size", async () => {
     const en = TEXT.en_us;
-    back.text = fileOf({ ...settings(), language: "en_us", device: { kind: "pc", pc_size: "keep" } });
+    back.text = fileOf({ ...settings(), language: "en_us", device: { kind: "pc", pc_size: "keep", pc_language: "en" } });
     back.windows = [GAME({ minimized: true })];
     render(<App />);
     await screen.findByRole("button", { name: en["runner.start"] });
@@ -964,7 +965,7 @@ describe("the PC window (#947)", () => {
   });
 
   test("during a run PC 解析度 is locked with the rest of the frame", async () => {
-    back.text = fileOf({ ...settings(), device: { kind: "pc", pc_size: "1440" } });
+    back.text = fileOf({ ...settings(), device: { kind: "pc", pc_size: "1440", pc_language: "en" } });
     back.windows = [GAME()];
     const user = await open();
     await scanned();
@@ -973,6 +974,80 @@ describe("the PC window (#947)", () => {
     expect(pcSize()).toBeDisabled();
     send(exit(0, true));
     expect(pcSize()).toBeEnabled();
+  });
+});
+
+/** 遊戲語言 (device.pc_language, #1012): its select in the device frame, shown with the emulator picked too, but disabled. */
+const pcLanguage = () => within(emuFrame()).getByRole("combobox", { name: new RegExp(`^${zh["device.pc_language"]}`) });
+const LLC = "https://github.com/LocalizeLimbusCompany/LocalizeLimbusCompany";
+
+describe("the game language of the PC client (#1012)", () => {
+  test("with the PC window picked: English by default, the two languages to pick, no line under it; picking 簡體中文 writes device.pc_language", async () => {
+    back.text = fileOf({ ...settings(), device: { kind: "pc", pc_size: "1440", pc_language: "en" } });
+    back.windows = [GAME()];
+    const user = await open();
+    await scanned();
+    expect(pcLanguage()).toBeEnabled();
+    expect(pcLanguage()).toHaveDisplayValue(zh["pc_language.en"]);
+    expect(options(pcLanguage())).toEqual([zh["pc_language.en"], zh["pc_language.zh_cn"]]);
+    expect(pcLanguage()).toHaveAccessibleDescription(`device/pc_language ${zh["device.pc_language_note"]}`);
+    expect(within(emuFrame()).queryByRole("link")).toBeNull();
+    await user.selectOptions(pcLanguage(), zh["pc_language.zh_cn"]);
+    // the line says only the LLC localization module is supported, and links to it
+    expect(within(emuFrame()).getByText(zh["device.pc_language_zh_cn"], { exact: false })).toBeVisible();
+    expect(within(emuFrame()).getByRole("link", { name: zh["device.pc_language_llc"] })).toHaveAttribute("href", LLC);
+    await user.click(screen.getByRole("button", { name: zh.save }));
+    await waitFor(() => expect(back.saved).toHaveLength(1));
+    expect(lastSaved().device).toEqual({ kind: "pc", pc_size: "1440", pc_language: "zh_cn" });
+    await user.selectOptions(pcLanguage(), zh["pc_language.en"]);
+    expect(within(emuFrame()).queryByRole("link")).toBeNull();
+  });
+
+  test("with the emulator picked it is disabled, shows the value the file has, and the line is not there; picking the PC window enables it", async () => {
+    back.text = fileOf({ ...settings(), device: { kind: "emulator", pc_size: "1440", pc_language: "zh_cn" } });
+    back.windows = [GAME()];
+    const user = await open();
+    await scanned();
+    expect(pcLanguage()).toBeDisabled();
+    expect(pcLanguage()).toHaveDisplayValue(zh["pc_language.zh_cn"]);
+    expect(within(emuFrame()).queryByRole("link")).toBeNull();
+    await user.selectOptions(emuPick(), PC_FOUND);
+    expect(pcLanguage()).toBeEnabled();
+    expect(within(emuFrame()).getByRole("link", { name: zh["device.pc_language_llc"] })).toBeVisible();
+    await user.selectOptions(emuPick(), BACK);
+    expect(pcLanguage()).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: zh.save }));
+    await waitFor(() => expect(back.saved).toHaveLength(1));
+    expect(lastSaved().device).toEqual({ kind: "emulator", pc_size: "1440", pc_language: "zh_cn" }); // kept for the next pick of the PC window
+  });
+
+  test("a PC start carries the language the file has", async () => {
+    back.text = fileOf({ ...settings(), device: { kind: "pc", pc_size: "1080", pc_language: "zh_cn" } });
+    const user = await open();
+    await started(user);
+    expect(back.starts[0].device).toEqual({ kind: "pc", pc_size: "1080", pc_language: "zh_cn", address: "127.0.0.1:16416", mumu_index: 1, mumu_manager: "C:/MuMu/nx_main/MuMuManager.exe" });
+  });
+
+  test("during a run it is locked with the rest of the frame", async () => {
+    back.text = fileOf({ ...settings(), device: { kind: "pc", pc_size: "1440", pc_language: "en" } });
+    back.windows = [GAME()];
+    const user = await open();
+    await scanned();
+    await started(user);
+    expect(pcLanguage()).toBeDisabled();
+    send(exit(0, true));
+    expect(pcLanguage()).toBeEnabled();
+  });
+
+  test("the texts have both languages", async () => {
+    const en = TEXT.en_us;
+    back.text = fileOf({ ...settings(), language: "en_us", device: { kind: "pc", pc_size: "keep", pc_language: "zh_cn" } });
+    back.windows = [GAME()];
+    render(<App />);
+    await screen.findByRole("button", { name: en["runner.start"] });
+    const select = await screen.findByRole("combobox", { name: new RegExp(`^${en["device.pc_language"]}`) });
+    expect(select).toHaveDisplayValue(en["pc_language.zh_cn"]);
+    expect(screen.getByRole("link", { name: en["device.pc_language_llc"] })).toHaveAttribute("href", LLC);
   });
 });
 
