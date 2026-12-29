@@ -675,6 +675,6 @@ def test_a_chinese_floor_without_a_re_run_copys_original_names_its_card_the_copy
 def test_a_chinese_re_run_has_no_keyword_and_is_not_floor_5s_event_pack(monkeypatch):
     plan, packs, event_packs, shown, art = chinese_reads(monkeypatch, 5)
     copies = [n for n in shown if n.endswith(" 复刻")]
-    assert len(copies) == 6 and not any(c in rs.pack_keywords(shown) for c in copies)
+    assert len(copies) == 7 and not any(c in rs.pack_keywords(shown) for c in copies)
     ranked = rs.rank_packs([["20区的奇迹", "复刻"], ["自傲"]], shown, plan, art)
     assert rs.event_slots(5, [t for t, _, _ in ranked], event_packs, packs) == [False, False]
