@@ -2,13 +2,13 @@
 
 鏡牢進局後的畫面，PC 簡中還沒有實機截圖（#1011 只拍到入口頁和說明頁）。這個資料夾的每一張都是合成圖：取同一頁的英文截圖（模擬器，1280×720），
 把鏡牢節點讀的字，換成 Localize Limbus Company（LLC）簡中字串，用微軟雅黑粗體重畫（#847 的做法）。字型、字距、位置和實機不同，頁面上其他的字仍是英文；
-它只證明節點與模板的接線：該命中的頁命中，英文頁不命中。`tests/test_pc_zh_mirror_reads_<n>.py`（資料在 `tests/pc_zh_mirror.py`）和 `tests/test_pc_zh_mirror_recognition.py` 用它們。
+它只證明節點的接線：換成簡中字的 OCR 節點在該命中的頁命中，英文頁不命中；帶字模板還沒有簡中版（見「帶字模板」）。`tests/test_pc_zh_mirror_reads_<n>.py`（資料在 `tests/pc_zh_mirror.py`）和 `tests/test_pc_zh_mirror_recognition.py` 用它們。
 
 **這個資料夾不在 `tests/screens/*.png` 的全資料夾掃描裡**（`test_battle.py`、`test_gift_cells.py`、`test_go_home.py`、`test_ego_card.py` 等，它們的 `glob("*.png")` 不遞迴）：
 合成圖是英文頁換了字，不是遊戲真的會畫的畫面，掃描要量的是實機畫面上的誤判，混進來會把合成的字算成誤判的樣本或遺漏。
 `tests/screens/` 的全資料夾掃描裡，只有 `tests/test_screens_privacy.py`（`rglob`）掃到這裡，所以合成圖仍要遮掉身分區域。
 
-**每一張都等 #953 換掉。** #953 的實機局收到真的簡中截圖後，逐張換成實機圖（遮掉身分，`docs/agents/evidence-style.md`），再重裁下表末的帶字模板，
+**每一張都等 #953 換掉。** #953 的實機局收到真的簡中截圖後，逐張換成實機圖（遮掉身分，`docs/agents/evidence-style.md`），裁出帶字模板，
 然後刪掉這個資料夾裡對應的合成圖。
 
 | 檔案 | 取自（`tests/screens/`） | 代表的畫面 | 重畫的字 |
@@ -51,12 +51,12 @@
 | `run-victory.synthetic.png` | `RunVictory.png` | 通過第 5 層後的通關畫面 | RunVictory |
 | `defeat-screen.synthetic.png` | `DefeatScreen.png` | 放棄後的失敗畫面 | DefeatScreen |
 | `exploration-complete.synthetic.png` | `ExplorationComplete.png` | 探索完成的結算畫面 | ExplorationComplete |
-| `battle-menu.synthetic.png` | `BattleMenu.png` | 戰鬥暫停選單（繼續遊戲）與勝率鈕；兩個帶字模板（BattleMenuResume、BattleTurn）的來源 | (帶字模板) |
-| `lux-battle-menu.synthetic.png` | `LuxBattleMenu.png` | 光鑿戰鬥的暫停選單 | (帶字模板) |
-| `battle-turn.synthetic.png` | `BattleTurn.png` | 等待輸入的回合（勝率鈕）；BattleTurn 模板的來源 | (帶字模板) |
-| `battle-turn-lit.synthetic.png` | `BattleTurnLit.png` | 勝率鈕按下、START 牌亮起；BattleTurnPressed 模板的來源（START 牌沒有重畫，見下） | (帶字模板) |
-| `ego-card.synthetic.png` | `BattleEgoCard.png` | E.G.O 卡（詳情、抗性信息）；EgoCardDetails、EgoCardResistances 模板的來源 | (帶字模板) |
-| `map-node-panel.synthetic.png` | `MapNodePanel.png` | 地圖節點面板（進入鈕）；MapNodePanel 模板的來源 | (帶字模板) |
+| `battle-menu.synthetic.png` | `BattleMenu.png` | 戰鬥暫停選單（繼續遊戲）與勝率鈕 | (帶字模板，簡中層沒有) |
+| `lux-battle-menu.synthetic.png` | `LuxBattleMenu.png` | 光鑿戰鬥的暫停選單 | (帶字模板，簡中層沒有) |
+| `battle-turn.synthetic.png` | `BattleTurn.png` | 等待輸入的回合（勝率鈕） | (帶字模板，簡中層沒有) |
+| `battle-turn-lit.synthetic.png` | `BattleTurnLit.png` | 勝率鈕按下、START 牌亮起（START 牌沒有重畫，見下） | (帶字模板，簡中層沒有) |
+| `ego-card.synthetic.png` | `BattleEgoCard.png` | E.G.O 卡（詳情、抗性信息） | (帶字模板，簡中層沒有) |
+| `map-node-panel.synthetic.png` | `MapNodePanel.png` | 地圖節點面板（進入鈕） | (帶字模板，簡中層沒有) |
 | `parallel-prompt.synthetic.png` | `ParallelModePrompt.png` | 第 5 層後的平行疊加模式提示窗 | ParallelModePrompt |
 | `parallel-extreme.synthetic.png` | `ParallelModeExtreme.png` | 第 10 層後的極限模式提示窗 | ExtremeModePrompt |
 | `hidden-battle.synthetic.png` | `HiddenBattleOverMap.synthetic.png` | 次元反轉區域確認窗（脫離 / 進入戰鬥） | HiddenBattle |
@@ -64,11 +64,18 @@
 
 ## 帶字模板
 
-`assets/resource/pc_zh_cn/image/` 的六張模板是從上面幾張合成圖，照英文模板在英文截圖上的位置與大小裁的：
-`Battle/BattleMenuResume`（battle-menu）、`Battle/BattleTurn`（battle-turn）、`Battle/BattleTurnPressed`（battle-turn-lit）、
-`Battle/EgoCardDetails`、`Battle/EgoCardResistances`（ego-card）、`Map/MapNodePanel`（map-node-panel）。
-它們是合成字，等 #953 用實機簡中截圖重裁；在那之前只有合成圖命中它們。
-`Battle/BattleStart`（START 牌）沒有簡中版：簡中客戶端上那塊貼圖是否翻譯沒有任何證據，英文模板照舊，#953 看到實機圖再決定。
+鏡牢帶字的模板（`Battle/BattleMenuResume`、`Battle/BattleTurn`、`Battle/BattleTurnPressed`、`Battle/EgoCardDetails`、`Battle/EgoCardResistances`、
+`Map/MapNodePanel`，以及 START 牌 `Battle/BattleStart`）簡中層都沒有版本，PC 簡中照用英文模板：合成字裁出的模板不能當成實機圖，
+使用者 2026-12-29 決定移除，等 #953 用實機簡中截圖裁。`tests/test_pc_zh_mirror_recognition.py` 檢查簡中層沒有這幾個檔。
+
+在簡中層上實測（`tests/pc_zh_mirror.py` 的期望值）：
+
+- 合成圖上重畫過字的標籤，英文模板比不中：`battle-menu`、`lux-battle-menu`、`battle-turn`、`ego-card`、`map-node-panel` 一個節點都不命中；
+  `battle-turn-lit` 只命中沒有重畫的 START 牌（`BattleStart`），`BattleTurn` 不命中。
+- 同幾頁的英文截圖在簡中層上，照英文模板命中：`BattleMenu`（BattleMenu、BattleTurn）、`LuxBattleMenu`（BattleTurn、LuxBattleMenu）、
+  `BattleTurn`（BattleTurn）、`BattleTurnLit`（BattleStart、BattleTurn）、`BattleEgoCard`（EgoCard）、`MapNodePanel`（MapNodePanel）。
+
+實機簡中畫面上英文模板命不命中，沒有證據（#953）。
 
 ## 名稱比對用的合成圖（#1017）
 
