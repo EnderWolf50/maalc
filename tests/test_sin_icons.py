@@ -63,3 +63,14 @@ def test_the_icons_stay_small():
 def test_a_localization_with_too_few_rows_stops_the_tool():
     with pytest.raises(SystemExit, match="EN_AttributeText"):
         si.check_sin_order([{"id": "CRIMSON", "name": "Wrath"}])
+
+
+def test_the_manager_is_found_by_its_class_wherever_its_path_id_moved_when_it_is_unpacked():
+    # 1.119.0 kept UISpriteDataManager at path id 1906 of level1, 1.121.1 at 1918 (1906 became another object, #1021)
+    from local_dir import local_dir  # noqa: PLC0415
+    from unity_files import PLAYER_DATA  # noqa: PLC0415
+    data = local_dir("unpack") / PLAYER_DATA
+    if not (data / si.SCENE).is_file():
+        pytest.skip("no unpacked game data")
+    manager = si.manager(data)
+    assert len(manager.get_raw_data()) > 1000 and set(range(len(si.SINS))) <= set(si.total_list(data))

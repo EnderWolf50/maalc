@@ -73,7 +73,7 @@ RERUN_EN = " BokGak"  # the client's English: a re-run copy's name is its origin
 
 def rerun():
     """The small line a re-run copy's card shows under its title, and what its name adds to its original's: ` BokGak` in the
-    client's English, LLC's ` 复刻` in a Chinese run (what each of the six copies' names adds to its original's)."""
+    client's English, LLC's ` 复刻` in a Chinese run (what each of the seven copies' names adds to its original's)."""
     if not chinese():
         return RERUN_EN
     cn = _pack_cn()

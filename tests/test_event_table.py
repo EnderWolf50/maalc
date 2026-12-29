@@ -48,7 +48,7 @@ def test_a_check_keeps_what_its_failure_costs():
 def test_a_check_whose_failure_starts_a_fight_is_marked_so():
     fights = [o for e in TABLE["events"] for o in e["options"]
               if any(g[0] == "battle" for b in o.get("fail", []) for g in b["gets"])]
-    assert len(fights) == 14  # client 1.117.0; a new season's table may change it
+    assert len(fights) == 15  # client 1.121.1 (1.117.0: 14; 971129 Refuse it.); a new season's table may change it
     assert all(o["kind"].startswith("check") or o["kind"] in ("battle", "followup") for o in fights)
 
 

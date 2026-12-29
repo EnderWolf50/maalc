@@ -117,7 +117,7 @@ The PC client's window (Limbus Company on Steam) logs in to the same account, an
 
 `tools/live/dialogs.py` lists the confirm-style dialog strings of `.local/unpack/`, to diff against the pipeline's known dialogs; run it before an unattended run.
 
-`.local/unpack/client.json` names the client version `.local/unpack/` holds; `tools/game_data.py` pulls a new client from the emulator (read-only `adb pull`, no emulator ticket), regenerates every data file and prints the diff (docs/spec/05-game-data.md section 8, step 0).
+`.local/unpack/client.json` names the client version `.local/unpack/` holds; `tools/game_data.py` pulls a new client from the emulator (read-only `adb pull`, no emulator ticket), regenerates every data file and prints the diff (docs/spec/05-game-data.md section 8, step 0). With `--cdn` it takes the client from the XAPK mirror and the game's CDN instead (`tools/game_cdn.py`), and the Localize folder from a client that has started once (`--localize`; the game downloads it from its server, not the CDN).
 
 Look in `.local/unpack/` first (gift tables, prices, theme packs, every dialog string, under `raw/` and `static/`; its `NOTES.md` says what is where). The Simplified Chinese strings come from the Localize project, https://github.com/LocalizeLimbusCompany: clone it next to the other data to read them. The Chinese names the data files ship come from its release zip through `tools/llc_text.py`, which converts their characters to Traditional in Taiwan's glyphs and keeps LLC's words, the one conversion for all LLC text (OpenCC `s2tw` plus a fix table, `to_traditional`, #899). Reach for a wiki only when neither has it.
 

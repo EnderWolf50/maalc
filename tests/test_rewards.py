@@ -388,7 +388,7 @@ def test_data_files():
     assert overrides["<DO YOU LOVE THE CITY YOU LIVE IN?>"] == "No."  # #959
     assert set(overrides) - {"<DO YOU LOVE THE CITY YOU LIVE IN?>"} == {"<您热爱自身所处的这座都市吗？>", "<您热爱自身所处的都市吗？>"}  # the same question in LLC's text (#1017)
     events = json.loads((DATA / "event_table.json").read_text(encoding="utf-8"))
-    assert events["client"] == "1.119.0" and "Project Moon" in events["note"]
+    assert events["client"] == "1.121.1" and "Project Moon" in events["note"]
     nails = next(e for e in events["events"] if e["id"] == 901008)["options"][0]  # Grimy Iron Stake is a Bleed gift
     assert (nails["text"], nails["kind"], nails["gifts"]) == ("Remove the nails.", "check", [["Bleed", "check_pass"]])
 
@@ -405,7 +405,9 @@ def test_event_table_keeps_each_gift_id_with_how_it_is_given():
 
 def test_event_table_gift_ids_are_gifts_and_match_the_keyword_pairs():
     events = json.loads((DATA / "event_table.json").read_text(encoding="utf-8"))["events"]
-    assert len(events) == 212  # 1.119.0 added the six of pack 1129 (971121-971125, 97112302); #969 the nine pages that lacked text
+    # 1.119.0 added the six of pack 1129 (971121-971125, 97112302); #969 the nine pages that lacked text; 1.121.1 the seven
+    # of pack 1130 (971126-971130, 97113002, 97113004)
+    assert len(events) == 219
     for e in events:
         for o in e["options"]:
             assert ("gifts" in o) == ("gift_ids" in o)
